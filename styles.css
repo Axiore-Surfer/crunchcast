@@ -1,35 +1,59 @@
 /* Every colour is named here once, as light-dark(light, dark).
-   Brand palette: Deep Blue #2A4D88, Ocean City #7C94B8, Glacial Salt #B1BBC8, Concerto #D9D9D8.
-   The other blues and greys are lighter or darker versions of those four. */
+   Light: Deep Blue #2A4D88, Ocean City #7C94B8, Glacial Salt #B1BBC8 and Concerto #D9D9D8,
+          on a Lavender Veil #F7D9FC background.
+   Dark: Midnight Violet #290024, Olive Wood #775533, Golden Apricot #D4954D,
+         Vanilla Custard #E3DEA4 and Beige #F2F5E2.
+   The other colours are lighter or darker versions of those. */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#ffffff, #12161d);
-  --raised: light-dark(#ffffff, #1d232d);
-  --cell: light-dark(#f3f3f2, #1b212b);
-  --line: light-dark(#d9d9d8, #364050); /* Concerto in light */
-  --ink: light-dark(#1a2230, #ececeb);
-  --soft: light-dark(#566275, #b1bbc8); /* Glacial Salt in dark */
-  /* main button and logo: Deep Blue in light, Ocean City in dark */
-  --accent: light-dark(#2a4d88, #7c94b8);
-  --accent-hover: light-dark(#203c6b, #93a8c7);
-  --on-accent: light-dark(#ffffff, #12161d);
-  --focus: light-dark(#2a4d88, #b1bbc8);
+  --page: light-dark(#f7d9fc, #21001d);
+  --raised: light-dark(#ffffff, #360f2f);
+  --cell: light-dark(rgb(255 255 255 / 0.62), rgb(242 245 226 / 0.065));
+  --line: light-dark(#d9d9d8, #5c3a50);
+  --ink: light-dark(#1a2230, #f2f5e2);
+  --soft: light-dark(#465163, #cfc6a6);
+  /* three soft glows behind the page */
+  --glow-1: light-dark(#d3dcea, #573522);
+  --glow-2: light-dark(#f7d9fc, #3a0f34);
+  --glow-3: light-dark(#dfe5ed, #42202a);
+  /* main button and logo */
+  --accent: light-dark(#2a4d88, #d4954d);
+  --accent-2: light-dark(#40659f, #e6b778);
+  --on-accent: light-dark(#ffffff, #290024);
+  --focus: light-dark(#2a4d88, #e3dea4);
   /* reds are only for overload, faint to strong: how many students */
-  --heat-1: light-dark(#fdeeeb, #33232a);
-  --heat-2: light-dark(#fcded8, #48292a);
-  --heat-3: light-dark(#fbc4b9, #683228);
-  --heat-4: light-dark(#f9a596, #8f3d2b);
+  --heat-1: light-dark(#fde6e1, #58172e);
+  --heat-2: light-dark(#fcd3cb, #7c1d32);
+  --heat-3: light-dark(#fbbcaf, #96222f);
+  --heat-4: light-dark(#f99f8f, #a9252f);
+  --sheen: light-dark(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.06));
   /* "what if" colours */
-  --better: light-dark(#e4e9f0, #202c40);
-  --best: light-dark(#b1bbc8, #2a4d88); /* Glacial Salt, Deep Blue */
-  --best-ink: light-dark(#203c6b, #dfe7f2);
+  --better: light-dark(#dfe6ef, #4a3436);
+  --best: light-dark(#b1bbc8, #775533);
+  --best-ink: light-dark(#203c6b, #f2f5e2);
+  --hover: light-dark(rgb(255 255 255 / 0.6), rgb(242 245 226 / 0.12));
+  --classes: color-mix(in srgb, var(--ink) 95%, transparent); /* class names under a title */
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
+/* Film grain: light specks and dark specks in equal amounts, so it adds texture without
+   changing a colour. Used on the backdrop and on the days, always underneath the text. */
+:root { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.3 0 0 0 -0.15'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.3 0 0 0 0.15'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* The backdrop: three soft glows, with fine grain over them so they never look banded.
+   It sits behind everything and never moves, so text stays sharp and scrolling stays quick. */
+html { background: var(--page); }
+body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+body::before { background:
+  radial-gradient(75% 85% at 88% -8%, var(--glow-1), transparent 72%),
+  radial-gradient(70% 80% at -5% 30%, var(--glow-2), transparent 70%),
+  radial-gradient(80% 70% at 65% 112%, var(--glow-3), transparent 72%); }
+body::after { background: var(--grain); }
+
 * { box-sizing: border-box; min-width: 0; }
 html, body { overflow-x: clip; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 Archivo, "Helvetica Neue", Arial, sans-serif; }
+body { margin: 0; min-height: 100vh; color: var(--ink); font: 16px/1.5 Archivo, "Helvetica Neue", Arial, sans-serif; }
 .wrap { max-width: 1240px; margin: 0 auto; padding-inline: max(16px, 3vw); }
 h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
@@ -41,11 +65,11 @@ a { color: inherit; }
 [hidden] { display: none !important; }
 
 button, input, select, textarea, summary { font: inherit; color: inherit; }
-button, summary { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--cell); cursor: pointer; font-weight: 600; }
+button, summary { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--cell); cursor: pointer; font-weight: 600; transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease; }
 button:hover, summary:hover { background: var(--line); }
 button:disabled { opacity: 0.45; cursor: default; }
-button.main { background: var(--accent); color: var(--on-accent); }
-button.main:hover:not(:disabled) { background: var(--accent-hover); }
+button.main { background: linear-gradient(170deg, var(--accent-2), var(--accent) 75%); color: var(--on-accent); }
+button.main:hover:not(:disabled) { box-shadow: 0 6px 20px -6px var(--accent); }
 button.quiet { background: none; color: var(--soft); }
 button.quiet:hover { color: var(--ink); text-decoration: underline; }
 button.icon { display: grid; place-items: center; width: 44px; padding: 0; background: none; }
@@ -62,7 +86,7 @@ header { display: flex; align-items: center; gap: 8px 28px; padding-block: 16px;
 nav { display: flex; gap: 4px; }
 nav button { padding-inline: 12px; background: none; color: var(--soft); }
 nav button[aria-current="page"] { background: var(--cell); color: var(--ink); }
-.brand { padding-left: 24px; font-size: 18px; font-weight: 700; background: linear-gradient(var(--accent), var(--accent)) left center / 14px 14px no-repeat; }
+.brand { padding-left: 24px; font-size: 18px; font-weight: 700; background: linear-gradient(135deg, var(--accent-2), var(--accent)) left center / 14px 14px no-repeat; }
 #menu { position: relative; margin-left: auto; }
 summary { display: flex; align-items: center; gap: 6px; list-style: none; }
 summary::-webkit-details-marker { display: none; }
@@ -103,9 +127,10 @@ mark { padding: 1px 4px; border-radius: 4px; background: var(--best); color: inh
 
 #calendar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .weekday-name { padding: 0 12px 2px; color: var(--soft); font-size: 14px; }
-.day { min-height: 116px; padding: 4px 4px 10px; border-radius: 10px; background: var(--cell); }
-.heat-1 { background: var(--heat-1); } .heat-2 { background: var(--heat-2); }
-.heat-3 { background: var(--heat-3); } .heat-4 { background: var(--heat-4); }
+.day { min-height: 116px; padding: 4px 4px 10px; border-radius: 12px; background-color: var(--cell); background-image: var(--grain); transition: background-color 0.24s ease, box-shadow 0.18s ease; }
+.heat-1 { background-color: var(--heat-1); } .heat-2 { background-color: var(--heat-2); }
+.heat-3 { background-color: var(--heat-3); } .heat-4 { background-color: var(--heat-4); }
+.heat-1, .heat-2, .heat-3, .heat-4 { background-image: linear-gradient(165deg, var(--sheen), transparent 65%), var(--grain); }
 .day.closed { background: none; color: var(--soft); }
 .outside { opacity: 0.5; }
 .day.open, .day.over { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -115,22 +140,23 @@ mark { padding: 1px 4px; border-radius: 4px; background: var(--best); color: inh
 .count { font-weight: 700; }
 .closed .count { font-size: 14px; font-weight: 400; }
 
-.work { display: block; width: 100%; min-height: 0; padding: 4px 8px; border-radius: 6px; background: none; font-size: 14px; font-weight: 400; line-height: 1.3; text-align: left; }
-.work:hover { background: light-dark(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.1)); }
+.work { view-transition-class: work; display: block; width: 100%; min-height: 0; padding: 4px 8px; border-radius: 6px; background: none; font-size: 14px; font-weight: 400; line-height: 1.3; text-align: left; }
+.work:hover { background: var(--hover); }
 .work[draggable="true"] { cursor: grab; }
 .work .title, .work .classes { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work .title { font-weight: 600; }
-.work .classes { font-size: 13px; color: color-mix(in srgb, var(--ink) 78%, transparent); }
+.work .classes { font-size: 13px; color: var(--classes); }
 .work.selected { background: var(--ink); color: var(--page); }
 .work.selected .classes { color: inherit; }
 
 /* While work is selected or dragged, "what if" replaces the heat */
-.previewing .day:not(.closed) { background: var(--cell); }
-.previewing .day.better { background: var(--better); }
-.previewing .day.best { background: var(--best); }
-.previewing .day.worse { background: var(--heat-1); }
+.previewing .day:not(.closed) { background-color: var(--cell); }
+.previewing .day.better { background-color: var(--better); }
+.previewing .day.best { background-color: var(--best); }
+.previewing .day.worse { background-color: var(--heat-1); }
 .previewing .count { display: none; }
-.preview { font-weight: 700; }
+.preview { font-weight: 700; animation: appear 0.24s ease; }
+@keyframes appear { from { opacity: 0; } }
 .better .preview, .best .preview { color: var(--best-ink); }
 .same .preview, .is-now .preview { font-size: 14px; font-weight: 400; color: var(--soft); }
 
@@ -166,6 +192,8 @@ small { font-size: 14px; color: var(--soft); }
 .ask { display: grid; justify-items: start; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .ask .options { width: 100%; }
 .qr { width: 220px; max-width: 100%; border-radius: 8px; image-rendering: pixelated; }
+
+#reply-result > *, #ask-page fieldset, .qr { animation: appear 0.24s ease; }
 
 /* The page a teacher sees after opening an ask */
 .asking header nav, .asking #menu, .asking #calendar-page, .asking #students-page { display: none; }
@@ -219,4 +247,18 @@ dialog form { display: grid; gap: 18px; }
   .day { min-height: 0; }
   .weekday { display: inline; }
 }
-@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+/* Changing month or tab fades across, and moved work glides to its new day.
+   The browser does this through view transitions, started in src/main.js. */
+::view-transition { pointer-events: none; }
+::view-transition-group(.work) { z-index: 1; }
+::view-transition-group(panel), ::view-transition-group(toast) { z-index: 2; }
+::view-transition-group(dialog) { z-index: 3; }
+#panel { view-transition-name: panel; }
+#toast { view-transition-name: toast; }
+dialog[open] { view-transition-name: dialog; }
+::view-transition-group(*) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.26s; animation-timing-function: ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

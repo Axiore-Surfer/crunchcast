@@ -11,7 +11,7 @@ await new Promise((resolve) => server.stdout.once("data", resolve));
 const browser = await chromium.launch();
 
 async function check(name, run, options = {}) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, ...options });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options }); // motion has its own check below
   const errors = [];
   page.setDefaultTimeout(5000);
   page.on("pageerror", (error) => errors.push(error.message));
@@ -163,6 +163,22 @@ try {
     await page.goto(link(["nobody", "yes", []]));
     await page.waitForFunction(() => /different school/.test(document.querySelector("#toast").textContent));
   });
+
+  await check("with motion on, fast clicks still end in the right place", async (page) => {
+    const before = await visibleCounts(page);
+    await page.locator(".work", { hasText: "Still life" }).first().click();
+    await page.locator("#panel .option").first().click();
+    await page.waitForFunction(() => /Still life moved/.test(document.querySelector("#toast").textContent));
+    await page.click("#undo");
+    await page.click("#tab-students");
+    await page.click("#tab-calendar");
+    await page.click("#find-moves");
+    await page.click("#ask-teachers");
+    await page.waitForSelector("[id^=copy-]");
+    await page.click("#undo");
+    await page.waitForFunction(() => document.querySelector("#panel").hidden && !document.querySelector(".work[style*=transition]"));
+    assert.deepEqual(await visibleCounts(page), before);
+  }, { reducedMotion: "no-preference" });
 
   await check("the rule can count one day at a time", async (page) => {
     await openMenu(page, "#open-settings");

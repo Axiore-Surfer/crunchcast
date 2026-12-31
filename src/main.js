@@ -19,7 +19,7 @@ const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it 
 const todayFor = (school) => (school?.isSample ? SAMPLE_TODAY : today());
 const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null, asks: null };
 
-const store = createStore(() => draw());
+const store = createStore(() => drawSmoothly());
 let opener; // id of the button that opened the panel
 
 // Everything the calendar and panel need: the data, what is open, and the actions.
@@ -32,9 +32,11 @@ const app = {
   open(what) {
     if ($("#panel").hidden) opener = document.activeElement?.id;
     app.view = { ...app.view, ...NOTHING_OPEN, ...what };
-    draw();
-    if ($("#panel").hidden) document.getElementById(opener)?.focus({ preventScroll: true });
-    else $("#panel h2").focus({ preventScroll: true });
+    drawSmoothly(() => {
+      draw();
+      if ($("#panel").hidden) document.getElementById(opener)?.focus({ preventScroll: true });
+      else $("#panel h2").focus({ preventScroll: true });
+    });
   },
   closePanel: () => app.open({}),
   selectDay: (day) => app.open({ day }),
@@ -238,6 +240,26 @@ function drawHeadline(report) {
   $("#find-moves").hidden = students === 0;
 }
 
+// Redraws with a short fade, and lets moved work glide to its new day.
+// Used for one-off changes. Typing uses draw() directly, so it never lags.
+let transition;
+function drawSmoothly(update = draw) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || calm) return update();
+  nameWork(true);
+  const mine = document.startViewTransition(() => { update(); nameWork(true); });
+  transition = mine;
+  mine.ready.catch(() => {}); // a newer change skipped this one, which is fine
+  return mine.finished.finally(() => { if (transition === mine) nameWork(false); });
+}
+
+// The browser matches old and new positions by these names.
+function nameWork(on) {
+  const items = document.querySelectorAll("#calendar-page:not([hidden]) :is(.day, .work)");
+  if (items.length > 120) return; // too many moving parts would stutter
+  items.forEach((item) => { item.style.viewTransitionName = on ? item.id || `cell-${item.dataset.date}` : ""; });
+}
+
 function draw() {
   clearPreview();
   const { school, view } = app;
@@ -356,8 +378,8 @@ function saveSettings() {
 // ---- Start ----
 
 function showMonth(change) {
-  app.view = { ...app.view, month: addMonths(app.view.month, change) , plan: null };
-  draw();
+  app.view = { ...app.view, month: addMonths(app.view.month, change), plan: null };
+  drawSmoothly();
 }
 
 async function useSample() {
