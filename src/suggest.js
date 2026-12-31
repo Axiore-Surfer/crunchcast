@@ -10,9 +10,13 @@ import { groupWork, isCrunch, pointsByDate, workByStudent } from "./load.js";
 
 export const SEARCH_DAYS = 7; // look up to a week either side
 
-// Map of student -> (date -> points due).
+// Map of student -> { points: (date -> points due), crunches: how many crunch days they have }.
 function pointsByStudent(school) {
-  return new Map([...workByStudent(school)].map(([student, work]) => [student, pointsByDate(work, school.settings)]));
+  return new Map([...workByStudent(school)].map(([student, work]) => {
+    const points = pointsByDate(work, school.settings);
+    const crunches = [...points].filter(([date, due]) => isCrunch(due, points.get(addDays(date, -1)) ?? 0, school.settings)).length;
+    return [student, { points, crunches }];
+  }));
 }
 
 // How many crunch days appear if "extra" points are added on a day?
@@ -28,10 +32,11 @@ const withNeighbours = (date) => ({ date, dayBefore: addDays(date, -1), dayAfter
 
 // Tries a list of work on each date. The list is one piece of work, or the same
 // test for several classes. All of it must be on the same date now.
-// Returns [{ date, change, helped, hurt, piled }] where
+// Returns [{ date, change, helped, hurt, piled, worst }] where
 //   change = crunch days added compared with today's plan (below zero is better)
 //   helped / hurt = number of students with fewer / more crunch days than now
 //   piled  = students already in a crunch on that date, who would get even more work
+//   worst  = crunch days left for the student in these classes who has the most
 // Work that isn't in the school yet is compared with not having it at all.
 // Pass "everyone" when calling this many times, so the points are only added up once.
 export function tryDates(school, items, dates, everyone = pointsByStudent(school)) {
@@ -46,17 +51,19 @@ export function tryDates(school, items, dates, everyone = pointsByStudent(school
     }
   }
   const students = [...ownPoints].map(([student, own]) => {
-    if (!isPlanned) return { own, others: everyone.get(student), removed: 0 };
-    const others = new Map(everyone.get(student)); // a copy without this work
+    const { points, crunches } = everyone.get(student);
+    if (!isPlanned) return { own, others: points, crunches, removed: 0 };
+    const others = new Map(points); // a copy without this work
     others.set(now.date, others.get(now.date) - own);
-    return { own, others, removed: crunchesAdded(others, now, own, settings) };
+    return { own, others, crunches, removed: crunchesAdded(others, now, own, settings) };
   });
 
   return dates.map(withNeighbours).map((day) => {
-    const result = { date: day.date, change: 0, helped: 0, hurt: 0, piled: 0 };
-    for (const { own, others, removed } of students) {
+    const result = { date: day.date, change: 0, helped: 0, hurt: 0, piled: 0, worst: 0 };
+    for (const { own, others, crunches, removed } of students) {
       const change = crunchesAdded(others, day, own, settings) - removed;
       result.change += change;
+      result.worst = Math.max(result.worst, crunches + change);
       if (change < 0) result.helped += 1;
       if (change > 0) result.hurt += 1;
       if (isCrunch(others.get(day.date) ?? 0, others.get(day.dayBefore) ?? 0, settings)) result.piled += 1;
@@ -84,12 +91,12 @@ function shift(from, option) {
   return Math.abs(daysBetween(from, option.date));
 }
 
-// Best first: fewest crunch days, then least piled on students who are already
-// overloaded, then closest to the date the teacher wanted.
+// Best first: fewest crunch days in total. If that's a tie, the date that is kindest to
+// the student who has it worst, then least piled on overloaded students, then closest to the date the teacher wanted.
 export function rankDates(school, items, today, everyone) {
   const from = items[0].date;
   return tryDates(school, items, nearbyDates(school, from, today), everyone)
-    .sort((a, b) => a.change - b.change || a.piled - b.piled || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
+    .sort((a, b) => a.change - b.change || a.worst - b.worst || a.piled - b.piled || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
 }
 
 // Work on a no-school day has to go somewhere, even if no date is better.

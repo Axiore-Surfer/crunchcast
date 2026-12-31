@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decodeFile, parseTable, toCsv } from "../src/csv.js";
 import {
-  CLASS_LIST_FIELDS, dateOrder, exportWork, findType, guessLayout, importClassLists, importDays, importWork, WORK_FIELDS,
+  CLASS_LIST_FIELDS, dateOrder, exportWork, findType, guessLayout, importClassLists, importDays, importWork, unstackClasses, WORK_FIELDS,
 } from "../src/importer.js";
 
 const courses = { "Math 7A": ["S1"], "Art, 7": ["S1"] };
@@ -159,4 +159,26 @@ test("only the period columns are classes, and student codes match in any case",
 
 test("without a type column, the title gives the type", () => {
   assert.equal(readWork("title,class,date\nRatios quiz,math-7a,2027-02-10").work[0].type, "quiz");
+});
+
+test("one cell can name several classes, and unknown classes are asked about", () => {
+  const lists = { "Math 7A": ["S1"], "Math 7B": ["S2"], Bio: ["S1"] };
+  const rows = parseTable("title\tclass\ttype\tdate\nRatios\tMath 7A, 7B\ttest\t2027-02-10\nCells\tBiology\ttest\t2027-02-10");
+  const layout = guessLayout(rows, WORK_FIELDS);
+  const first = importWork(rows, layout, lists);
+  assert.deepEqual(first.work.map((item) => [item.id, item.course]), [["w2", "Math 7A"], ["w2-1", "Math 7B"]]);
+  assert.deepEqual(first.unknownClasses, ["biology"]);
+  assert.equal(importWork(rows, layout, lists, { classes: { biology: "Bio" } }).work[2].course, "Bio");
+});
+
+test("a list with one column per class is turned around, and other lists are left alone", () => {
+  const rows = unstackClasses(parseTable("Math\tArt\nS1\tS2\nS2\t\nS3\tS1"));
+  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, { Math: ["S1", "S2", "S3"], Art: ["S2", "S1"] });
+  const usual = parseTable("Student\tP1\tP2\nS1\tMath\tArt\nS2\tArt\tMath");
+  assert.equal(unstackClasses(usual), usual);
+});
+
+test("spaced, packed and Excel-number dates are read", () => {
+  const { work } = readWork(datesOf("2 / 16 / 2027", "Tue 16 Feb 2027 9am", "20270216", "46434"));
+  assert.deepEqual(work.map((item) => item.date), Array(4).fill("2027-02-16"));
 });

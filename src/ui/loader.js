@@ -4,7 +4,7 @@
 
 import { decodeFile, parseTable } from "../csv.js";
 import { formatDate } from "../dates.js";
-import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importDays, importWork, WORK_FIELDS } from "../importer.js";
+import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importDays, importWork, unstackClasses, WORK_FIELDS } from "../importer.js";
 import { h, plural } from "./dom.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -31,7 +31,7 @@ const STEPS = [
 const OPTIONAL = ["fixed", "type"]; // without a type column, the title is used, as in "Ratios test"
 
 let step = 0;
-let inputs = []; // for each step: { text, rows, layout, order, types }
+let inputs = []; // for each step: { text, rows, layout, order, types, classes }
 let noSchool = ""; // the no-school days as typed
 let result = null; // what the current step understood
 
@@ -87,16 +87,24 @@ function drawColumns() {
 }
 
 // "Homework" could be any size, so the person says what it counts as.
-function typePicker(name, types) {
-  return h("label", { class: "field" }, `Count "${name}" as`,
-    h("select", { onchange: (event) => { types[name] = event.target.value || null; drawResult(); } },
+function typePicker(name, choices) {
+  return picker(`Count "${name}" as`, name, choices, ["quiz", "project", "test"]);
+}
+
+function classPicker(name, choices) {
+  return picker(`"${name}" is the class`, name, choices, Object.keys(importClassLists(inputs[0].rows, inputs[0].layout).courses).sort());
+}
+
+function picker(label, name, choices, options) {
+  return h("label", { class: "field" }, label,
+    h("select", { onchange: (event) => { choices[name] = event.target.value || null; drawResult(); } },
       h("option", { value: "" }, "Skip it"),
-      ["quiz", "project", "test"].map((type) => h("option", { value: type, selected: types[name] === type }, type))));
+      options.map((option) => h("option", { value: option, selected: choices[name] === option }, option))));
 }
 
 // Says what was understood, using the first good row as an example.
 function drawResult() {
-  const { rows, layout, order, types } = inputs[step];
+  const { rows, layout, order, types, classes } = inputs[step];
   $("#load-next").disabled = true;
   if (rows.length === 0) return $("#load-result").replaceChildren();
   const missing = Object.keys(STEPS[step].fields).filter((field) => !OPTIONAL.includes(field) && layout.columns[field] === -1);
@@ -112,27 +120,30 @@ function drawResult() {
     const total = new Set(Object.values(result.courses).flat()).size;
     summary = course && `${plural(total, "student")} in ${plural(Object.keys(result.courses).length, "class")}. For example, ${students[0]} takes ${course}.`;
   } else {
-    result = importWork(rows, layout, importClassLists(inputs[0].rows, inputs[0].layout).courses, { order, types });
+    result = importWork(rows, layout, importClassLists(inputs[0].rows, inputs[0].layout).courses, { order, types, classes });
     noSchoolDays = importDays(noSchool, order ?? dateOrder(rows, layout));
     const [first] = result.work;
     summary = first && `${plural(result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
   }
 
-  const { problems, unknownTypes = [] } = result;
+  const { problems, unknownTypes = [], unknownClasses = [] } = result;
   $("#load-next").disabled = !summary;
   return $("#load-result").replaceChildren(...[
     summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
     noSchoolDays.days.length > 0 && h("p", { class: "good-news" }, `No school on ${noSchoolDays.days.map((day) => formatDate(day)).join("; ")}.`),
     noSchoolDays.problems.length > 0 && h("p", { class: "bad-news" }, noSchoolDays.problems.join(" ")),
-    unknownTypes.length > 0 && h("div", { class: "pickers" }, unknownTypes.slice(0, 6).map((name) => typePicker(name, types))),
+    unknownTypes.length + unknownClasses.length > 0 && h("div", { class: "pickers" },
+      unknownClasses.slice(0, 6).map((name) => classPicker(name, classes)),
+      unknownTypes.slice(0, 6).map((name) => typePicker(name, types))),
     problems.length > 0 && h("details", { class: "more", open: !summary }, h("summary", {}, `${plural(problems.length, "row")} will be skipped`),
       h("ul", {}, problems.slice(0, 20).map((text) => h("li", {}, text)), problems.length > 20 && h("li", {}, `And ${problems.length - 20} more.`))),
   ].filter(Boolean));
 }
 
 function readText(text) {
-  const rows = parseTable(text);
-  inputs[step] = { text, rows, layout: guessLayout(rows, STEPS[step].fields), order: undefined, types: {} };
+  const table = parseTable(text);
+  const rows = step === 0 ? unstackClasses(table) : table;
+  inputs[step] = { text, rows, layout: guessLayout(rows, STEPS[step].fields), order: undefined, types: {}, classes: {} };
   drawColumns();
   drawResult();
 }
@@ -154,7 +165,7 @@ function showStep(number) {
 }
 
 export function openLoader() {
-  inputs = STEPS.map(() => ({ text: "", rows: [], layout: null, order: undefined, types: {} }));
+  inputs = STEPS.map(() => ({ text: "", rows: [], layout: null, order: undefined, types: {}, classes: {} }));
   noSchool = "";
   $("#load-dialog").showModal();
   showStep(0);

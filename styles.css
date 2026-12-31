@@ -172,6 +172,8 @@ small { font-size: 14px; color: var(--soft); }
 #load-help { margin-top: 6px; }
 .file-link { font-size: 14px; color: var(--soft); }
 .tick { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+#draft-also { display: grid; gap: 6px; }
+#draft-also:empty { display: none; }
 .tick input { flex: none; width: 18px; min-height: 18px; accent-color: var(--ink); }
 dialog { width: min(520px, calc(100% - 32px)); padding: 28px; border: 0; border-radius: 16px; background: var(--raised); color: var(--ink); }
 dialog .actions button:not(.main, .quiet) { background: var(--line); }

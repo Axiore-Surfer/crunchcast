@@ -9,6 +9,7 @@
 // That suits lists with one row per student. guessLayout makes a layout, and
 // the person can correct it on screen.
 
+import { subjectOf } from "./load.js";
 import { toCsv } from "./csv.js";
 import { addDays, daysBetween, isRealDate, isWeekend, today } from "./dates.js";
 
@@ -70,6 +71,17 @@ export function guessLayout(rows, fields) {
   return { headerRow: -1, columns: columnsInOrder(rows, fields) };
 }
 
+// Some lists have a column for each class, with its students underneath. The giveaway is
+// a student from the first column who also appears in another one. This turns such a
+// list into the usual two columns, and leaves any other list alone.
+export function unstackClasses(rows) {
+  const [classes = [], ...below] = rows;
+  const firstColumn = new Set(below.map((row) => row[0]).filter(Boolean));
+  if (classes.filter(Boolean).length < 2 || !below.some((row) => row.slice(1).some((cell) => firstColumn.has(cell)))) return rows;
+  const pairs = below.flatMap((row) => row.map((student, column) => [student, classes[column] ?? ""]));
+  return [["student", "class"], ...pairs.filter(([student]) => student !== "")];
+}
+
 export function columnsInOrder(rows, fields) {
   const width = rows[0]?.length ?? 0;
   return Object.fromEntries(Object.keys(fields).map((field, index) => [field, index < width ? index : -1]));
@@ -86,6 +98,19 @@ function dataRows(rows, layout) {
 // "Math 7A", "math 7a" and "Math-7A" are the same class. Student codes work the same way.
 function nameKey(name) {
   return name.toLowerCase().replace(/[\s-]+/g, "");
+}
+
+// Finds the classes a cell names: "Math 7A", or "Math 7A, 7B". Returns [] if any is unknown.
+function findCourses(text, courseNames) {
+  const whole = courseNames.get(nameKey(text));
+  if (whole) return [whole];
+  let subject = "";
+  const found = text.split(/\s*(?:[,;/&+]| and )\s*/).map((part) => {
+    const course = courseNames.get(nameKey(part)) ?? courseNames.get(nameKey(`${subject} ${part}`));
+    if (course) subject = subjectOf(course);
+    return course;
+  });
+  return found.every(Boolean) ? [...new Set(found)] : [];
 }
 
 export function importClassLists(rows, layout) {
@@ -125,7 +150,7 @@ function numberDate(text) {
 // so one such date tells us the order for the whole table.
 // Returns "day", "month", "unclear", or null if no date is written this way.
 export function dateOrder(rows, layout) {
-  const dates = dataRows(rows, layout).map(({ cells }) => numberDate(withoutTime(cells[layout.columns.date] ?? ""))).filter(Boolean);
+  const dates = dataRows(rows, layout).map(({ cells }) => numberDate(cleanDate(cells[layout.columns.date] ?? ""))).filter(Boolean);
   if (dates.length === 0) return null;
   const dayFirst = dates.some(({ first }) => first > 12);
   const monthFirst = dates.some(({ second }) => second > 12);
@@ -133,9 +158,14 @@ export function dateOrder(rows, layout) {
   return dayFirst ? "day" : "month";
 }
 
-// Excel can write a date as "2027-03-02 00:00" or "3/2/2027 9:00 AM".
-function withoutTime(text) {
-  return text.replace(/[T\s]+\d{1,2}:\d{2}.*$/, "");
+// Tidies a date before it is read: "2027-03-02 00:00" and "Tue 2 Mar 9am" lose the time,
+// "2 / 3 / 2027" loses its spaces, and 20270302 gets its dashes.
+function cleanDate(text) {
+  const clean = text.replace(/[T\s]+\d{1,2}(:\d{2}.*| ?[ap]m)$/i, "").replace(/\s*([/.])\s*(?=\d)/g, "$1");
+  if (/^20\d{6}$/.test(clean)) return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6)}`;
+  // Inside, Excel stores a date as the number of days since the end of 1899.
+  if (/^[45]\d{4}$/.test(clean)) return addDays("1899-12-30", Number(clean));
+  return clean;
 }
 
 // Excel often leaves the year out, as in "2-Mar". The year that puts the date
@@ -188,44 +218,54 @@ export function findType(text) {
 // Options, all optional:
 //   order  "day" or "month", needed when dateOrder says "unclear"
 //   types  what the person chose for words we don't know, such as { homework: "quiz" }
+//   classes  what the person chose for class names we don't know, such as { biology: "Bio" }
 //   now    today's date, used when a date has no year
-export function importWork(rows, layout, courses, { order = dateOrder(rows, layout), types = {}, now = today() } = {}) {
+export function importWork(rows, layout, courses, { order = dateOrder(rows, layout), types = {}, classes = {}, now = today() } = {}) {
   const courseNames = new Map(Object.keys(courses).map((course) => [nameKey(course), course]));
   const problems = [];
   const work = [];
   const unknownTypes = new Set();
+  const unknownClasses = new Set();
   const seen = new Set();
 
   for (const { row, cells } of dataRows(rows, layout)) {
     const cell = (field) => cells[layout.columns[field]] ?? "";
     const title = cell("title");
-    const course = courseNames.get(nameKey(cell("course")));
+    const className = cell("course").toLowerCase();
+    const known = findCourses(className, courseNames);
+    const chosen = Object.hasOwn(classes, className) ? classes[className] : null;
+    const found = known.length > 0 ? known : [chosen].filter(Boolean);
+    if (className && known.length === 0) unknownClasses.add(className);
     const typeName = cell("type").toLowerCase();
     // With no type given, the title often says it: "Ratios test".
     const type = findType(typeName || title) ?? (Object.hasOwn(types, typeName) ? types[typeName] : null);
-    const dateText = withoutTime(cell("date"));
+    const dateText = cleanDate(cell("date"));
     const date = readDate(dateText, order, now);
-    const key = JSON.stringify([title.toLowerCase(), course, type, date]);
     if (typeName && !findType(typeName)) unknownTypes.add(typeName);
 
     let problem = null;
     if (!title) problem = "needs a title.";
-    else if (!course) problem = `no class list for "${cell("course")}".`;
+    else if (found.length === 0) problem = `no class list for "${cell("course")}".`;
     else if (!type) problem = typeName ? `"${cell("type")}" is not a type we know.` : "needs a type.";
     else if (!dateText) problem = "needs a date.";
     else if (order === "unclear" && numberDate(dateText)) problem = `"${cell("date")}" could be two different dates.`;
     else if (!date) problem = `"${cell("date")}" is not a date. Write it like 2027-02-14.`;
     else if (isWeekend(date)) problem = `${date} is on a weekend.`;
-    else if (seen.has(key)) problem = "is a repeat of an earlier row.";
+
+    const key = (course) => JSON.stringify([title.toLowerCase(), course, type, date]);
+    const fresh = found.filter((course) => !seen.has(key(course)));
+    if (!problem && fresh.length === 0) problem = "is a repeat of an earlier row.";
 
     if (problem) {
       problems.push(`Row ${row}: ${problem}`);
       continue;
     }
-    seen.add(key);
-    work.push({ id: `w${row}`, title, course, type, date, fixed: /^(yes|true|1|x)$/i.test(cell("fixed")) });
+    fresh.forEach((course, index) => {
+      seen.add(key(course));
+      work.push({ id: index === 0 ? `w${row}` : `w${row}-${index}`, title, course, type, date, fixed: /^(yes|true|1|x)$/i.test(cell("fixed")) });
+    });
   }
-  return { work, problems, unknownTypes: [...unknownTypes] };
+  return { work, problems, unknownTypes: [...unknownTypes], unknownClasses: [...unknownClasses] };
 }
 
 // Reads typed no-school days, such as "Jan 18, Feb 15-19, 2027-03-01". Returns { days, problems }.

@@ -2,7 +2,7 @@
 // and is hidden when nothing is open.
 
 import { formatDate, monthOf } from "../dates.js";
-import { crunchReport, groupWork } from "../load.js";
+import { crunchReport, groupWork, subjectOf } from "../load.js";
 import { moveWork, rankDates, suggestDates, tryDates } from "../suggest.js";
 import { classNames } from "./calendar.js";
 import { describeChange, h, plural } from "./dom.js";
@@ -80,7 +80,7 @@ function workPanel(app) {
     first.fixed
       ? h("p", {}, "This date is fixed, so CrunchCast won't suggest moving it.")
       : options.length
-        ? [h("h3", {}, "Better dates"), dateButtons(options, (date) => app.move(ids, date))]
+        ? [h("h3", {}, "Better dates within a week"), dateButtons(options, (date) => app.move(ids, date))]
         : h("p", {}, first.date < app.today ? "This has already happened, so there is nothing to move." : "No date within a week is better, looking only at months with work loaded."),
     h("details", { class: "more", open: document.querySelector("#more-options")?.parentElement.open && document.activeElement?.id === "toggle-fixed" }, h("summary", { id: "more-options" }, "More options"),
       !first.fixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
@@ -99,14 +99,25 @@ function draftPanel(app) {
     heading("Try a new test", app),
     h("form", { id: "draft-form", onsubmit: (event) => { event.preventDefault(); app.addDraft(); } },
       h("label", { class: "field" }, "Title", h("input", { id: "draft-title", value: draft.title, oninput: set("title"), required: true })),
-      h("label", { class: "field" }, "Class", h("select", { id: "draft-course", onchange: set("course") },
-        Object.keys(app.school.courses).sort().map((course) => h("option", { value: course, selected: course === draft.course }, course)))),
+      h("label", { class: "field" }, "Class", h("select", { id: "draft-course", onchange: (event) => { app.updateDraft({ courses: [event.target.value] }); drawAlsoFor(app); } },
+        Object.keys(app.school.courses).sort().map((course) => h("option", { value: course, selected: draft.courses[0] === course }, course)))),
+      h("div", { id: "draft-also" }),
       h("label", { class: "field" }, "Type", h("select", { id: "draft-type", onchange: set("type") },
         ["quiz", "project", "test"].map((type) => h("option", { value: type, selected: type === draft.type }, type)))),
       h("label", { class: "field" }, "Date", h("input", { type: "date", id: "draft-date", value: draft.date, onchange: set("date"), required: true })),
       h("div", { id: "draft-result", "aria-live": "polite" }),
       h("button", { class: "main", id: "add-draft" }, "Add to calendar")),
   ];
+}
+
+// Classes in the same subject often sit the same test, so offer to add them.
+function drawAlsoFor(app) {
+  const [first] = app.view.draft.courses;
+  const others = Object.keys(app.school.courses).sort().filter((course) => course !== first && subjectOf(course) === subjectOf(first));
+  const toggle = (course) => (event) => app.updateDraft({ courses: event.target.checked
+    ? [...app.view.draft.courses, course] : app.view.draft.courses.filter((other) => other !== course) });
+  document.querySelector("#draft-also").replaceChildren(...others.map((course) =>
+    h("label", { class: "tick" }, h("input", { type: "checkbox", onchange: toggle(course) }), `Also for ${course}`)));
 }
 
 export function drawDraftResult(app) {
@@ -117,8 +128,9 @@ export function drawDraftResult(app) {
   document.querySelector("#add-draft").disabled = Boolean(problem);
   if (problem) return target.replaceChildren(h("p", { class: "bad-news" }, problem));
 
-  const [chosen] = tryDates(app.school, [draft], [draft.date]);
-  const better = rankDates(app.school, [draft], app.today)
+  const items = app.draftWork();
+  const [chosen] = tryDates(app.school, items, [draft.date]);
+  const better = rankDates(app.school, items, app.today)
     .filter((option) => option.change < chosen.change || (option.change === chosen.change && option.piled < chosen.piled))
     .slice(0, SUGGESTIONS)
     .map((option) => ({ ...option, text: option.change === 0 ? "adds no crunch days" : `adds ${plural(option.change, "crunch day")}` }));
@@ -126,8 +138,8 @@ export function drawDraftResult(app) {
     h("p", { class: chosen.hurt || chosen.piled ? "bad-news" : "good-news" }, chosen.hurt
       ? `${formatDate(draft.date)} puts ${plural(chosen.hurt, "student")} into a new crunch.`
       : `${formatDate(draft.date)} causes no new crunch.`),
-    ...(chosen.piled ? [h("p", {}, `${plural(chosen.piled, "student")} in this class would already be overloaded that day, and would get even more.`)] : []),
-    ...(better.length ? [h("h3", {}, "Better dates"), dateButtons(better, (date) => app.updateDraft({ date }))] : []),
+    ...(chosen.piled ? [h("p", {}, `${plural(chosen.piled, "student")} ${items.length > 1 ? "in these classes" : "in this class"} would already be overloaded that day, and would get even more.`)] : []),
+    ...(better.length ? [h("h3", {}, "Better dates within a week"), dateButtons(better, (date) => app.updateDraft({ date }))] : []),
   );
 }
 
@@ -173,7 +185,10 @@ export function drawPanel(app, report) {
   document.querySelector("#calendar-page > main").classList.toggle("with-panel", isOpen);
   if (!isOpen) return panel.replaceChildren();
   if (view.draft) {
-    if (!document.querySelector("#draft-form")) panel.replaceChildren(...draftPanel(app).flat());
+    if (!document.querySelector("#draft-form")) {
+      panel.replaceChildren(...draftPanel(app).flat());
+      drawAlsoFor(app);
+    }
     return drawDraftResult(app);
   }
   const content = view.plan ? planPanel(app, report)

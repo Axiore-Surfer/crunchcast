@@ -147,3 +147,16 @@ test("students who are already overloaded are counted, not ignored", () => {
   const [option] = tryDates(clash(), [draft], ["2027-02-10"]);
   assert.deepEqual({ hurt: option.hurt, piled: option.piled }, { hurt: 0, piled: 2 });
 });
+
+test("when dates tie, the student who has it worst is protected", () => {
+  // S1 already has a crunch day on the 3rd. A new test on the 17th would hurt S1, and on the 19th S2.
+  const work = (id, course, date) => ({ id, title: id, course, type: "test", date });
+  const school = clash({
+    courses: { New: ["S1", "S2"], One: ["S1"], OneToo: ["S1"], Two: ["S2"] },
+    work: [work("a", "One", "2027-02-03"), work("b", "OneToo", "2027-02-03"), work("c", "One", "2027-02-17"), work("d", "Two", "2027-02-19")],
+  });
+  const draft = work("new", "New", "2027-02-18");
+  const [onOne, onTwo] = tryDates(school, [draft], ["2027-02-17", "2027-02-19"]);
+  assert.equal(onOne.change, onTwo.change);
+  assert.deepEqual([onOne.worst, onTwo.worst], [2, 1]);
+});

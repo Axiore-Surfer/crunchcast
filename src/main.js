@@ -103,17 +103,23 @@ const app = {
   startDraft(date) {
     const inMonth = schoolDays(app.view.month + "-01", app.view.month + "-31", app.school.closedDays);
     const firstDay = inMonth.find((day) => day >= app.today) ?? inMonth[0];
-    app.open({ draft: { id: `n${Date.now()}`, title: "", course: Object.keys(app.school.courses).sort()[0], type: "test", date: date ?? firstDay, fixed: false } });
+    app.open({ draft: { id: `n${Date.now()}`, title: "", courses: Object.keys(app.school.courses).sort().slice(0, 1), type: "test", date: date ?? firstDay, fixed: false } });
   },
   updateDraft(change) {
     const draft = { ...app.view.draft, ...change };
     app.view = { ...app.view, draft, month: isRealDate(draft.date) ? monthOf(draft.date) : app.view.month };
     draw();
   },
+  // The draft as work: one piece for each class that takes it.
+  draftWork() {
+    const { courses, ...draft } = app.view.draft;
+    return courses.map((course, index) => ({ ...draft, id: `${draft.id}-${index}`, title: draft.title.trim() || "Untitled", course }));
+  },
   addDraft() {
     const { draft } = app.view;
+    const added = app.draftWork();
     app.view = { ...app.view, ...NOTHING_OPEN };
-    changeAndTell({ ...app.school, work: [...app.school.work, { ...draft, title: draft.title.trim() || "Untitled" }] }, `${draft.course} added on ${formatDate(draft.date)}`);
+    changeAndTell({ ...app.school, work: [...app.school.work, ...added] }, `${added[0].title} added on ${formatDate(draft.date)}`);
   },
 };
 
@@ -126,7 +132,7 @@ function previewFor(items) {
 }
 
 function previewSelected() {
-  const selected = app.view.draft ? [app.view.draft] : app.selectedWork();
+  const selected = app.view.draft ? app.draftWork() : app.selectedWork();
   if (selected.length > 0 && !selected[0].fixed) previewFor(selected);
 }
 
