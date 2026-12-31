@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
+import { moveWork, planMoves, rankDates, tryDates } from "../src/suggest.js";
+
+const TODAY = "2027-01-15";
+
+// S1 and S2 take both courses. Both tests are on Wednesday, February 10.
+function clash(extra = {}) {
+  return {
+    courses: { Maths: ["S1", "S2", "S3"], History: ["S1", "S2"] },
+    work: [
+      { id: "m", title: "Algebra", course: "Maths", type: "test", date: "2027-02-10" },
+      { id: "h", title: "Rome", course: "History", type: "test", date: "2027-02-10" },
+    ],
+    closedDays: [],
+    settings: DEFAULT_SETTINGS,
+    ...extra,
+  };
+}
+
+test("trying a date reports who is helped", () => {
+  const school = clash();
+  const [same, gap] = tryDates(school, school.work[0], ["2027-02-10", "2027-02-12"]);
+  assert.equal(same.change, 0);
+  assert.deepEqual({ change: gap.change, helped: gap.helped, hurt: gap.hurt }, { change: -2, helped: 2, hurt: 0 });
+});
+
+test("a new test that is not planned yet is compared with not having it", () => {
+  const school = clash({ work: [clash().work[1]] });
+  const draft = { id: "new", title: "Algebra", course: "Maths", type: "test", date: "2027-02-10" };
+  assert.equal(tryDates(school, draft, ["2027-02-10"])[0].hurt, 2);
+});
+
+test("the top suggestion is the nearest clear date, and it matches a full recount", () => {
+  const school = clash();
+  const best = rankDates(school, school.work[0], TODAY)[0];
+  assert.equal(best.date, "2027-02-08"); // two days away, like the 12th, but earlier
+  assert.equal(crunchReport(moveWork(school, "m", best.date)).total, 0);
+});
+
+test("closed days and past days are never suggested", () => {
+  const school = clash({ closedDays: ["2027-02-08", "2027-02-12"] });
+  const dates = rankDates(school, school.work[0], "2027-02-09").map((option) => option.date);
+  assert.ok(!dates.includes("2027-02-08") && !dates.includes("2027-02-12"));
+  assert.ok(dates.every((date) => date >= "2027-02-09"));
+});
+
+test("the plan fixes one clash with one move and leaves fixed work alone", () => {
+  const school = clash();
+  school.work[0].fixed = true;
+  const moves = planMoves(school, { month: "2027-02", today: TODAY });
+  assert.deepEqual(moves.map((move) => move.id), ["h"]);
+});
+
+test("the plan makes no moves when nothing is wrong", () => {
+  const school = moveWork(clash(), "m", "2027-02-16");
+  assert.deepEqual(planMoves(school, { month: "2027-02", today: TODAY }), []);
+});
