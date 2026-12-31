@@ -20,13 +20,15 @@ const STEPS = [
   },
   {
     title: "Paste your tests and projects",
-    help: "Copy the cells the same way. Any date style works.",
+    help: "Copy the cells the same way. Most date styles work.",
     example: "Ratios test\tMath 7A\ttest\t2027-02-11",
     fields: WORK_FIELDS,
     labels: { title: "Title", course: "Class", type: "Type", date: "Date", fixed: "Can't move (optional)" },
     next: "Load school",
   },
 ];
+
+const OPTIONAL = ["fixed", "type"]; // without a type column, the title is used, as in "Ratios test"
 
 let step = 0;
 let inputs = []; // for each step: { text, rows, layout, order, types }
@@ -78,9 +80,9 @@ function drawColumns() {
       drawColumns();
       drawResult();
     }),
-    isLists && width > 2 && tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => { layout.wide = checked; drawResult(); }),
+    isLists && width > 2 && tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => { layout.wide = checked; delete layout.classColumns; drawResult(); }),
     !isLists && h("label", { class: "field" }, "No-school days (optional)",
-      h("input", { id: "no-school", value: noSchool, placeholder: "Jan 18, Feb 15", oninput: (event) => { noSchool = event.target.value; drawResult(); } })),
+      h("input", { id: "no-school", value: noSchool, placeholder: "Jan 18, Feb 15-19", oninput: (event) => { noSchool = event.target.value; drawResult(); } })),
   ].filter(Boolean));
 }
 
@@ -97,13 +99,13 @@ function drawResult() {
   const { rows, layout, order, types } = inputs[step];
   $("#load-next").disabled = true;
   if (rows.length === 0) return $("#load-result").replaceChildren();
-  const missing = Object.keys(STEPS[step].fields).filter((field) => field !== "fixed" && layout.columns[field] === -1);
+  const missing = Object.keys(STEPS[step].fields).filter((field) => !OPTIONAL.includes(field) && layout.columns[field] === -1);
   if (missing.length > 0) {
     return $("#load-result").replaceChildren(h("p", { class: "bad-news" }, `Choose a column for: ${missing.map((field) => STEPS[step].labels[field].toLowerCase()).join(", ")}.`));
   }
 
   let summary;
-  let dayProblems = [];
+  let noSchoolDays = { days: [], problems: [] };
   if (step === 0) {
     result = importClassLists(rows, layout);
     const [course, students] = Object.entries(result.courses)[0] ?? [];
@@ -111,7 +113,7 @@ function drawResult() {
     summary = course && `${plural(total, "student")} in ${plural(Object.keys(result.courses).length, "class")}. For example, ${students[0]} takes ${course}.`;
   } else {
     result = importWork(rows, layout, importClassLists(inputs[0].rows, inputs[0].layout).courses, { order, types });
-    dayProblems = importDays(noSchool, order ?? dateOrder(rows, layout)).problems;
+    noSchoolDays = importDays(noSchool, order ?? dateOrder(rows, layout));
     const [first] = result.work;
     summary = first && `${plural(result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
   }
@@ -120,7 +122,8 @@ function drawResult() {
   $("#load-next").disabled = !summary;
   return $("#load-result").replaceChildren(...[
     summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
-    dayProblems.length > 0 && h("p", { class: "bad-news" }, `No-school days: ${dayProblems.join(" ")}`),
+    noSchoolDays.days.length > 0 && h("p", { class: "good-news" }, `No school on ${noSchoolDays.days.map((day) => formatDate(day)).join("; ")}.`),
+    noSchoolDays.problems.length > 0 && h("p", { class: "bad-news" }, noSchoolDays.problems.join(" ")),
     unknownTypes.length > 0 && h("div", { class: "pickers" }, unknownTypes.slice(0, 6).map((name) => typePicker(name, types))),
     problems.length > 0 && h("details", { class: "more", open: !summary }, h("summary", {}, `${plural(problems.length, "row")} will be skipped`),
       h("ul", {}, problems.slice(0, 20).map((text) => h("li", {}, text)), problems.length > 20 && h("li", {}, `And ${problems.length - 20} more.`))),

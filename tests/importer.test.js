@@ -137,17 +137,26 @@ test("a repeated row is not counted twice", () => {
 test("headings are found under a title row, and periods mean one row per student", () => {
   const rows = parseTable("Spring roster\t\t\nStudent\tPeriod 1\tPeriod 2\nS1\tMath\tArt");
   const layout = guessLayout(rows, CLASS_LIST_FIELDS);
-  assert.deepEqual(layout, { headerRow: 1, wide: true, columns: { student: 0, course: 1 } });
+  assert.deepEqual(layout, { headerRow: 1, wide: true, classColumns: [1, 2], columns: { student: 0, course: 1 } });
   assert.deepEqual(importClassLists(rows, layout).courses, { Math: ["S1"], Art: ["S1"] });
 });
 
 test("typed no-school days are read", () => {
-  const { days, problems } = importDays("Jan 18, 2027, 2027-02-15, Feb 16; soon, 2/3", null, "2026-12-31");
-  assert.deepEqual(days, ["2027-01-18", "2027-02-15", "2027-02-16"]);
+  const { days, problems } = importDays("Jan 18, 2027, 2027-02-15, Feb 16; soon, 2/3, Mar 5-9, Apr 1 to Apr 2", null, "2026-12-31");
+  assert.deepEqual(days, ["2027-01-18", "2027-02-15", "2027-02-16", "2027-03-05", "2027-03-08", "2027-03-09", "2027-04-01", "2027-04-02"]);
   assert.equal(problems.length, 2);
   assert.deepEqual(importDays("2/3/2027", "month").days, ["2027-02-03"]);
 });
 
 test("a title that starts like a formula survives a download", () => {
   assert.deepEqual(parseTable(toCsv([["-5 to 5", "=SUM"]])), [["-5 to 5", "=SUM"]]);
+});
+
+test("only the period columns are classes, and student codes match in any case", () => {
+  const rows = parseTable("Student,Period 1,Period 2,Grade\nS1,Math,Art,7\ns1,Bio,,7");
+  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, { Math: ["S1"], Art: ["S1"], Bio: ["S1"] });
+});
+
+test("without a type column, the title gives the type", () => {
+  assert.equal(readWork("title,class,date\nRatios quiz,math-7a,2027-02-10").work[0].type, "quiz");
 });

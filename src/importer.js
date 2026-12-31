@@ -4,12 +4,13 @@
 // A "layout" says how to read a table:
 //   { headerRow: 0, columns: { student: 0, course: 1 } }
 // Rows and columns count from 0. headerRow is -1 if there are no headings.
-// With wide: true, classes fill the course column and every column after it.
+// With wide: true, classes fill the course column and every column after it, or only
+// the ones listed in classColumns.
 // That suits lists with one row per student. guessLayout makes a layout, and
 // the person can correct it on screen.
 
 import { toCsv } from "./csv.js";
-import { daysBetween, isRealDate, isWeekend, today } from "./dates.js";
+import { addDays, daysBetween, isRealDate, isWeekend, today } from "./dates.js";
 
 // What each table needs, with the headings we recognise, best match first.
 export const CLASS_LIST_FIELDS = {
@@ -50,9 +51,9 @@ function readHeadings(headerRow, row, fields) {
   const cells = row.map((cell) => cell.toLowerCase());
   const columns = Object.fromEntries(Object.entries(fields)
     .map(([field, names]) => [field, cells.indexOf(names.find((name) => cells.includes(name)))]));
-  const periods = cells.filter((cell) => /^(period|block|class|course) ?\d+$/.test(cell));
-  if ("student" in fields && columns.course === -1 && periods.length > 1) {
-    return { headerRow, wide: true, columns: { ...columns, course: cells.indexOf(periods[0]) } };
+  const classColumns = [...cells.keys()].filter((index) => /^(period|block|class|course) ?\d+$/.test(cells[index]));
+  if ("student" in fields && columns.course === -1 && classColumns.length > 1) {
+    return { headerRow, wide: true, classColumns, columns: { ...columns, course: classColumns[0] } };
   }
   return { headerRow, columns };
 }
@@ -82,25 +83,30 @@ function dataRows(rows, layout) {
     .filter(({ cells }) => cells.some((cell) => cell !== ""));
 }
 
-// "Math 7A", "math 7a" and "Math  7A" are the same class.
-function classKey(name) {
-  return name.toLowerCase().replace(/\s+/g, " ").trim();
+// "Math 7A", "math 7a" and "Math-7A" are the same class. Student codes work the same way.
+function nameKey(name) {
+  return name.toLowerCase().replace(/[\s-]+/g, "");
 }
 
 export function importClassLists(rows, layout) {
   const { student: studentColumn, course: courseColumn } = layout.columns;
+  const isClassColumn = (column) => column === courseColumn
+    || (layout.wide && (layout.classColumns ? layout.classColumns.includes(column) : column > courseColumn));
   const problems = [];
+  const studentNames = new Map(); // student key -> the first spelling
   const lists = new Map(); // class key -> { name, students }, keeping the first spelling
   for (const { row, cells } of dataRows(rows, layout)) {
-    const student = cells[studentColumn] ?? "";
+    const typed = cells[studentColumn] ?? "";
+    if (!studentNames.has(nameKey(typed))) studentNames.set(nameKey(typed), typed);
+    const student = studentNames.get(nameKey(typed));
     const courses = cells
-      .filter((cell, column) => cell !== "" && (column === courseColumn || (layout.wide && column > courseColumn)));
+      .filter((cell, column) => cell !== "" && isClassColumn(column));
     if (!student || courses.length === 0) {
       problems.push(`Row ${row}: needs both a student and a class.`);
       continue;
     }
     for (const course of courses) {
-      const key = classKey(course);
+      const key = nameKey(course);
       if (!lists.has(key)) lists.set(key, { name: course, students: new Set() });
       lists.get(key).students.add(student); // a Set ignores repeated rows
     }
@@ -184,7 +190,7 @@ export function findType(text) {
 //   types  what the person chose for words we don't know, such as { homework: "quiz" }
 //   now    today's date, used when a date has no year
 export function importWork(rows, layout, courses, { order = dateOrder(rows, layout), types = {}, now = today() } = {}) {
-  const courseNames = new Map(Object.keys(courses).map((course) => [classKey(course), course]));
+  const courseNames = new Map(Object.keys(courses).map((course) => [nameKey(course), course]));
   const problems = [];
   const work = [];
   const unknownTypes = new Set();
@@ -193,9 +199,10 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
   for (const { row, cells } of dataRows(rows, layout)) {
     const cell = (field) => cells[layout.columns[field]] ?? "";
     const title = cell("title");
-    const course = courseNames.get(classKey(cell("course")));
+    const course = courseNames.get(nameKey(cell("course")));
     const typeName = cell("type").toLowerCase();
-    const type = findType(typeName) ?? (Object.hasOwn(types, typeName) ? types[typeName] : null);
+    // With no type given, the title often says it: "Ratios test".
+    const type = findType(typeName || title) ?? (Object.hasOwn(types, typeName) ? types[typeName] : null);
     const dateText = withoutTime(cell("date"));
     const date = readDate(dateText, order, now);
     const key = JSON.stringify([title.toLowerCase(), course, type, date]);
@@ -221,16 +228,22 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
   return { work, problems, unknownTypes: [...unknownTypes] };
 }
 
-// Reads typed no-school days, such as "Jan 18, 2027-02-15". Returns { days, problems }.
+// Reads typed no-school days, such as "Jan 18, Feb 15-19, 2027-03-01". Returns { days, problems }.
 export function importDays(text, order, now = today()) {
   const days = [];
   const problems = [];
+  const read = (part) => (numberDate(part) && order !== "day" && order !== "month" ? null : readDate(part, order, now));
   // Split at commas, but not the one inside "Jan 18, 2027".
   for (const part of text.split(/[;\n]|,(?!\s*\d{4}(?!-))/).map((piece) => piece.trim()).filter(Boolean)) {
-    const unclear = numberDate(part) && order !== "day" && order !== "month";
-    const date = unclear ? null : readDate(part, order, now);
-    if (date) days.push(date);
-    else problems.push(unclear ? `"${part}" could be two different dates. Write it like Feb 15.` : `"${part}" is not a date.`);
+    // "Feb 15-19" and "Feb 15 to Feb 19" are the first day and the last day.
+    const short = part.match(/^([a-z]+)\.? (\d{1,2}) ?[-–] ?(\d{1,2})(,? \d{4})?$/i);
+    const [first, last] = short
+      ? [`${short[1]} ${short[2]}${short[4] ?? ""}`, `${short[1]} ${short[3]}${short[4] ?? ""}`].map(read)
+      : part.split(/ (?:to|-|–) /).map(read);
+    const end = last === undefined ? first : last;
+    if (!first || !end || end < first) problems.push(`Can't read "${part}". Write it like Feb 15, or Feb 15-19.`);
+    else if (daysBetween(first, end) > 100) problems.push(`"${part}" is longer than 100 days.`);
+    else for (let day = first; day <= end; day = addDays(day, 1)) if (!isWeekend(day)) days.push(day);
   }
   return { days: [...new Set(days)], problems };
 }
