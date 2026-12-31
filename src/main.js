@@ -10,7 +10,7 @@ import { describeChange, h, plural } from "./ui/dom.js";
 import { drawPanel } from "./ui/panel.js";
 
 const $ = (selector) => document.querySelector(selector);
-const NOTHING_OPEN = { workId: null, day: null, student: null, draft: null, plan: null };
+const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null };
 
 const store = createStore(() => draw());
 
@@ -23,13 +23,17 @@ const app = {
   open(what) {
     app.view = { ...app.view, ...NOTHING_OPEN, ...what };
     draw();
-    // On a phone the panel is below the calendar, so bring it into view.
-    if (window.matchMedia("(max-width: 1020px)").matches) $("#panel").scrollIntoView({ block: "nearest" });
   },
-  showOverview: () => app.open({}),
+  closePanel: () => app.open({}),
   selectDay: (day) => app.open({ day }),
   selectStudent: (student) => app.open({ student: student || null }),
-  selectWork: (workId) => app.open({ workId }),
+  selectWork: (workIds) => app.open({ workIds }),
+  setScope: (id) => app.open({ workIds: app.view.workIds, scope: id || null }),
+  // The work a move would affect: the whole group, or the one class picked in the panel.
+  selectedWork() {
+    const { workIds, scope } = app.view;
+    return app.school.work.filter((item) => (scope ? item.id === scope : workIds?.includes(item.id)));
+  },
   showPlan() {
     const moves = planMoves(app.school, { month: app.view.month, today: app.today });
     app.open({ plan: { moves, chosen: new Set(moves.map((move) => move.id)) } });
@@ -43,7 +47,7 @@ const app = {
     const { moves, chosen } = app.view.plan;
     const picked = moves.filter((move) => chosen.has(move.id));
     app.view = { ...app.view, ...NOTHING_OPEN };
-    changeAndTell(picked.reduce((school, move) => moveWork(school, move.id, move.to), app.school), `Made ${plural(picked.length, "move")}`);
+    changeAndTell(picked.reduce((school, move) => moveWork(school, [move.id], move.to), app.school), `Made ${plural(picked.length, "move")}`);
   },
 
   // Why work can't go on this date, or null if it can.
@@ -53,29 +57,29 @@ const app = {
     if (app.school.closedDays.includes(date)) return "There is no school on that date.";
     return null;
   },
-  move(id, date) {
-    const item = app.school.work.find((other) => other.id === id);
+  move(ids, date) {
+    const items = app.school.work.filter((item) => ids.includes(item.id));
     const problem = app.dateProblem(date);
     if (problem) return tell(problem);
-    if (!item || item.fixed || item.date === date) return clearPreview();
+    if (items.length === 0 || items[0].fixed || items[0].date === date) return clearPreview();
     app.view = { ...app.view, ...NOTHING_OPEN, month: monthOf(date) };
-    return changeAndTell(moveWork(app.school, id, date), `${item.course} moved to ${formatDate(date)}`);
+    return changeAndTell(moveWork(app.school, ids, date), `${items[0].title} moved to ${formatDate(date)}`);
   },
 
-  startDrag(id) { // wait a moment: changing the page during dragstart cancels the drag
-    setTimeout(() => previewFor(app.school.work.find((item) => item.id === id)));
+  startDrag(ids) { // wait a moment: changing the page during dragstart cancels the drag
+    setTimeout(() => previewFor(app.school.work.filter((item) => ids.includes(item.id))));
   },
   endDrag() { clearPreview(); previewSelected(); },
   canDrop: (date) => app.dateProblem(date) === null,
-  drop: (id, date) => app.move(id, date),
+  drop: (ids, date) => app.move(ids, date),
 
-  toggleFixed(id) {
-    store.change({ ...app.school, work: app.school.work.map((item) => (item.id === id ? { ...item, fixed: !item.fixed } : item)) });
+  toggleFixed(ids) {
+    store.change({ ...app.school, work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, fixed: !item.fixed } : item)) });
   },
-  deleteWork(id) {
-    const item = app.school.work.find((other) => other.id === id);
+  deleteWork(ids) {
+    const { title } = app.school.work.find((item) => ids.includes(item.id));
     app.view = { ...app.view, ...NOTHING_OPEN };
-    changeAndTell({ ...app.school, work: app.school.work.filter((other) => other.id !== id) }, `${item.title} deleted`);
+    changeAndTell({ ...app.school, work: app.school.work.filter((item) => !ids.includes(item.id)) }, `${title} deleted`);
   },
   toggleClosed(day) {
     const { closedDays } = app.school;
@@ -100,26 +104,26 @@ const app = {
 
 // ---- Drawing ----
 
-function previewFor(item) {
+function previewFor(items) {
   const visible = monthRows(app.view.month).flat().filter((date) => app.dateProblem(date) === null);
-  showPreview(tryDates(app.school, item, visible), item.date, suggestDates(app.school, item, app.today).map((option) => option.date));
+  const suggested = suggestDates(app.school, items, app.today).map((option) => option.date);
+  showPreview(tryDates(app.school, items, visible), items[0].date, suggested);
 }
 
 function previewSelected() {
-  const selected = app.view.draft ?? app.school.work.find((item) => item.id === app.view.workId);
-  if (selected && !selected.fixed) previewFor(selected);
+  const selected = app.view.draft ? [app.view.draft] : app.selectedWork();
+  if (selected.length > 0 && !selected[0].fixed) previewFor(selected);
 }
 
 function drawHeadline(report) {
   const inMonth = [...report.studentsByDay].filter(([date]) => monthOf(date) === app.view.month);
   const students = new Set(inMonth.flatMap(([, list]) => list)).size;
-  const total = inMonth.reduce((sum, [, list]) => sum + list.length, 0);
   const worst = inMonth.sort((a, b) => b[1].length - a[1].length)[0];
   const month = formatDate(app.view.month + "-01", { month: "long" });
   $("#headline").textContent = students
-    ? `${students} of ${report.schoolSize} students have a crunch in ${month}`
-    : `Nobody has a crunch in ${month}`;
-  $("#subline").textContent = students ? `${plural(total, "crunch day")} across the school. ${formatDate(worst[0])} is the busiest, with ${plural(worst[1].length, "student")}.` : "Every student's load stays within the limit.";
+    ? `${students} of ${report.schoolSize} students are overloaded in ${month}`
+    : `Nobody is overloaded in ${month}`;
+  $("#subline").textContent = students ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded.` : "Every student's load stays within the limit.";
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
   $("#find-moves").hidden = students === 0;
 }
@@ -127,7 +131,7 @@ function drawHeadline(report) {
 function draw() {
   const { school, view } = app;
   // Undo can remove the thing that was open.
-  if (view.workId && !school.work.some((item) => item.id === view.workId)) app.view = { ...view, ...NOTHING_OPEN };
+  if (view.workIds && app.selectedWork().length === 0) app.view = { ...view, ...NOTHING_OPEN };
 
   const focusedId = document.activeElement?.id;
   const report = { ...crunchReport(school), schoolSize: allStudents(school).length };
@@ -136,14 +140,21 @@ function draw() {
   drawPanel(app, report);
   previewSelected();
   drawRule();
-  $("#undo").disabled = !store.canUndo;
-  $("#sample-note").hidden = !school.isSample;
+  drawStudentPicker();
+  $("#undo").hidden = !store.canUndo;
   if (focusedId && document.activeElement?.id !== focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
 }
 
 function drawRule() {
   const { limit, points } = app.school.settings;
-  $("#rule").textContent = `Quiz ${points.quiz}, project ${points.project}, test ${points.test}. A crunch day is more than ${limit} points due across two days in a row.`;
+  $("#rule").textContent = `${app.school.isSample ? "Sample school, all students are made up. " : ""}The number on a day is how many students have more than ${limit} points due across that day and the day before. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.`;
+}
+
+function drawStudentPicker() {
+  $("#student-picker").replaceChildren(
+    h("option", { value: "" }, "Whole school"),
+    ...allStudents(app.school).map((student) => h("option", { value: student, selected: student === app.view.student }, student)),
+  );
 }
 
 // ---- Messages ----
@@ -243,6 +254,9 @@ async function useSample() {
 $("#previous").onclick = () => showMonth(-1);
 $("#next").onclick = () => showMonth(1);
 $("#undo").onclick = () => store.undo();
+$("#student-picker").onchange = (event) => app.selectStudent(event.target.value);
+$("#menu").onclick = (event) => { if (event.target.closest("button")) $("#menu").open = false; };
+document.addEventListener("click", (event) => { if (!$("#menu").contains(event.target)) $("#menu").open = false; });
 $("#find-moves").onclick = () => app.showPlan();
 $("#new-test").onclick = () => app.startDraft();
 $("#export").onclick = download;
@@ -255,7 +269,7 @@ document.querySelectorAll(".close-dialog").forEach((button) => { button.onclick 
 document.addEventListener("keydown", (event) => {
   const typing = event.target.closest?.("input, select, textarea, dialog");
   if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); store.undo(); }
-  if (!typing && event.key === "Escape") app.showOverview();
+  if (event.key === "Escape" && !event.target.closest?.("dialog")) { $("#menu").open = false; app.closePanel(); }
 });
 
 try {

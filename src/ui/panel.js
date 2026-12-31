@@ -1,15 +1,17 @@
-// Draws the side panel. It shows one thing at a time, chosen by app.view.
+// Draws the side panel. It shows one thing at a time, chosen by app.view,
+// and is hidden when nothing is open.
 
 import { formatDate, monthOf } from "../dates.js";
-import { allStudents, crunchReport } from "../load.js";
+import { crunchReport } from "../load.js";
 import { moveWork, rankDates, suggestDates, tryDates } from "../suggest.js";
+import { classNames } from "./calendar.js";
 import { describeChange, h, plural } from "./dom.js";
 
 const SUGGESTIONS = 3;
 
 function heading(text, app) {
   return h("div", { class: "panel-head" }, h("h2", {}, text),
-    h("button", { id: "close-panel", onclick: () => app.showOverview() }, "Close"));
+    h("button", { id: "close-panel", onclick: () => app.closePanel() }, "Close"));
 }
 
 function whoIsAffected(option) {
@@ -25,37 +27,10 @@ function dateButtons(options, onPick) {
       h("strong", {}, formatDate(option.date)), h("span", {}, option.text), h("small", {}, whoIsAffected(option))))));
 }
 
-function overview(app, report) {
-  const busiest = [...report.studentsByDay]
-    .filter(([date]) => monthOf(date) === app.view.month)
-    .sort((a, b) => b[1].length - a[1].length)
-    .slice(0, 5);
-  const most = busiest[0]?.[1].length ?? 1;
-  return [
-    h("h2", {}, busiest.length ? "Busiest days" : "No crunch days this month"),
-    h("ul", { class: "bars" }, busiest.map(([date, students]) => h("li", {},
-      h("button", { id: `busy-${date}`, onclick: () => app.selectDay(date) },
-        h("span", { class: "bar-label" }, formatDate(date)),
-        h("span", { class: "bar" }, h("span", { style: `width:${(students.length / most) * 100}%` })),
-        h("span", { class: "bar-value" }, String(students.length)))))),
-    h("p", { class: "hint" }, "Select any work on the calendar to see better dates for it, or drag it to another day."),
-    h("h2", {}, "One student's month"),
-    studentPicker(app),
-  ];
-}
-
-function studentPicker(app) {
-  return h("label", { class: "field" }, "Student code",
-    h("select", { id: "student-picker", onchange: (event) => app.selectStudent(event.target.value) },
-      h("option", { value: "" }, "Choose a student"),
-      allStudents(app.school).map((student) => h("option", { value: student, selected: student === app.view.student }, student))));
-}
-
 function studentPanel(app, report) {
   const days = (report.daysByStudent.get(app.view.student) ?? []).filter(({ date }) => monthOf(date) === app.view.month);
   return [
     heading(`Student ${app.view.student}`, app),
-    studentPicker(app),
     h("p", {}, days.length ? `${plural(days.length, "crunch day")} this month.` : "No crunch days this month."),
     days.map((day) => h("section", { class: "reason" },
       h("h3", {}, `${formatDate(day.date)}: ${day.load} points`),
@@ -70,8 +45,8 @@ function dayPanel(app, report) {
   return [
     heading(formatDate(day, { weekday: "long", month: "long", day: "numeric" }), app),
     h("p", {}, students.length
-      ? `${plural(students.length, "student")} would have more than ${app.school.settings.limit} points due across this day and the day before.`
-      : "No student is in a crunch on this day."),
+      ? `${plural(students.length, "student")} overloaded, counting work due this day and the day before.`
+      : "Nobody is overloaded on this day."),
     h("div", { class: "codes" }, students.map((student) => h("button", { id: `code-${student}`, onclick: () => app.selectStudent(student) }, student))),
     h("div", { class: "actions" },
       !closed && h("button", { id: "try-here", class: "main", onclick: () => app.startDraft(day) }, "Try a new test here"),
@@ -81,23 +56,32 @@ function dayPanel(app, report) {
 
 function workPanel(app) {
   const { school } = app;
-  const item = school.work.find((other) => other.id === app.view.workId);
-  const options = suggestDates(school, item, app.today)
+  const group = school.work.filter((item) => app.view.workIds.includes(item.id));
+  const items = app.selectedWork();
+  const [first] = items;
+  const ids = items.map((item) => item.id);
+  const students = new Set(items.flatMap((item) => school.courses[item.course])).size;
+  const options = first.fixed ? [] : suggestDates(school, items, app.today)
     .map((option) => ({ ...option, text: describeChange(option.change) }));
-  const dateInput = h("input", { type: "date", id: "move-date", value: item.date });
+  const dateInput = h("input", { type: "date", id: "move-date", value: first.date });
   return [
-    heading(item.title, app),
-    h("p", {}, `${item.course}, ${item.type}, ${formatDate(item.date)}. ${plural(school.courses[item.course].length, "student")} in this class.`),
-    item.fixed
+    heading(first.title, app),
+    h("p", { class: "soft" }, `${classNames(items)}. ${formatDate(first.date)}. ${plural(students, "student")}.`),
+    group.length > 1 && h("label", { class: "field" }, "Move",
+      h("select", { id: "class-scope", onchange: (event) => app.setScope(event.target.value) },
+        h("option", { value: "" }, "All classes together"),
+        group.map((item) => h("option", { value: item.id, selected: item.id === app.view.scope }, `Only ${item.course}`)))),
+    first.fixed
       ? h("p", {}, "This date is fixed, so CrunchCast won't suggest moving it.")
       : options.length
-        ? [h("h3", {}, "Better dates nearby"), dateButtons(options, (date) => app.move(item.id, date))]
-        : h("p", { class: "good-news" }, "No date within a week is better for this class."),
-    !item.fixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(item.id, dateInput.value); } },
-      h("label", { class: "field" }, "Another date", dateInput), h("button", { id: "move-button" }, "Move")),
-    h("div", { class: "actions" },
-      h("button", { id: "toggle-fixed", onclick: () => app.toggleFixed(item.id) }, item.fixed ? "Let this date move" : "Fix this date"),
-      h("button", { id: "delete-work", onclick: () => app.deleteWork(item.id) }, "Delete")),
+        ? [h("h3", {}, "Better dates"), dateButtons(options, (date) => app.move(ids, date))]
+        : h("p", {}, "No date within a week is better."),
+    h("details", { class: "more" }, h("summary", { id: "more-options" }, "More options"),
+      !first.fixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
+        h("label", { class: "field" }, "Another date", dateInput), h("button", { id: "move-button" }, "Move")),
+      h("div", { class: "actions" },
+        h("button", { id: "toggle-fixed", onclick: () => app.toggleFixed(ids) }, first.fixed ? "Let this date move" : "Fix this date"),
+        h("button", { id: "delete-work", onclick: () => app.deleteWork(ids) }, "Delete"))),
   ];
 }
 
@@ -107,7 +91,6 @@ function draftPanel(app) {
   const set = (name) => (event) => app.updateDraft({ [name]: event.target.value });
   return [
     heading("Try a new test", app),
-    h("p", {}, "Check a date before you announce it. Nothing is added until you say so."),
     h("form", { id: "draft-form", onsubmit: (event) => { event.preventDefault(); app.addDraft(); } },
       h("label", { class: "field" }, "Title", h("input", { id: "draft-title", value: draft.title, oninput: set("title"), required: true })),
       h("label", { class: "field" }, "Class", h("select", { id: "draft-course", onchange: set("course") },
@@ -128,8 +111,8 @@ export function drawDraftResult(app) {
   document.querySelector("#add-draft").disabled = Boolean(problem);
   if (problem) return target.replaceChildren(h("p", { class: "bad-news" }, problem));
 
-  const [chosen] = tryDates(app.school, draft, [draft.date]);
-  const better = rankDates(app.school, draft, app.today)
+  const [chosen] = tryDates(app.school, [draft], [draft.date]);
+  const better = rankDates(app.school, [draft], app.today)
     .filter((option) => option.crunches < chosen.crunches)
     .slice(0, SUGGESTIONS)
     .map((option) => ({ ...option, text: option.change === 0 ? "adds no crunch days" : `adds ${plural(option.change, "crunch day")}` }));
@@ -137,7 +120,7 @@ export function drawDraftResult(app) {
     h("p", { class: chosen.hurt ? "bad-news" : "good-news" }, chosen.hurt
       ? `${formatDate(draft.date)} puts ${plural(chosen.hurt, "student")} into a new crunch.`
       : `${formatDate(draft.date)} causes no new crunch.`),
-    ...(better.length ? [h("h3", {}, "Better dates nearby"), dateButtons(better, (date) => app.updateDraft({ date }))] : []),
+    ...(better.length ? [h("h3", {}, "Better dates"), dateButtons(better, (date) => app.updateDraft({ date }))] : []),
   );
 }
 
@@ -146,35 +129,38 @@ function planPanel(app, report) {
   if (moves.length === 0) return [heading("Best moves", app), h("p", {}, "No single move would help this month.")];
 
   const picked = moves.filter((move) => chosen.has(move.id));
-  const after = crunchReport(picked.reduce((school, move) => moveWork(school, move.id, move.to), app.school));
+  const after = crunchReport(picked.reduce((school, move) => moveWork(school, [move.id], move.to), app.school));
   const inMonth = (result) => [...result.studentsByDay].filter(([date]) => monthOf(date) === app.view.month)
     .reduce((sum, [, students]) => sum + students.length, 0);
   return [
     heading("Best moves", app),
-    h("p", { class: "before-after" }, h("strong", {}, String(inMonth(report))), " crunch days now, ", h("strong", {}, String(inMonth(after))), " after these moves."),
+    h("p", { class: "soft" }, "Untick any that won't suit the teacher."),
+    h("p", { class: "before-after" }, h("strong", {}, String(inMonth(report))), " crunch days now, ", h("strong", {}, String(inMonth(after))), " after"),
     h("ul", { class: "moves" }, moves.map((move) => {
       const item = app.school.work.find((other) => other.id === move.id);
       return h("li", {}, h("label", {},
         h("input", { type: "checkbox", id: `move-${move.id}`, checked: chosen.has(move.id), onchange: () => app.togglePlanned(move.id) }),
-        h("span", {}, h("strong", {}, `${item.course}, ${item.title}`), h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}`), h("small", {}, whoIsAffected(move)))));
+        h("span", {}, h("strong", {}, `${item.course}, ${item.title}`), h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}`))));
     })),
     h("button", { class: "main", id: "apply-plan", disabled: picked.length === 0, onclick: () => app.applyPlan() },
       picked.length === 1 ? "Make this move" : `Make these ${picked.length} moves`),
-    h("p", { class: "hint" }, "Untick any move that won't work for the teacher. The total updates as you go."),
   ];
 }
 
 export function drawPanel(app, report) {
   const { view } = app;
   const panel = document.querySelector("#panel");
+  const isOpen = Boolean(view.draft || view.plan || view.workIds || view.day || view.student);
+  panel.hidden = !isOpen;
+  document.querySelector("main").classList.toggle("with-panel", isOpen);
+  if (!isOpen) return panel.replaceChildren();
   if (view.draft) {
     if (!document.querySelector("#draft-form")) panel.replaceChildren(...draftPanel(app).flat());
     return drawDraftResult(app);
   }
   const content = view.plan ? planPanel(app, report)
-    : view.workId ? workPanel(app)
+    : view.workIds ? workPanel(app)
     : view.day ? dayPanel(app, report)
-    : view.student ? studentPanel(app, report)
-    : overview(app, report);
+    : studentPanel(app, report);
   return panel.replaceChildren(...content.flat(2).filter(Boolean));
 }

@@ -15,15 +15,12 @@ export function h(tag, options = {}, ...children) {
 }
 
 export function plural(count, word) {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
+  const ending = count === 1 ? "" : /(s|x|ch|sh)$/.test(word) ? "es" : "s";
+  return `${count} ${word}${ending}`;
 }
 
 // "12 fewer crunch days", "3 more crunch days" or "no change"
 export function describeChange(change) {
   if (change === 0) return "no change";
   return `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} crunch day${Math.abs(change) === 1 ? "" : "s"}`;
-}
-
-export function pointDots(points) {
-  return h("span", { class: "dots", "aria-hidden": "true" }, "●".repeat(Math.min(points, 6)));
 }

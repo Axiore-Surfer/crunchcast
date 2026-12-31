@@ -15,16 +15,16 @@ npm start     # then open http://localhost:5173
 npm test
 ```
 
-It opens with a made-up sample school of 120 students. To use your own, choose **Load your school** and pick two CSV files like the ones in [`data/sample`](data/sample).
+It opens with a made-up sample school of 120 students. To use your own, open the **School** menu, choose **Load your school**, and pick two CSV files like the ones in [`data/sample`](data/sample).
 
 ## What you can do
 
-- **Drag any work** to another day. While you hold it, every day shows how many crunch days that move would add or remove.
+- **Drag any work** to another day. The same test for several classes moves together, or you can pick one class. While you hold it, every day shows how many crunch days that move would add or remove.
 - **Select any work** to get up to three better dates.
 - **Find the best moves** for the month, untick any that won't suit a teacher, and apply the rest.
 - **Try a new test** before announcing it.
 - **Look at one student's month** to see why they are overloaded.
-- **Change the rule** to match your school.
+- **Change the rule** to match your school, from the **School** menu.
 
 ## How it works
 
@@ -56,7 +56,7 @@ The files you load stay in your browser. CrunchCast has no server and no account
 
 ## AI disclosure
 
-Claude (Anthropic), used through Claude Code, helped choose the idea, plan the design, and write the code, tests, sample data and this README.
+Claude (Anthropic), used through Claude Code, helped choose the idea, plan the design, and write the code, tests, sample data and this README. The visual redesign also followed design guidance from [Impeccable](https://github.com/pbakaus/impeccable), an open-source skill for AI coding tools.
 
 ## License
 
