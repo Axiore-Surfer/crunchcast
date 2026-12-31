@@ -35,3 +35,12 @@ test("the report counts only students who take both courses", () => {
   assert.equal(report.total, 1);
   assert.deepEqual(report.studentsByDay.get("2027-02-03"), ["S2"]);
 });
+
+test("Friday does not add to Monday, because the weekend is between them", () => {
+  assert.deepEqual(daysOf(work("test", "2027-02-05"), work("test", "2027-02-08")), []);
+});
+
+test("a school can stop counting the day before", () => {
+  const items = [work("test", "2027-02-03"), work("test", "2027-02-04")];
+  assert.deepEqual(crunchDays(items, { ...DEFAULT_SETTINGS, countDayBefore: false }), []);
+});

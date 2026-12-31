@@ -2,18 +2,20 @@
 //
 // A student's load on a day = points due that day + points due the day before.
 // If something is due and the load is above the limit, that is a "crunch day".
+// Only the calendar day before counts, so Friday never adds to Monday: the
+// weekend is time to catch up. A school can also switch the day before off.
 //
 // A school looks like this:
 // {
 //   courses:    { "Maths 8A": ["S001", "S002"] },
 //   work:       [{ id, title, course, type, date, fixed }],
 //   closedDays: ["2027-02-15"],
-//   settings:   { limit: 4, points: { quiz: 1, project: 2, test: 3 } }
+//   settings:   { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true }
 // }
 
 import { addDays } from "./dates.js";
 
-export const DEFAULT_SETTINGS = { limit: 4, points: { quiz: 1, project: 2, test: 3 } };
+export const DEFAULT_SETTINGS = { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true };
 
 export function allStudents(school) {
   return [...new Set(Object.values(school.courses).flat())].sort();
@@ -30,23 +32,43 @@ export function workByStudent(school) {
   return result;
 }
 
+// The rule itself. Both numbers are points: due that day, and due the day before.
+export function isCrunch(due, dueDayBefore, settings) {
+  return due > 0 && due + (settings.countDayBefore ? dueDayBefore : 0) > settings.limit;
+}
+
+// Map of date -> points due, for one student's work.
+export function pointsByDate(studentWork, settings) {
+  const points = new Map();
+  for (const item of studentWork) {
+    points.set(item.date, (points.get(item.date) ?? 0) + settings.points[item.type]);
+  }
+  return points;
+}
+
 // One student's crunch days: [{ date, load, work }].
 export function crunchDays(studentWork, settings) {
-  const pointsOn = new Map();
-  for (const item of studentWork) {
-    pointsOn.set(item.date, (pointsOn.get(item.date) ?? 0) + settings.points[item.type]);
-  }
-
+  const points = pointsByDate(studentWork, settings);
   const result = [];
-  for (const [date, points] of pointsOn) {
+  for (const [date, due] of points) {
     const dayBefore = addDays(date, -1);
-    const load = points + (pointsOn.get(dayBefore) ?? 0);
-    if (load > settings.limit) {
-      const work = studentWork.filter((item) => item.date === date || item.date === dayBefore);
-      result.push({ date, load, work });
-    }
+    const dueDayBefore = points.get(dayBefore) ?? 0;
+    if (!isCrunch(due, dueDayBefore, settings)) continue;
+    const counts = (item) => item.date === date || (settings.countDayBefore && item.date === dayBefore);
+    result.push({ date, load: due + (settings.countDayBefore ? dueDayBefore : 0), work: studentWork.filter(counts) });
   }
   return result.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// The same test for several classes on one day is one group, and moves together.
+export function groupWork(work) {
+  const groups = new Map();
+  for (const item of work) {
+    const key = JSON.stringify([item.title, item.type, item.date, item.fixed]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return [...groups.values()];
 }
 
 // The whole school at once.

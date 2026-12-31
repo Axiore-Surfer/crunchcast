@@ -1,39 +1,63 @@
-// Finds better dates by trying them. For each possible date, CrunchCast moves
-// the work there, counts crunch days again, and compares.
+// Finds better dates by trying them. For each possible date, CrunchCast lifts
+// the work out of the calendar, puts it down on that date, and compares.
+//
+// Moving work can only change four days for a student: the old date, the new
+// date, and the day after each. Checking just those, instead of counting the
+// whole calendar again, keeps this quick for a school with 1,500 students.
 
 import { addDays, daysBetween, schoolDays } from "./dates.js";
-import { crunchDays, workByStudent } from "./load.js";
+import { groupWork, isCrunch, pointsByDate, workByStudent } from "./load.js";
 
 export const SEARCH_DAYS = 7; // look up to a week either side
 
-// Tries a list of work on each date. The list usually holds one piece of work,
-// or the same test for several classes, which then move together.
-// Only students in those classes can be affected, so only they are counted.
-// Returns [{ date, crunches, change, helped, hurt }] where
-//   crunches = crunch days for those students if the work is on that date
-//   change   = crunches compared with today's plan (below zero is better)
+// Map of student -> (date -> points due).
+function pointsByStudent(school) {
+  return new Map([...workByStudent(school)].map(([student, work]) => [student, pointsByDate(work, school.settings)]));
+}
+
+// How many crunch days appear if "extra" points are added on a day?
+function crunchesAdded(points, { date, dayBefore, dayAfter }, extra, settings) {
+  const before = points.get(dayBefore) ?? 0;
+  const due = points.get(date) ?? 0;
+  const after = points.get(dayAfter) ?? 0;
+  const count = (dueNow) => Number(isCrunch(dueNow, before, settings)) + Number(isCrunch(after, dueNow, settings));
+  return count(due + extra) - count(due);
+}
+
+const withNeighbours = (date) => ({ date, dayBefore: addDays(date, -1), dayAfter: addDays(date, 1) });
+
+// Tries a list of work on each date. The list is one piece of work, or the same
+// test for several classes. All of it must be on the same date now.
+// Returns [{ date, change, helped, hurt }] where
+//   change = crunch days added compared with today's plan (below zero is better)
 //   helped / hurt = number of students with fewer / more crunch days than now
-// Pass "everyone" when calling this many times, so the lists are only built once.
-export function tryDates(school, items, dates, everyone = workByStudent(school)) {
-  const ids = new Set(items.map((item) => item.id));
-  const affected = new Set(items.flatMap((item) => school.courses[item.course] ?? []));
-  const students = [...affected].map((student) => {
-    const now = everyone.get(student);
-    return {
-      otherWork: now.filter((other) => !ids.has(other.id)),
-      ownWork: items.filter((item) => school.courses[item.course].includes(student)),
-      before: crunchDays(now, school.settings).length,
-    };
+// Work that isn't in the school yet is compared with not having it at all.
+// Pass "everyone" when calling this many times, so the points are only added up once.
+export function tryDates(school, items, dates, everyone = pointsByStudent(school)) {
+  const { settings } = school;
+  const isPlanned = school.work.some((item) => item.id === items[0].id);
+  const now = withNeighbours(items[0].date);
+
+  const ownPoints = new Map(); // student -> points this work is worth to them
+  for (const item of items) {
+    for (const student of school.courses[item.course] ?? []) {
+      ownPoints.set(student, (ownPoints.get(student) ?? 0) + settings.points[item.type]);
+    }
+  }
+  const students = [...ownPoints].map(([student, own]) => {
+    if (!isPlanned) return { own, others: everyone.get(student), removed: 0 };
+    const others = new Map(everyone.get(student)); // a copy without this work
+    others.set(now.date, others.get(now.date) - own);
+    return { own, others, removed: crunchesAdded(others, now, own, settings) };
   });
 
-  return dates.map((date) => {
-    const result = { date, crunches: 0, change: 0, helped: 0, hurt: 0 };
-    for (const { otherWork, ownWork, before } of students) {
-      const after = crunchDays([...otherWork, ...ownWork.map((item) => ({ ...item, date }))], school.settings).length;
-      result.crunches += after;
-      result.change += after - before;
-      if (after < before) result.helped += 1;
-      if (after > before) result.hurt += 1;
+  return dates.map(withNeighbours).map((day) => {
+    const result = { date: day.date, change: 0, helped: 0, hurt: 0 };
+    for (const { own, others, removed } of students) {
+      const change = crunchesAdded(others, day, own, settings) - removed;
+      result.change += change;
+      if (change < 0) result.helped += 1;
+      if (change > 0) result.hurt += 1;
     }
     return result;
   });
@@ -57,46 +81,61 @@ function shift(from, option) {
 }
 
 // Best first: fewest crunch days, then closest to the date the teacher wanted.
-// All the work in the list must be on the same date.
 export function rankDates(school, items, today, everyone) {
   const from = items[0].date;
   return tryDates(school, items, nearbyDates(school, from, today), everyone)
-    .sort((a, b) => a.crunches - b.crunches || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
+    .sort((a, b) => a.change - b.change || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
+}
+
+// Work on a no-school day has to go somewhere, even if no date is better.
+function mustMove(school, items) {
+  return school.closedDays.includes(items[0].date);
 }
 
 // The few dates worth showing: the best ones that beat the current date.
+// Work that has already happened gets none.
 export function suggestDates(school, items, today, count = 3) {
-  return rankDates(school, items, today).filter((option) => option.change < 0).slice(0, count);
+  if (items[0].date < today) return [];
+  return rankDates(school, items, today)
+    .filter((option) => option.change < 0 || mustMove(school, items))
+    .slice(0, count);
 }
 
 export function moveWork(school, ids, date) {
   return { ...school, work: school.work.map((item) => (ids.includes(item.id) ? { ...item, date } : item)) };
 }
 
-// Finds a few moves that help the most.
+// Finds a few moves that help the most: [{ ids, from, to }].
 // This is a "greedy" search: take the single best move, apply it, look again.
 // It is quick and easy to follow, but it does not promise the perfect plan.
 // Moves stay inside the month, so the problem isn't just pushed into the next one.
 export function planMoves(school, { month, today, maxMoves = 5 }) {
   const moves = [];
+  const movable = groupWork(school.work)
+    .filter(([first]) => first.date.startsWith(month) && first.date >= today && !first.fixed);
   let plan = school;
 
   while (moves.length < maxMoves) {
-    const everyone = workByStudent(plan);
+    const everyone = pointsByStudent(plan);
     let best = null;
-    for (const item of plan.work) {
-      const alreadyMoved = moves.some((move) => move.id === item.id);
-      if (item.fixed || alreadyMoved || !item.date.startsWith(month)) continue;
-
-      const option = rankDates(plan, [item], today, everyone).find((choice) => choice.date.startsWith(month));
-      if (!option || option.change >= 0) continue;
-      const better = !best || option.change < best.change
-        || (option.change === best.change && shift(item.date, option) < best.shift);
-      if (better) best = { ...option, id: item.id, from: item.date, to: option.date, shift: shift(item.date, option) };
+    for (const items of movable) {
+      const urgent = mustMove(school, items);
+      const option = rankDates(plan, items, today, everyone).find((choice) => choice.date.startsWith(month));
+      if (!option || (option.change >= 0 && !urgent)) continue;
+      const move = { items, urgent, change: option.change, to: option.date, shift: shift(items[0].date, option) };
+      if (!best || isBetterMove(move, best)) best = move;
     }
     if (!best) break;
-    moves.push(best);
-    plan = moveWork(plan, [best.id], best.to);
+    const ids = best.items.map((item) => item.id);
+    moves.push({ ids, from: best.items[0].date, to: best.to });
+    movable.splice(movable.indexOf(best.items), 1); // each test moves once at most
+    plan = moveWork(plan, ids, best.to);
   }
   return moves;
+}
+
+// Work on no-school days first, then the biggest drop, then the shortest move.
+function isBetterMove(a, b) {
+  if (a.urgent !== b.urgent) return a.urgent;
+  return a.change < b.change || (a.change === b.change && a.shift < b.shift);
 }

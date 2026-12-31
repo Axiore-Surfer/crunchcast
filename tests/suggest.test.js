@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { schoolDays } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
-import { moveWork, planMoves, rankDates, tryDates } from "../src/suggest.js";
+import { moveWork, planMoves, rankDates, suggestDates, tryDates } from "../src/suggest.js";
 
 const TODAY = "2027-01-15";
 
@@ -53,7 +54,7 @@ test("the plan fixes one clash with one move and leaves fixed work alone", () =>
   const school = clash();
   school.work[0].fixed = true;
   const moves = planMoves(school, { month: "2027-02", today: TODAY });
-  assert.deepEqual(moves.map((move) => move.id), ["h"]);
+  assert.deepEqual(moves.map((move) => move.ids), [["h"]]);
 });
 
 test("the plan makes no moves when nothing is wrong", () => {
@@ -74,4 +75,56 @@ test("the same test for two classes is rated and moved together", () => {
   const [option] = tryDates(school, pair, ["2027-02-12"]);
   assert.deepEqual({ change: option.change, helped: option.helped }, { change: -2, helped: 2 });
   assert.equal(crunchReport(moveWork(school, ["m", "h"], "2027-02-12")).total, 0);
+});
+
+test("work that has already happened is never moved", () => {
+  const school = clash();
+  assert.deepEqual(planMoves(school, { month: "2027-02", today: "2027-02-11" }), []);
+  assert.deepEqual(suggestDates(school, [school.work[0]], "2027-02-11"), []);
+});
+
+test("the plan moves the same test for two classes together", () => {
+  const school = clash({ courses: { "Maths A": ["S1"], "Maths B": ["S2"], History: ["S1", "S2"], Art: ["S9"] } });
+  school.work[0].course = "Maths A";
+  school.work.splice(1, 0, { ...school.work[0], id: "m2", course: "Maths B" });
+  const [move] = planMoves(school, { month: "2027-02", today: TODAY });
+  assert.deepEqual(move.ids, ["m", "m2"]);
+});
+
+test("work on a no-school day is moved first, even if nobody is overloaded", () => {
+  const school = moveWork(clash({ closedDays: ["2027-02-19"] }), ["m"], "2027-02-19");
+  const moves = planMoves(school, { month: "2027-02", today: TODAY });
+  assert.deepEqual(moves, [{ ids: ["m"], from: "2027-02-19", to: "2027-02-18" }]);
+});
+
+// The quick method only looks at four days. This checks it against counting everything again.
+test("every date in a random school matches a full recount", () => {
+  let seed = 7;
+  const random = (size) => { seed = (seed * 16807) % 2147483647; return seed % size; };
+  const days = schoolDays("2027-02-01", "2027-02-26");
+  const names = ["A", "B", "C", "D", "E", "F"];
+  for (const countDayBefore of [true, false]) {
+    const school = {
+      courses: Object.fromEntries(names.map((name) => [name, Array.from({ length: 12 }, (_, i) => `S${i}`).filter(() => random(2))])),
+      work: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`, title: `${i}`, course: names[random(6)], type: ["quiz", "project", "test"][random(3)], date: days[random(days.length)] })),
+      closedDays: [],
+      settings: { ...DEFAULT_SETTINGS, countDayBefore },
+    };
+    const { total } = crunchReport(school);
+    for (const item of school.work) {
+      for (const { date, change } of tryDates(school, [item], days)) {
+        assert.equal(change, crunchReport(moveWork(school, [item.id], date)).total - total);
+      }
+    }
+  }
+});
+
+test("a plan for 1,500 students and 900 tests takes seconds at most", () => {
+  const days = schoolDays("2027-02-01", "2027-02-26");
+  const courses = Object.fromEntries(Array.from({ length: 300 }, (_, c) => [`C${c}`, []]));
+  for (let s = 0; s < 1500; s += 1) for (let k = 0; k < 6; k += 1) courses[`C${k * 50 + ((s * (k + 3)) % 50)}`].push(`S${s}`);
+  const work = Array.from({ length: 900 }, (_, i) => ({ id: `${i}`, title: `T${i}`, course: `C${i % 300}`, type: ["quiz", "project", "test"][i % 3], date: days[(i * 7) % days.length] }));
+  const start = performance.now();
+  planMoves({ courses, work, closedDays: [], settings: DEFAULT_SETTINGS }, { month: "2027-02", today: TODAY });
+  assert.ok(performance.now() - start < 5000);
 });
