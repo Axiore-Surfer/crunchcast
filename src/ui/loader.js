@@ -2,9 +2,9 @@
 // Each step takes pasted cells or a file, guesses which column is which,
 // and shows what it understood before anything is loaded.
 
-import { parseTable } from "../csv.js";
+import { decodeFile, parseTable } from "../csv.js";
 import { formatDate } from "../dates.js";
-import { CLASS_LIST_FIELDS, dateOrder, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../importer.js";
+import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../importer.js";
 import { h, plural } from "./dom.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -70,7 +70,13 @@ function drawColumns() {
         h("option", { value: "" }, "Choose one"),
         h("option", { value: "month", selected: order === "month" }, "Month first, like 2/14/2027"),
         h("option", { value: "day", selected: order === "day" }, "Day first, like 14/2/2027"))),
-    tick("has-header", "The first row is headings", layout.hasHeader, (checked) => { layout.hasHeader = checked; drawColumns(); drawResult(); }),
+    tick("has-header", "The first row is headings", layout.hasHeader, (checked) => {
+      layout.hasHeader = checked;
+      const nothingChosen = Object.values(layout.columns).every((position) => position === -1);
+      if (!checked && nothingChosen) layout.columns = columnsInOrder(rows, STEPS[step].fields);
+      drawColumns();
+      drawResult();
+    }),
     isLists && width > 2 && tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => { layout.wide = checked; drawResult(); }),
   ].filter(Boolean));
 }
@@ -94,7 +100,7 @@ function drawResult() {
   } else {
     result = importWork(rows, layout, importClassLists(inputs[0].rows, inputs[0].layout).courses, order);
     const [first] = result.work;
-    summary = first && `${plural(result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric" })}.`;
+    summary = first && `${plural(result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
   }
 
   const { problems } = result;
@@ -140,8 +146,17 @@ export function setUpLoader({ onLoad, onSample }) {
   $("#load-file").onchange = async (event) => {
     const [file] = event.target.files;
     if (!file) return;
-    $("#paste-box").value = await file.text();
-    readText($("#paste-box").value);
+    let text = "";
+    let problem = null;
+    try {
+      text = decodeFile(await file.arrayBuffer());
+    } catch (error) {
+      problem = error.message;
+    }
+    $("#paste-box").value = text;
+    readText(text);
+    if (problem) $("#load-result").replaceChildren(h("p", { class: "bad-news" }, problem));
+    event.target.value = ""; // so the same file can be chosen again after a fix
   };
   $("#load-back").onclick = () => showStep(0);
   $("#load-form").onsubmit = (event) => {

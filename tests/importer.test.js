@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTable } from "../src/csv.js";
+import { decodeFile, parseTable } from "../src/csv.js";
 import {
   CLASS_LIST_FIELDS, dateOrder, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS,
 } from "../src/importer.js";
@@ -80,4 +80,30 @@ test("dates with month names are read", () => {
 test("exported work can be imported again unchanged", () => {
   const work = [{ id: "w2", title: 'The "Big" one', course: "Art, 7", type: "project", date: "2027-02-10", fixed: true }];
   assert.deepEqual(readWork(exportWork(work)).work, work);
+});
+
+test("dates the way Excel shows them are read", () => {
+  const read = (now, ...dates) => {
+    const rows = parseTable(datesOf(...dates));
+    return importWork(rows, guessLayout(rows, WORK_FIELDS), courses, undefined, now).work.map((item) => item.date);
+  };
+  assert.deepEqual(read("2026-12-31", "2-Mar-27", "2-Mar", "Mar 2", "2027-03-02 00:00", "2027/3/2"), Array(5).fill("2027-03-02"));
+  assert.deepEqual(read("2026-12-31", "3/2/2027 9:00 AM", "3/16"), ["2027-03-02", "2027-03-16"]);
+  assert.deepEqual(read("2027-01-10", "15-Dec", "15-Jan"), ["2026-12-15", "2027-01-15"]);
+  assert.deepEqual(read("2027-01-10", "2-Foo", "30-Feb", "soon"), []);
+});
+
+test("a heading is never loaded as a student", () => {
+  const known = guessLayout(parseTable("Name\tCode\tClass\nAnn\tS1\tMath"), CLASS_LIST_FIELDS);
+  assert.deepEqual(known, { hasHeader: true, columns: { student: 1, course: 2 } });
+  const unknown = guessLayout(parseTable("Pupil\tGroup\nS1\tMath\nS2\tMath"), CLASS_LIST_FIELDS);
+  assert.deepEqual(unknown, { hasHeader: true, columns: { student: -1, course: -1 } });
+  assert.equal(guessLayout(parseTable("Ann\tMath\nBo\tMath"), CLASS_LIST_FIELDS).hasHeader, false);
+});
+
+test("files from older Excel keep their accents, and workbooks are explained", () => {
+  assert.equal(decodeFile(new Uint8Array([68, 105, 99, 116, 0xe9, 101])), "Dictée");
+  assert.equal(decodeFile(new TextEncoder().encode("Dictée")), "Dictée");
+  assert.equal(decodeFile(new Uint8Array([0xff, 0xfe, 0xe9, 0])), "é");
+  assert.throws(() => decodeFile(new Uint8Array([0x50, 0x4b, 3, 4])), /save it as CSV/);
 });

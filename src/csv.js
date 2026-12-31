@@ -1,5 +1,21 @@
 // Reads and writes tables: CSV files, and cells copied from Excel or Google Sheets.
 
+// Turns a chosen file into text. Throws an error the person can act on
+// if it is a workbook, because those are zipped and hold no plain text.
+export function decodeFile(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const startsWith = (...start) => start.every((value, index) => bytes[index] === value);
+  if (startsWith(0x50, 0x4b) || startsWith(0xd0, 0xcf)) { // .xlsx (a zip), or the older .xls
+    throw new Error("That is a workbook, which CrunchCast can't open. Copy its cells and paste them above, or save it as CSV and choose that file.");
+  }
+  if (startsWith(0xff, 0xfe)) return new TextDecoder("utf-16le").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes); // how older Excel saves accents
+  }
+}
+
 // Copied cells are separated by tabs. Files use commas, or semicolons in some countries.
 function findSeparator(text) {
   const firstLine = text.split("\n", 1)[0];
