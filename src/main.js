@@ -128,7 +128,7 @@ const app = {
 function previewFor(items) {
   const visible = monthRows(app.view.month).flat().filter((date) => app.dateProblem(date) === null);
   const suggested = suggestDates(app.school, items, app.today).map((option) => option.date);
-  showPreview(tryDates(app.school, items, visible), items[0].date, suggested);
+  showPreview(tryDates(app.school, items, visible), app.view.draft ? null : items[0].date, suggested);
 }
 
 function previewSelected() {
