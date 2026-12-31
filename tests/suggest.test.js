@@ -24,7 +24,7 @@ function clash(extra = {}) {
 
 test("trying a date reports who is helped", () => {
   const school = clash();
-  const [same, gap] = tryDates(school, school.work[0], ["2027-02-10", "2027-02-12"]);
+  const [same, gap] = tryDates(school, [school.work[0]], ["2027-02-10", "2027-02-12"]);
   assert.equal(same.change, 0);
   assert.deepEqual({ change: gap.change, helped: gap.helped, hurt: gap.hurt }, { change: -2, helped: 2, hurt: 0 });
 });
@@ -32,19 +32,19 @@ test("trying a date reports who is helped", () => {
 test("a new test that is not planned yet is compared with not having it", () => {
   const school = clash({ work: [clash().work[1]] });
   const draft = { id: "new", title: "Algebra", course: "Maths", type: "test", date: "2027-02-10" };
-  assert.equal(tryDates(school, draft, ["2027-02-10"])[0].hurt, 2);
+  assert.equal(tryDates(school, [draft], ["2027-02-10"])[0].hurt, 2);
 });
 
 test("the top suggestion is the nearest clear date, and it matches a full recount", () => {
   const school = clash();
-  const best = rankDates(school, school.work[0], TODAY)[0];
+  const best = rankDates(school, [school.work[0]], TODAY)[0];
   assert.equal(best.date, "2027-02-08"); // two days away, like the 12th, but earlier
-  assert.equal(crunchReport(moveWork(school, "m", best.date)).total, 0);
+  assert.equal(crunchReport(moveWork(school, ["m"], best.date)).total, 0);
 });
 
 test("closed days and past days are never suggested", () => {
   const school = clash({ closedDays: ["2027-02-08", "2027-02-12"] });
-  const dates = rankDates(school, school.work[0], "2027-02-09").map((option) => option.date);
+  const dates = rankDates(school, [school.work[0]], "2027-02-09").map((option) => option.date);
   assert.ok(!dates.includes("2027-02-08") && !dates.includes("2027-02-12"));
   assert.ok(dates.every((date) => date >= "2027-02-09"));
 });
@@ -57,12 +57,21 @@ test("the plan fixes one clash with one move and leaves fixed work alone", () =>
 });
 
 test("the plan makes no moves when nothing is wrong", () => {
-  const school = moveWork(clash(), "m", "2027-02-16");
+  const school = moveWork(clash(), ["m"], "2027-02-16");
   assert.deepEqual(planMoves(school, { month: "2027-02", today: TODAY }), []);
 });
 
 test("dates after the last loaded work are not suggested", () => {
-  const school = moveWork(moveWork(clash(), "m", "2027-02-26"), "h", "2027-02-26");
-  const dates = rankDates(school, school.work[0], TODAY).map((option) => option.date);
+  const school = moveWork(moveWork(clash(), ["m"], "2027-02-26"), ["h"], "2027-02-26");
+  const dates = rankDates(school, [school.work[0]], TODAY).map((option) => option.date);
   assert.equal(dates.sort().at(-1), "2027-02-26");
+});
+
+test("the same test for two classes is rated and moved together", () => {
+  const school = clash({ courses: { Maths: ["S1"], History: ["S2"], Science: ["S1", "S2"], Art: ["S9"] } });
+  school.work.push({ id: "s", title: "Cells", course: "Science", type: "test", date: "2027-02-10" });
+  const pair = school.work.slice(0, 2);
+  const [option] = tryDates(school, pair, ["2027-02-12"]);
+  assert.deepEqual({ change: option.change, helped: option.helped }, { change: -2, helped: 2 });
+  assert.equal(crunchReport(moveWork(school, ["m", "h"], "2027-02-12")).total, 0);
 });

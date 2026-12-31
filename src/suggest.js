@@ -6,25 +6,30 @@ import { crunchDays, workByStudent } from "./load.js";
 
 export const SEARCH_DAYS = 7; // look up to a week either side
 
-// Tries one piece of work on each date.
-// Only students on that course can be affected, so only they are counted.
+// Tries a list of work on each date. The list usually holds one piece of work,
+// or the same test for several classes, which then move together.
+// Only students in those classes can be affected, so only they are counted.
 // Returns [{ date, crunches, change, helped, hurt }] where
-//   crunches = crunch days for this course's students if the work is on that date
+//   crunches = crunch days for those students if the work is on that date
 //   change   = crunches compared with today's plan (below zero is better)
 //   helped / hurt = number of students with fewer / more crunch days than now
 // Pass "everyone" when calling this many times, so the lists are only built once.
-export function tryDates(school, item, dates, everyone = workByStudent(school)) {
-  const classmates = (school.courses[item.course] ?? []).map((student) => {
-    const otherWork = everyone.get(student).filter((other) => other.id !== item.id);
-    const alreadyPlanned = school.work.some((other) => other.id === item.id);
-    const now = alreadyPlanned ? [...otherWork, item] : otherWork;
-    return { otherWork, before: crunchDays(now, school.settings).length };
+export function tryDates(school, items, dates, everyone = workByStudent(school)) {
+  const ids = new Set(items.map((item) => item.id));
+  const affected = new Set(items.flatMap((item) => school.courses[item.course] ?? []));
+  const students = [...affected].map((student) => {
+    const now = everyone.get(student);
+    return {
+      otherWork: now.filter((other) => !ids.has(other.id)),
+      ownWork: items.filter((item) => school.courses[item.course].includes(student)),
+      before: crunchDays(now, school.settings).length,
+    };
   });
 
   return dates.map((date) => {
     const result = { date, crunches: 0, change: 0, helped: 0, hurt: 0 };
-    for (const { otherWork, before } of classmates) {
-      const after = crunchDays([...otherWork, { ...item, date }], school.settings).length;
+    for (const { otherWork, ownWork, before } of students) {
+      const after = crunchDays([...otherWork, ...ownWork.map((item) => ({ ...item, date }))], school.settings).length;
       result.crunches += after;
       result.change += after - before;
       if (after < before) result.helped += 1;
@@ -38,32 +43,34 @@ export function tryDates(school, item, dates, everyone = workByStudent(school)) 
 // - Work that is still ahead is never moved into the past.
 // - Dates outside the loaded calendar are left out. They would look free only
 //   because nobody has entered their work yet.
-export function nearbyDates(school, item, today) {
-  const loaded = [item.date, ...school.work.map((other) => other.date)].sort();
+export function nearbyDates(school, date, today) {
+  const loaded = [date, ...school.work.map((other) => other.date)].sort();
   const latest = (...dates) => dates.sort().at(-1);
   const earliest = (...dates) => dates.sort()[0];
-  const first = latest(addDays(item.date, -SEARCH_DAYS), loaded[0], item.date >= today ? today : loaded[0]);
-  const last = earliest(addDays(item.date, SEARCH_DAYS), loaded.at(-1));
+  const first = latest(addDays(date, -SEARCH_DAYS), loaded[0], date >= today ? today : loaded[0]);
+  const last = earliest(addDays(date, SEARCH_DAYS), loaded.at(-1));
   return schoolDays(first, last, school.closedDays);
 }
 
-function shift(item, option) {
-  return Math.abs(daysBetween(item.date, option.date));
+function shift(from, option) {
+  return Math.abs(daysBetween(from, option.date));
 }
 
 // Best first: fewest crunch days, then closest to the date the teacher wanted.
-export function rankDates(school, item, today, everyone) {
-  return tryDates(school, item, nearbyDates(school, item, today), everyone)
-    .sort((a, b) => a.crunches - b.crunches || shift(item, a) - shift(item, b) || a.date.localeCompare(b.date));
+// All the work in the list must be on the same date.
+export function rankDates(school, items, today, everyone) {
+  const from = items[0].date;
+  return tryDates(school, items, nearbyDates(school, from, today), everyone)
+    .sort((a, b) => a.crunches - b.crunches || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
 }
 
 // The few dates worth showing: the best ones that beat the current date.
-export function suggestDates(school, item, today, count = 3) {
-  return rankDates(school, item, today).filter((option) => option.change < 0).slice(0, count);
+export function suggestDates(school, items, today, count = 3) {
+  return rankDates(school, items, today).filter((option) => option.change < 0).slice(0, count);
 }
 
-export function moveWork(school, id, date) {
-  return { ...school, work: school.work.map((item) => (item.id === id ? { ...item, date } : item)) };
+export function moveWork(school, ids, date) {
+  return { ...school, work: school.work.map((item) => (ids.includes(item.id) ? { ...item, date } : item)) };
 }
 
 // Finds a few moves that help the most.
@@ -81,15 +88,15 @@ export function planMoves(school, { month, today, maxMoves = 5 }) {
       const alreadyMoved = moves.some((move) => move.id === item.id);
       if (item.fixed || alreadyMoved || !item.date.startsWith(month)) continue;
 
-      const option = rankDates(plan, item, today, everyone).find((choice) => choice.date.startsWith(month));
+      const option = rankDates(plan, [item], today, everyone).find((choice) => choice.date.startsWith(month));
       if (!option || option.change >= 0) continue;
       const better = !best || option.change < best.change
-        || (option.change === best.change && shift(item, option) < best.shift);
-      if (better) best = { ...option, id: item.id, from: item.date, to: option.date, shift: shift(item, option) };
+        || (option.change === best.change && shift(item.date, option) < best.shift);
+      if (better) best = { ...option, id: item.id, from: item.date, to: option.date, shift: shift(item.date, option) };
     }
     if (!best) break;
     moves.push(best);
-    plan = moveWork(plan, best.id, best.to);
+    plan = moveWork(plan, [best.id], best.to);
   }
   return moves;
 }
