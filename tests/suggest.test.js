@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseTable } from "../src/csv.js";
+import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../src/importer.js";
 import { schoolDays } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
-import { moveWork, planMoves, rankDates, suggestDates, tryDates } from "../src/suggest.js";
+import { applyStep, findSwap, moveWork, planMoves, rankDates, rateStep, suggestDates, tryDates } from "../src/suggest.js";
 
 const TODAY = "2027-01-15";
 
@@ -111,6 +114,11 @@ test("every date in a random school matches a full recount", () => {
       settings: { ...DEFAULT_SETTINGS, countDayBefore },
     };
     const { total } = crunchReport(school);
+    for (let i = 0; i + 1 < school.work.length; i += 1) { // two moves at once
+      const [a, b] = school.work.slice(i, i + 2);
+      const step = [{ ids: [a.id], from: a.date, to: b.date }, { ids: [b.id], from: b.date, to: a.date }];
+      assert.equal(rateStep(school, step).change, crunchReport(applyStep(school, step)).total - total);
+    }
     for (const item of school.work) {
       for (const { date, change } of tryDates(school, [item], days)) {
         assert.equal(change, crunchReport(moveWork(school, [item.id], date)).total - total);
@@ -125,7 +133,9 @@ test("a plan for 1,500 students and 900 tests takes seconds at most", () => {
   for (let s = 0; s < 1500; s += 1) for (let k = 0; k < 6; k += 1) courses[`C${k * 50 + ((s * (k + 3)) % 50)}`].push(`S${s}`);
   const work = Array.from({ length: 900 }, (_, i) => ({ id: `${i}`, title: `T${i}`, course: `C${i % 300}`, type: ["quiz", "project", "test"][i % 3], date: days[(i * 7) % days.length] }));
   const start = performance.now();
-  planMoves({ courses, work, closedDays: [], settings: DEFAULT_SETTINGS }, { month: "2027-02", today: TODAY });
+  const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS };
+  planMoves(school, { month: "2027-02", today: TODAY });
+  findSwap(school, { month: "2027-02", today: TODAY });
   assert.ok(performance.now() - start < 5000);
 });
 
@@ -172,4 +182,35 @@ test("if one class is fixed, the same test for the others stays too", () => {
   Object.assign(school.work[0], { course: "Maths A", fixed: true });
   school.work.push({ ...school.work[0], id: "m2", course: "Maths B", fixed: false });
   assert.deepEqual(planMoves(school, { month: "2027-02", today: TODAY }).map((move) => move.ids), [["h"]]);
+});
+
+// The real sample school, to prove the swap is worth having.
+function sample() {
+  const read = (name) => parseTable(readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8"));
+  const [lists, work] = [read("class-lists"), read("work")];
+  const { courses } = importClassLists(lists, guessLayout(lists, CLASS_LIST_FIELDS));
+  return { courses, work: importWork(work, guessLayout(work, WORK_FIELDS), courses, { now: TODAY }).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS };
+}
+
+test("a swap does what neither test could do alone", () => {
+  const school = sample();
+  const swap = findSwap(school, { month: "2027-02", today: TODAY });
+  const { total } = crunchReport(school);
+  assert.equal(crunchReport(applyStep(school, swap.step)).total - total, swap.change);
+  for (const [index, move] of swap.step.entries()) {
+    const items = school.work.filter((item) => move.ids.includes(item.id));
+    assert.equal(Math.min(0, rankDates(school, items, TODAY)[0].change), swap.alone[index]);
+    assert.ok(swap.change < swap.alone[index]);
+  }
+});
+
+test("swaps leave fixed work, past work and no-school days alone", () => {
+  const school = sample();
+  const { step } = findSwap(school, { month: "2027-02", today: TODAY });
+  const search = (change, today = TODAY) => findSwap({ ...school, ...change }, { month: "2027-02", today, ids: step[0].ids });
+  const same = (found) => found?.step[1].ids.join() === step[1].ids.join();
+  assert.ok(same(search({})));
+  assert.ok(!same(search({ work: school.work.map((item) => (step[1].ids.includes(item.id) ? { ...item, fixed: true } : item)) })));
+  assert.ok(!same(search({ closedDays: [step[1].from] })));
+  assert.equal(search({}, "2027-02-25"), null);
 });

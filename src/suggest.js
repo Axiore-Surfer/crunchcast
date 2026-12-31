@@ -6,7 +6,7 @@
 // whole calendar again, keeps this quick for a school with 1,500 students.
 
 import { addDays, addMonths, daysBetween, monthOf, schoolDays } from "./dates.js";
-import { groupWork, isCrunch, pointsByDate, workByStudent } from "./load.js";
+import { crunchReport, groupWork, isCrunch, pointsByDate, workByStudent } from "./load.js";
 
 export const SEARCH_DAYS = 7; // look up to a week either side
 
@@ -152,4 +152,85 @@ export function planMoves(school, { month, today, laterOnly = false, maxMoves = 
 function isBetterMove(a, b) {
   if (a.urgent !== b.urgent) return a.urgent;
   return a.change < b.change || (a.change === b.change && a.shift < b.shift);
+}
+
+// ---- Swaps ----
+// A "step" is a list of moves that only make sense together: one move, or the two
+// halves of a swap. Each move is { ids, from, to }.
+
+export function applyStep(school, step) {
+  return step.reduce((result, move) => moveWork(result, move.ids, move.to), school);
+}
+
+// What a whole step does: { change, helped, hurt }, as in tryDates.
+export function rateStep(school, step, everyone = pointsByStudent(school)) {
+  const { settings } = school;
+  const shifts = new Map(); // student -> (date -> points gained or lost)
+  for (const { ids, from, to } of step) {
+    for (const item of school.work.filter((other) => ids.includes(other.id))) {
+      const points = settings.points[item.type];
+      for (const student of school.courses[item.course] ?? []) {
+        if (!shifts.has(student)) shifts.set(student, new Map());
+        const shift = shifts.get(student);
+        shift.set(from, (shift.get(from) ?? 0) - points);
+        shift.set(to, (shift.get(to) ?? 0) + points);
+      }
+    }
+  }
+  // Only these dates can become, or stop being, a crunch day.
+  const dates = new Set(step.flatMap(({ from, to }) => [from, addDays(from, 1), to, addDays(to, 1)]));
+  const days = [...dates].map(withNeighbours);
+  const result = { change: 0, helped: 0, hurt: 0 };
+  for (const [student, shift] of shifts) {
+    const { points } = everyone.get(student);
+    const before = (date) => points.get(date) ?? 0;
+    const after = (date) => before(date) + (shift.get(date) ?? 0);
+    const count = (due) => days.filter(({ date, dayBefore }) => isCrunch(due(date), due(dayBefore), settings)).length;
+    const change = count(after) - count(before);
+    result.change += change;
+    if (change < 0) result.helped += 1;
+    if (change > 0) result.hurt += 1;
+  }
+  return result;
+}
+
+const SWAP_STARTS = 20; // a swap must fix a bad day, so start from the work with the most overloaded students
+
+// Finds the best swap: two tests that trade dates, and together do more than either
+// could alone. Moving one test at a time never finds these.
+// Returns { step, change, alone: [best change for each on its own] }, or null.
+// Pass "ids" to only look at swaps for that work. Work in "skip" is left alone.
+export function findSwap(school, { month, today, ids = null, skip = [] }) {
+  const everyone = pointsByStudent(school);
+  const { studentsByDay } = crunchReport(school);
+  const overloaded = (items) => {
+    const students = new Set(items.flatMap((item) => school.courses[item.course] ?? []));
+    return (studentsByDay.get(items[0].date) ?? []).filter((student) => students.has(student)).length;
+  };
+  const groups = groupWork(school.work, school.courses).filter((items) => items[0].date.startsWith(month)
+    && items[0].date > today && !school.closedDays.includes(items[0].date)
+    && !items.some((item) => item.fixed || skip.includes(item.id)));
+  const starts = ids
+    ? groups.filter((items) => items.some((item) => ids.includes(item.id)))
+    : [...groups].sort((a, b) => overloaded(b) - overloaded(a)).slice(0, SWAP_STARTS);
+
+  const swaps = [];
+  for (const first of starts) {
+    for (const second of groups) {
+      const [a, b] = [first[0].date, second[0].date];
+      if (a === b || Math.abs(daysBetween(a, b)) > SEARCH_DAYS) continue;
+      const step = [
+        { ids: first.map((item) => item.id), from: a, to: b },
+        { ids: second.map((item) => item.id), from: b, to: a },
+      ];
+      const { change } = rateStep(school, step, everyone);
+      if (change < 0) swaps.push({ step, change, groups: [first, second] });
+    }
+  }
+  swaps.sort((a, b) => a.change - b.change);
+  for (const { step, change, groups: pair } of swaps) {
+    const alone = pair.map((items) => Math.min(0, rankDates(school, items, today, everyone)[0]?.change ?? 0));
+    if (change < Math.min(...alone)) return { step, change, alone };
+  }
+  return null;
 }
