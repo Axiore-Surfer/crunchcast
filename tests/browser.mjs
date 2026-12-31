@@ -101,6 +101,20 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement.innerText.split("\n")[0]), "Still life");
   });
 
+  await check("clearing the date of a new test is safe", async (page) => {
+    await page.click("#new-test");
+    await page.fill("#draft-date", "");
+    assert.match(await page.locator("#draft-result").innerText(), /Choose a date/);
+    await page.fill("#draft-date", "2027-02-24");
+    assert.match(await page.locator("#draft-result").innerText(), /Wed, Feb 24/);
+  });
+
+  await check("a test opened from a student still moves for every class", async (page) => {
+    await page.click("#tab-students");
+    await page.click("#student-S001");
+    assert.match(await page.locator(".work", { hasText: "Ratios test" }).first().innerText(), /Math 7A, 7B/);
+  });
+
   await check("the rule can count one day at a time", async (page) => {
     await openMenu(page, "#open-settings");
     await page.uncheck("#count-day-before");

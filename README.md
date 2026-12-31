@@ -31,11 +31,11 @@ It opens with a made-up sample school of 120 students. To use your own, open the
 
 ## How it works
 
-Work has points: quiz 1, project 2, test 3. A student's load is the points due today plus the points due yesterday. If something is due and the load is above 4, that is a **crunch day**. These numbers are a starting guess that a school can change, not a research result. Friday's work doesn't count toward Monday, because the weekend is time to catch up. A school that only limits one day at a time can switch the day before off. For "at most two tests a day", do that and set the limit to 6.
+Work has points: quiz 1, project 2, test 3. A student's load is the points due today plus the points due yesterday. If something is due and the load is above 4, that is a **crunch day**. These numbers are a starting guess that a school can change, not a research result. Friday's work doesn't count toward Monday, because the weekend is time to catch up. A school that only limits one day at a time can switch the day before off. For "at most two tests a day", choose "at most two tests a day" in the same window.
 
-To rate a date, CrunchCast lifts the work out of the calendar and puts it down there, for every student in that class ([`src/suggest.js`](src/suggest.js)). A move can only change four days for a student: the old date, the new date and the day after each. Checking just those four is what keeps it quick. A test compares this shortcut with a full recount on random schools. The best date has the fewest crunch days. Ties go to the date that is kindest to the student who has it worst, then to the one that piles least on students who are already overloaded, then to the one closest to the teacher's choice.
+To rate a date, CrunchCast lifts the work out of the calendar and puts it down there, for every student in that class ([`src/suggest.js`](src/suggest.js)). A move can only change four days for a student: the old date, the new date and the day after each. Checking just those four is what keeps it quick. A test compares this shortcut with a full recount on random schools. The best date has the fewest crunch days. Ties go to the date that is kindest to the student who has it worst, then to the one that piles least on students who are already overloaded, then to the one closest to the teacher's choice, and then to the later date.
 
-To plan a month, it takes the single best move, applies it, and repeats up to five times. This is called a greedy search. It is easy to check, but it can miss a better combination. It stops at five because every move means asking a teacher, and you can press the button again for more. Dates are tried up to a week away and inside the same month. On the sample it goes from 189 crunch days to 60. The same test for several classes of a subject always moves together, so nobody sees the questions early, and past or fixed work stays put. A made-up school of 1,500 students and 900 tests is planned in under a second on the computer it was written on.
+To plan a month, it takes the single best move, applies it, and repeats up to five times. This is called a greedy search. It is easy to check, but it can miss a better combination. It stops at five because every move means asking a teacher, and you can press the button again for more. Dates are tried up to a week away and inside the same month. On the sample it goes from 189 crunch days to 60. Moving a test earlier leaves less time to prepare, so every move says how many school days it shifts, and a plan can be limited to later dates. That plan reaches 87. The same test for several classes of a subject always moves together, so nobody sees the questions early, and past or fixed work stays put. A made-up school of 1,500 students and 900 tests is planned in about a second.
 
 | File | Job |
 | --- | --- |
@@ -43,6 +43,7 @@ To plan a month, it takes the single best move, applies it, and repeats up to fi
 | `src/suggest.js` | Tries dates, ranks them and plans a month |
 | `src/dates.js` | Calendar maths |
 | `src/csv.js`, `src/importer.js` | Reads pasted cells or files, guesses the columns and explains bad rows |
+| `src/read-dates.js` | Reads dates in the many ways people write them |
 | `src/students.js` | Lists, searches and sorts students |
 | `src/store.js` | Saves in the browser, with undo |
 | `src/ui/`, `src/main.js` | Draws the page and handles clicks |

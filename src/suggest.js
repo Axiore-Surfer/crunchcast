@@ -82,7 +82,7 @@ export function nearbyDates(school, date, today) {
   const end = addDays(addMonths(monthOf(loaded.at(-1)), 1) + "-01", -1);
   const latest = (...dates) => dates.sort().at(-1);
   const earliest = (...dates) => dates.sort()[0];
-  const first = latest(addDays(date, -SEARCH_DAYS), start, date >= today ? today : start);
+  const first = latest(addDays(date, -SEARCH_DAYS), start, date >= today ? addDays(today, 1) : start); // a test can't move to today
   const last = earliest(addDays(date, SEARCH_DAYS), end);
   return schoolDays(first, last, school.closedDays);
 }
@@ -92,11 +92,11 @@ function shift(from, option) {
 }
 
 // Best first: fewest crunch days in total. If that's a tie, the date that is kindest to
-// the student who has it worst, then least piled on overloaded students, then closest to the date the teacher wanted.
+// the student who has it worst, then least piled on overloaded students, then closest to the date the teacher wanted, then the later one.
 export function rankDates(school, items, today, everyone) {
   const from = items[0].date;
   return tryDates(school, items, nearbyDates(school, from, today), everyone)
-    .sort((a, b) => a.change - b.change || a.worst - b.worst || a.piled - b.piled || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
+    .sort((a, b) => a.change - b.change || a.worst - b.worst || a.piled - b.piled || shift(from, a) - shift(from, b) || b.date.localeCompare(a.date));
 }
 
 // Work on a no-school day has to go somewhere, even if no date is better.
@@ -120,11 +120,12 @@ export function moveWork(school, ids, date) {
 // Finds a few moves that help the most: [{ ids, from, to }].
 // This is a "greedy" search: take the single best move, apply it, look again.
 // It is quick and easy to follow, but it does not promise the perfect plan.
+// With laterOnly, no test comes sooner than planned, so nobody loses time to prepare.
 // Moves stay inside the month, so the problem isn't just pushed into the next one.
-export function planMoves(school, { month, today, maxMoves = 5 }) {
+export function planMoves(school, { month, today, laterOnly = false, maxMoves = 5 }) {
   const moves = [];
   const movable = groupWork(school.work, school.courses)
-    .filter(([first]) => first.date.startsWith(month) && first.date >= today && !first.fixed);
+    .filter((items) => items[0].date.startsWith(month) && items[0].date >= today && !items.some((item) => item.fixed));
   let plan = school;
 
   while (moves.length < maxMoves) {
@@ -132,7 +133,8 @@ export function planMoves(school, { month, today, maxMoves = 5 }) {
     let best = null;
     for (const items of movable) {
       const urgent = mustMove(school, items);
-      const option = rankDates(plan, items, today, everyone).find((choice) => choice.date.startsWith(month));
+      const option = rankDates(plan, items, today, everyone)
+        .find((choice) => choice.date.startsWith(month) && !(laterOnly && choice.date < items[0].date));
       if (!option || (option.change >= 0 && !urgent)) continue;
       const move = { items, urgent, change: option.change, to: option.date, shift: shift(items[0].date, option) };
       if (!best || isBetterMove(move, best)) best = move;

@@ -24,12 +24,13 @@ export function classNames(items) {
 
 function workButton(items, app) {
   const [first] = items;
+  const fixed = items.some((item) => item.fixed);
   const ids = items.map((item) => item.id);
   const classes = classNames(items);
   return h("button", {
     class: `work${app.view.workIds?.includes(first.id) ? " selected" : ""}`,
     id: `work-${first.id}`,
-    draggable: first.fixed ? "false" : "true",
+    draggable: fixed ? "false" : "true",
     title: `${first.title}, ${classes}`,
     onclick: () => app.selectWork(ids),
     ondragstart: (event) => {
@@ -38,15 +39,16 @@ function workButton(items, app) {
       app.startDrag(ids);
     },
     ondragend: () => app.endDrag(),
-  }, h("span", { class: "title" }, first.title), h("span", { class: "classes" }, first.fixed ? `${classes} (fixed)` : classes));
+  }, h("span", { class: "title" }, first.title), h("span", { class: "classes" }, fixed ? `${classes} (fixed)` : classes));
 }
 
 function dayCell(date, app, report) {
   const { school, view } = app;
   const closed = school.closedDays.includes(date);
   const students = (report.studentsByDay.get(date) ?? []).filter((student) => !view.student || student === view.student);
-  const work = school.work.filter((item) => item.date === date
-    && (!view.student || school.courses[item.course]?.includes(view.student)));
+  // A student's month still shows whole groups, so their class never moves without the others.
+  const work = groupWork(school.work.filter((item) => item.date === date), school.courses)
+    .filter((items) => !view.student || items.some((item) => school.courses[item.course]?.includes(view.student)));
   const level = view.student ? (students.length ? 3 : 0) : shade(students.length, report.schoolSize);
 
   const classes = ["day", `heat-${level}`];
@@ -69,7 +71,7 @@ function dayCell(date, app, report) {
   h("button", { class: "day-head", id: `day-${date}`, onclick: () => app.selectDay(date), "aria-label": `${formatDate(date)}. ${spoken}` },
     h("span", { class: "number" }, h("span", { class: "weekday" }, formatDate(date, { weekday: "short" }) + " "), String(Number(date.slice(8)))),
     h("span", { class: "count" }, label)),
-  groupWork(work, school.courses).map((items) => workButton(items, app)));
+  work.map((items) => workButton(items, app)));
 }
 
 export function drawCalendar(app, report) {

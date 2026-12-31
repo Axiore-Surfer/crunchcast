@@ -39,7 +39,7 @@ test("a new test that is not planned yet is compared with not having it", () => 
 test("the top suggestion is the nearest clear date, and it matches a full recount", () => {
   const school = clash();
   const best = rankDates(school, [school.work[0]], TODAY)[0];
-  assert.equal(best.date, "2027-02-08"); // two days away, like the 12th, but earlier
+  assert.equal(best.date, "2027-02-12"); // two days away, like the 8th, but later
   assert.equal(crunchReport(moveWork(school, ["m"], best.date)).total, 0);
 });
 
@@ -159,4 +159,17 @@ test("when dates tie, the student who has it worst is protected", () => {
   const [onOne, onTwo] = tryDates(school, [draft], ["2027-02-17", "2027-02-19"]);
   assert.equal(onOne.change, onTwo.change);
   assert.deepEqual([onOne.worst, onTwo.worst], [2, 1]);
+});
+
+test("a plan can keep tests from moving earlier", () => {
+  const school = moveWork(moveWork(clash(), ["m"], "2027-02-26"), ["h"], "2027-02-26");
+  assert.equal(planMoves(school, { month: "2027-02", today: TODAY }).length, 1);
+  assert.equal(planMoves(school, { month: "2027-02", today: TODAY, laterOnly: true }).length, 0);
+});
+
+test("if one class is fixed, the same test for the others stays too", () => {
+  const school = clash({ courses: { "Maths A": ["S1"], "Maths B": ["S2"], History: ["S1", "S2"], Art: ["S9"] } });
+  Object.assign(school.work[0], { course: "Maths A", fixed: true });
+  school.work.push({ ...school.work[0], id: "m2", course: "Maths B", fixed: false });
+  assert.deepEqual(planMoves(school, { month: "2027-02", today: TODAY }).map((move) => move.ids), [["h"]]);
 });

@@ -1,7 +1,7 @@
 // Draws the side panel. It shows one thing at a time, chosen by app.view,
 // and is hidden when nothing is open.
 
-import { formatDate, monthOf } from "../dates.js";
+import { formatDate, monthOf, schoolDays } from "../dates.js";
 import { crunchReport, groupWork, subjectOf } from "../load.js";
 import { moveWork, rankDates, suggestDates, tryDates } from "../suggest.js";
 import { classNames } from "./calendar.js";
@@ -21,10 +21,23 @@ function whoIsAffected(option) {
   return "Nobody's crunch days change";
 }
 
+// "3 school days earlier, so less time to prepare". Moving earlier has a cost that crunch days don't show.
+function describeShift(from, to, closedDays) {
+  const [first, last] = [from, to].sort();
+  const days = plural(schoolDays(first, last, closedDays).filter((day) => day !== first).length, "school day");
+  return to < from ? `${days} earlier, so less time to prepare` : `${days} later`;
+}
+
 function dateButtons(options, onPick) {
   return h("ol", { class: "options" }, options.map((option) => h("li", {},
     h("button", { class: "option", id: `pick-${option.date}`, onclick: () => onPick(option.date) },
-      h("strong", {}, formatDate(option.date)), h("span", {}, option.text), h("small", {}, whoIsAffected(option))))));
+      h("strong", {}, formatDate(option.date)), h("span", {}, option.text), h("small", {}, whoIsAffected(option)), option.shift && h("small", {}, option.shift)))));
+}
+
+// The ids of all the work that moves together with this piece.
+function groupOf(item, school) {
+  const sameDay = school.work.filter((other) => other.date === item.date);
+  return groupWork(sameDay, school.courses).find((items) => items.some((other) => other.id === item.id)).map((other) => other.id);
 }
 
 function studentPanel(app, report) {
@@ -35,7 +48,7 @@ function studentPanel(app, report) {
     days.map((day) => h("section", { class: "reason" },
       h("h3", {}, `${formatDate(day.date)}: ${day.load} points`),
       h("ul", {}, day.work.map((item) => h("li", {},
-        h("button", { class: "link", id: `open-${day.date}-${item.id}`, onclick: () => app.selectWork([item.id]) }, `${item.course}, ${item.title}`),
+        h("button", { class: "link", id: `open-${day.date}-${item.id}`, onclick: () => app.selectWork(groupOf(item, app.school)) }, `${item.course}, ${item.title}`),
         item.date === day.date ? "" : " (day before)"))))),
   ];
 }
@@ -67,8 +80,9 @@ function workPanel(app) {
   const [first] = items;
   const ids = items.map((item) => item.id);
   const students = new Set(items.flatMap((item) => school.courses[item.course])).size;
-  const options = first.fixed ? [] : suggestDates(school, items, app.today)
-    .map((option) => ({ ...option, text: describeChange(option.change) }));
+  const options = items.some((item) => item.fixed) ? [] : suggestDates(school, items, app.today)
+    .map((option) => ({ ...option, text: describeChange(option.change), shift: describeShift(first.date, option.date, school.closedDays) }));
+  const isFixed = items.some((item) => item.fixed);
   const dateInput = h("input", { type: "date", id: "move-date", value: first.date });
   return [
     heading(first.title, app),
@@ -77,16 +91,16 @@ function workPanel(app) {
       h("select", { id: "class-scope", onchange: (event) => app.setScope(event.target.value) },
         h("option", { value: "" }, "All classes together"),
         group.map((item) => h("option", { value: item.id, selected: item.id === app.view.scope }, `Only ${item.course}`)))),
-    first.fixed
+    isFixed
       ? h("p", {}, "This date is fixed, so CrunchCast won't suggest moving it.")
       : options.length
         ? [h("h3", {}, "Better dates within a week"), dateButtons(options, (date) => app.move(ids, date))]
         : h("p", {}, first.date < app.today ? "This has already happened, so there is nothing to move." : "No date within a week is better, looking only at months with work loaded."),
     h("details", { class: "more", open: document.querySelector("#more-options")?.parentElement.open && document.activeElement?.id === "toggle-fixed" }, h("summary", { id: "more-options" }, "More options"),
-      !first.fixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
+      !isFixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
         h("label", { class: "field" }, "Another date", dateInput), h("button", { id: "move-button" }, "Move")),
       h("div", { class: "actions" },
-        h("button", { id: "toggle-fixed", onclick: () => app.toggleFixed(ids) }, first.fixed ? "Let this date move" : "Fix this date"),
+        h("button", { id: "toggle-fixed", onclick: () => app.toggleFixed(ids) }, isFixed ? "Let this date move" : "Fix this date"),
         h("button", { id: "delete-work", onclick: () => app.deleteWork(ids) }, "Delete"))),
   ];
 }
@@ -98,7 +112,7 @@ function draftPanel(app) {
   return [
     heading("Try a new test", app),
     h("form", { id: "draft-form", onsubmit: (event) => { event.preventDefault(); app.addDraft(); } },
-      h("label", { class: "field" }, "Title", h("input", { id: "draft-title", value: draft.title, oninput: set("title"), required: true })),
+      h("label", { class: "field" }, "Title", h("input", { id: "draft-title", value: draft.title, oninput: (event) => app.nameDraft(event.target.value), required: true })),
       h("label", { class: "field" }, "Class", h("select", { id: "draft-course", onchange: (event) => { app.updateDraft({ courses: [event.target.value] }); drawAlsoFor(app); } },
         Object.keys(app.school.courses).sort().map((course) => h("option", { value: course, selected: draft.courses[0] === course }, course)))),
       h("div", { id: "draft-also" }),
@@ -139,13 +153,16 @@ export function drawDraftResult(app) {
       ? `${formatDate(draft.date)} puts ${plural(chosen.hurt, "student")} into a new crunch.`
       : `${formatDate(draft.date)} causes no new crunch.`),
     ...(chosen.piled ? [h("p", {}, `${plural(chosen.piled, "student")} ${items.length > 1 ? "in these classes" : "in this class"} would already be overloaded that day, and would get even more.`)] : []),
+    ...(app.school.closedDays.length === 0 ? [h("p", { class: "soft" }, "No holidays are marked, so check this is a school day.")] : []),
     ...(better.length ? [h("h3", {}, "Better dates within a week"), dateButtons(better, (date) => app.updateDraft({ date }))] : []),
   );
 }
 
 function planPanel(app, report) {
   const { moves, chosen } = app.view.plan;
-  if (moves.length === 0) return [heading("Best moves", app), h("p", {}, "No single move would help this month.")];
+  const laterOnly = h("label", { class: "tick" }, h("input", { type: "checkbox", id: "later-only", checked: app.view.plan.laterOnly,
+    onchange: (event) => app.showPlan(event.target.checked) }), "Only move tests later");
+  if (moves.length === 0) return [heading("Best moves", app), laterOnly, h("p", {}, "No single move would help this month.")];
 
   // Make the ticked moves one at a time, to show what each one adds.
   let school = app.school;
@@ -161,6 +178,7 @@ function planPanel(app, report) {
   return [
     heading("Best moves", app),
     h("p", { class: "soft" }, "Untick any that won't suit the teacher. After these, look again for more."),
+    laterOnly,
     app.school.closedDays.length === 0 && h("p", { class: "bad-news" }, "No holidays are marked yet. Select a day on the calendar to mark it as no school."),
     h("p", { class: "before-after" }, h("strong", {}, String(inMonth(report))), " crunch days now, ", h("strong", {}, String(inMonth(after))), " after"),
     h("ul", { class: "moves" }, moves.map((move, index) => {
@@ -169,7 +187,7 @@ function planPanel(app, report) {
       return h("li", {}, h("label", {},
         h("input", { type: "checkbox", id: `move-${index}`, checked: chosen.has(move), onchange: () => app.togglePlanned(move) }),
         h("span", {}, h("strong", {}, `${items[0].title}, ${classNames(items)}`),
-          h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}`),
+          h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}, ${describeShift(move.from, move.to, app.school.closedDays)}`),
           effect && h("small", {}, `${describeChange(effect.change)}. ${whoIsAffected(effect)}`))));
     })),
     h("button", { class: "main", id: "apply-plan", disabled: effects.size === 0, onclick: () => app.applyPlan() },

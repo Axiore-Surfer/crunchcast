@@ -45,9 +45,9 @@ const app = {
     const { workIds, scope } = app.view;
     return app.school.work.filter((item) => (scope ? item.id === scope : workIds?.includes(item.id)));
   },
-  showPlan() {
-    const moves = planMoves(app.school, { month: app.view.month, today: app.today });
-    app.open({ plan: { moves, chosen: new Set(moves) } });
+  showPlan(laterOnly = false) {
+    const moves = planMoves(app.school, { month: app.view.month, today: app.today, laterOnly });
+    app.open({ plan: { moves, laterOnly, chosen: new Set(moves) } });
   },
   togglePlanned(move) {
     const { chosen } = app.view.plan;
@@ -73,7 +73,7 @@ const app = {
     const items = app.school.work.filter((item) => ids.includes(item.id));
     const problem = app.dateProblem(date);
     if (problem) return tell(problem);
-    if (items.length === 0 || items[0].fixed || items[0].date === date) return clearPreview();
+    if (items.length === 0 || items.some((item) => item.fixed) || items[0].date === date) return clearPreview();
     app.view = { ...app.view, ...NOTHING_OPEN, month: monthOf(date) };
     return changeAndTell(moveWork(app.school, ids, date), `${items[0].title} moved to ${formatDate(date)}`);
   },
@@ -85,7 +85,8 @@ const app = {
   drop: (ids, date) => app.move(ids, date),
 
   toggleFixed(ids) {
-    store.change({ ...app.school, work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, fixed: !item.fixed } : item)) });
+    const isFixed = app.school.work.some((item) => ids.includes(item.id) && item.fixed);
+    store.change({ ...app.school, work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, fixed: !isFixed } : item)) });
   },
   deleteWork(ids) {
     const { title } = app.school.work.find((item) => ids.includes(item.id));
@@ -104,6 +105,10 @@ const app = {
     const inMonth = schoolDays(app.view.month + "-01", app.view.month + "-31", app.school.closedDays);
     const firstDay = inMonth.find((day) => day >= app.today) ?? inMonth[0];
     app.open({ draft: { id: `n${Date.now()}`, title: "", courses: Object.keys(app.school.courses).sort().slice(0, 1), type: "test", date: date ?? firstDay, fixed: false } });
+  },
+  // Typing a title changes no numbers, so there is nothing to redraw.
+  nameDraft(title) {
+    app.view.draft.title = title;
   },
   updateDraft(change) {
     const draft = { ...app.view.draft, ...change };
@@ -133,18 +138,21 @@ function previewFor(items) {
 
 function previewSelected() {
   const selected = app.view.draft ? app.draftWork() : app.selectedWork();
-  if (selected.length > 0 && !selected[0].fixed) previewFor(selected);
+  if (selected.length > 0 && isRealDate(selected[0].date) && !selected.some((item) => item.fixed)) previewFor(selected);
 }
 
 function drawHeadline(report) {
   const inMonth = [...report.studentsByDay].filter(([date]) => monthOf(date) === app.view.month);
   const students = new Set(inMonth.flatMap(([, list]) => list)).size;
-  const worst = inMonth.sort((a, b) => b[1].length - a[1].length)[0];
+  const worst = inMonth.filter(([date]) => !app.school.closedDays.includes(date)).sort((a, b) => b[1].length - a[1].length)[0];
   const month = formatDate(app.view.month + "-01", { month: "long" });
   $("#headline").textContent = students
     ? `${students} of ${report.schoolSize} students are overloaded in ${month}`
     : `Nobody is overloaded in ${month}`;
-  $("#subline").textContent = students ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded. Drag or select any test to try another date.` : "Every student's load stays within the limit.";
+  const hasWork = app.school.work.some((item) => monthOf(item.date) === app.view.month);
+  const hardest = worst ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded. ` : "";
+  if (!hasWork) $("#headline").textContent = `No work is loaded for ${month}`;
+  $("#subline").textContent = !hasWork ? "Use the arrows to find a month with tests." : students ? `${hardest}Drag or select any test to try another date.` : "Every student's load stays within the limit.";
   const { skippedRows } = app.school;
   if (skippedRows) $("#subline").textContent += ` ${plural(skippedRows, "row")} could not be read when loading, so ${skippedRows === 1 ? "it is" : "they are"} not counted.`;
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
@@ -227,7 +235,7 @@ async function readSample() {
     return parseTable(await response.text());
   }));
   const { courses } = importClassLists(lists, guessLayout(lists, CLASS_LIST_FIELDS));
-  return { courses, work: importWork(work, guessLayout(work, WORK_FIELDS), courses).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS, isSample: true };
+  return { courses, work: importWork(work, guessLayout(work, WORK_FIELDS), courses, { now: SAMPLE_TODAY }).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS, isSample: true };
 }
 
 function useLoaded(loaded) {
@@ -287,6 +295,11 @@ $("#new-test").onclick = () => app.startDraft();
 $("#export").onclick = download;
 $("#open-load").onclick = openLoader;
 $("#open-settings").onclick = openSettings;
+$("#two-tests").onclick = () => { // any mix heavier than two tests goes over 6
+  Object.entries({ quiz: 1, project: 2, test: 3 }).forEach(([type, points]) => { $(`#points-${type}`).value = points; });
+  $("#limit").value = 6;
+  $("#count-day-before").checked = false;
+};
 $("#settings-form").onsubmit = saveSettings;
 document.querySelectorAll(".close-dialog").forEach((button) => { button.onclick = () => button.closest("dialog").close(); });
 document.addEventListener("keydown", (event) => {

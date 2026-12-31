@@ -60,19 +60,19 @@ export function crunchDays(studentWork, settings) {
   return result.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-// "Math 7A" and "Math 7B" are both the subject "Math".
+// "Math 7A" and "Math-7B" are both the subject "Math". Only an ending that looks like a
+// section counts, one with a number or a single letter, so "AP Biology" stays whole.
 export function subjectOf(course) {
-  const lastSpace = course.lastIndexOf(" ");
-  return lastSpace > 0 ? course.slice(0, lastSpace) : course;
+  return course.replace(/[\s-]+([a-z]?\d+[a-z]?|[a-z])$/i, "");
 }
 
 // The same test for several classes on one day is one group, and moves together.
 // Two classes that share a student can't be sitting the same test, so a "Unit 3 test"
-// in each of them is two different tests.
+// in each of them is two different tests. If any class in a group is fixed, all of it stays.
 export function groupWork(work, courses) {
   const groups = [];
   for (const item of work) {
-    const key = JSON.stringify([item.title, item.type, item.date, item.fixed, subjectOf(item.course)]);
+    const key = JSON.stringify([item.title, item.type, item.date, subjectOf(item.course)]);
     const students = courses[item.course] ?? [];
     const group = groups.find((other) => other.key === key && !students.some((student) => other.students.has(student)));
     if (group) {
