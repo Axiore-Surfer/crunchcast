@@ -1,8 +1,15 @@
-// Reads and writes CSV, the plain table format every spreadsheet can export.
+// Reads and writes tables: CSV files, and cells copied from Excel or Google Sheets.
 
-// Turns CSV text into rows of cells. Handles "quoted, cells", doubled quotes
-// and Windows line endings.
-export function parseCsv(text) {
+// Copied cells are separated by tabs. Files use commas, or semicolons in some countries.
+function findSeparator(text) {
+  const firstLine = text.split("\n", 1)[0];
+  if (firstLine.includes("\t")) return "\t";
+  return firstLine.includes(";") && !firstLine.includes(",") ? ";" : ",";
+}
+
+// Turns text into rows of cells. Handles "quoted, cells", doubled quotes
+// and Windows line endings. Blank rows are kept, so row numbers match the spreadsheet.
+export function parseTable(text) {
   const rows = [];
   let row = [];
   let cell = "";
@@ -11,23 +18,25 @@ export function parseCsv(text) {
   const endCell = () => { row.push(cell.trim()); cell = ""; };
   const endRow = () => {
     endCell();
-    if (row.some((value) => value !== "")) rows.push(row);
+    rows.push(row);
     row = [];
   };
 
   const input = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const separator = findSeparator(input);
   for (let i = 0; i < input.length; i += 1) {
     const char = input[i];
     if (quoted) {
       if (char === '"' && input[i + 1] === '"') { cell += '"'; i += 1; }
       else if (char === '"') quoted = false;
       else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ",") endCell();
+    } else if (char === '"' && cell.trim() === "") quoted = true;
+    else if (char === separator) endCell();
     else if (char === "\n") endRow();
     else cell += char;
   }
   endRow();
+  while (rows.length > 0 && rows.at(-1).every((value) => value === "")) rows.pop();
   return rows;
 }
 

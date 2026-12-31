@@ -1,0 +1,155 @@
+// The "Load your school" window. It has two steps, class lists and then tests.
+// Each step takes pasted cells or a file, guesses which column is which,
+// and shows what it understood before anything is loaded.
+
+import { parseTable } from "../csv.js";
+import { formatDate } from "../dates.js";
+import { CLASS_LIST_FIELDS, dateOrder, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../importer.js";
+import { h, plural } from "./dom.js";
+
+const $ = (selector) => document.querySelector(selector);
+
+const STEPS = [
+  {
+    title: "Paste your class lists",
+    help: "Copy the cells from Excel or Google Sheets. Use student codes, not names. Nothing leaves this browser.",
+    example: "S001\tMath 7A\nS001\tScience 7B\nS002\tMath 7A",
+    fields: CLASS_LIST_FIELDS,
+    labels: { student: "Student", course: "Class" },
+    next: "Next",
+  },
+  {
+    title: "Paste your tests and projects",
+    help: "Copy the cells the same way. Each type should be quiz, project or test.",
+    example: "Ratios test\tMath 7A\ttest\t2027-02-11",
+    fields: WORK_FIELDS,
+    labels: { title: "Title", course: "Class", type: "Type", date: "Date", fixed: "Can't move (optional)" },
+    next: "Load school",
+  },
+];
+
+let step = 0;
+let inputs = []; // for each step: { text, rows, layout, order }
+let result = null; // what the current step understood
+
+function columnLetter(index) {
+  return index < 26 ? String.fromCharCode(65 + index) : columnLetter(Math.floor(index / 26) - 1) + columnLetter(index % 26);
+}
+
+function columnName(index) {
+  const { rows, layout } = inputs[step];
+  const first = rows[0][index] || "empty";
+  return layout.hasHeader ? first : `Column ${columnLetter(index)} (${first})`;
+}
+
+function tick(id, label, checked, onChange) {
+  return h("label", { class: "tick" }, h("input", { type: "checkbox", id, checked, onchange: (event) => onChange(event.target.checked) }), label);
+}
+
+function drawColumns() {
+  const { rows, layout, order } = inputs[step];
+  // Once there is something to check, make room for it.
+  $("#paste-box").rows = rows.length === 0 ? 6 : 3;
+  $("#load-form .file-link").hidden = rows.length > 0;
+  if (rows.length === 0) return $("#load-columns").replaceChildren();
+  const width = Math.max(...rows.slice(0, 50).map((row) => row.length));
+  const isLists = step === 0;
+
+  const pickers = Object.entries(STEPS[step].labels)
+    .filter(([field]) => field !== "fixed" || width > 4) // no spare column, so nothing to pick
+    .map(([field, label]) => h("label", { class: "field" }, label,
+    h("select", { id: `column-${field}`, onchange: (event) => { layout.columns[field] = Number(event.target.value); drawColumns(); drawResult(); } },
+      h("option", { value: -1 }, field === "fixed" ? "None" : "Choose a column"),
+      Array.from({ length: width }, (_, index) => h("option", { value: index, selected: layout.columns[field] === index }, columnName(index))))));
+
+  const guessed = dateOrder(rows, layout);
+  return $("#load-columns").replaceChildren(...[
+    h("div", { class: "pickers" }, pickers),
+    !isLists && guessed === "unclear" && h("label", { class: "field" }, "How are the dates written?",
+      h("select", { id: "date-order", onchange: (event) => { inputs[step].order = event.target.value || undefined; drawResult(); } },
+        h("option", { value: "" }, "Choose one"),
+        h("option", { value: "month", selected: order === "month" }, "Month first, like 2/14/2027"),
+        h("option", { value: "day", selected: order === "day" }, "Day first, like 14/2/2027"))),
+    tick("has-header", "The first row is headings", layout.hasHeader, (checked) => { layout.hasHeader = checked; drawColumns(); drawResult(); }),
+    isLists && width > 2 && tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => { layout.wide = checked; drawResult(); }),
+  ].filter(Boolean));
+}
+
+// Says what was understood, using the first good row as an example.
+function drawResult() {
+  const { rows, layout, order } = inputs[step];
+  $("#load-next").disabled = true;
+  if (rows.length === 0) return $("#load-result").replaceChildren();
+  const missing = Object.keys(STEPS[step].fields).filter((field) => field !== "fixed" && layout.columns[field] === -1);
+  if (missing.length > 0) {
+    return $("#load-result").replaceChildren(h("p", { class: "bad-news" }, `Choose a column for: ${missing.map((field) => STEPS[step].labels[field].toLowerCase()).join(", ")}.`));
+  }
+
+  let summary;
+  if (step === 0) {
+    result = importClassLists(rows, layout);
+    const [course, students] = Object.entries(result.courses)[0] ?? [];
+    const total = new Set(Object.values(result.courses).flat()).size;
+    summary = course && `${plural(total, "student")} in ${plural(Object.keys(result.courses).length, "class")}. For example, ${students[0]} takes ${course}.`;
+  } else {
+    result = importWork(rows, layout, importClassLists(inputs[0].rows, inputs[0].layout).courses, order);
+    const [first] = result.work;
+    summary = first && `${plural(result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric" })}.`;
+  }
+
+  const { problems } = result;
+  $("#load-next").disabled = !summary;
+  return $("#load-result").replaceChildren(...[
+    summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
+    problems.length > 0 && h("details", { class: "more", open: !summary }, h("summary", {}, `${plural(problems.length, "row")} will be skipped`),
+      h("ul", {}, problems.slice(0, 20).map((text) => h("li", {}, text)), problems.length > 20 && h("li", {}, `And ${problems.length - 20} more.`))),
+  ].filter(Boolean));
+}
+
+function readText(text) {
+  const rows = parseTable(text);
+  inputs[step] = { text, rows, layout: guessLayout(rows, STEPS[step].fields), order: undefined };
+  drawColumns();
+  drawResult();
+}
+
+function showStep(number) {
+  step = number;
+  const { title, help, example, next } = STEPS[step];
+  $("#load-title").textContent = title;
+  $("#load-help").textContent = help;
+  $("#paste-box").placeholder = example;
+  $("#paste-box").value = inputs[step].text;
+  $("#load-file").value = "";
+  $("#load-next").textContent = next;
+  $("#load-back").hidden = step === 0;
+  $("#use-sample").hidden = step !== 0;
+  drawColumns();
+  drawResult();
+  $("#paste-box").focus();
+}
+
+export function openLoader() {
+  inputs = STEPS.map(() => ({ text: "", rows: [], layout: null, order: undefined }));
+  $("#load-dialog").showModal();
+  showStep(0);
+}
+
+export function setUpLoader({ onLoad, onSample }) {
+  $("#paste-box").oninput = (event) => readText(event.target.value);
+  $("#load-file").onchange = async (event) => {
+    const [file] = event.target.files;
+    if (!file) return;
+    $("#paste-box").value = await file.text();
+    readText($("#paste-box").value);
+  };
+  $("#load-back").onclick = () => showStep(0);
+  $("#load-form").onsubmit = (event) => {
+    event.preventDefault();
+    if (step === 0) return showStep(1);
+    const { courses } = importClassLists(inputs[0].rows, inputs[0].layout);
+    $("#load-dialog").close();
+    return onLoad(courses, result.work);
+  };
+  $("#use-sample").onclick = async () => { await onSample(); $("#load-dialog").close(); };
+}

@@ -15,7 +15,7 @@ npm start     # then open http://localhost:5173
 npm test
 ```
 
-It opens with a made-up sample school of 120 students. To use your own, open the **School** menu, choose **Load your school**, and pick two CSV files like the ones in [`data/sample`](data/sample).
+It opens with a made-up sample school of 120 students. To use your own, open the **School** menu, choose **Load your school**, and paste two tables from Excel or Google Sheets: your class lists, then your tests and projects. CrunchCast guesses which column is which, and you can correct it. CSV files like the ones in [`data/sample`](data/sample) work too.
 
 ## What you can do
 
@@ -23,7 +23,7 @@ It opens with a made-up sample school of 120 students. To use your own, open the
 - **Select any work** to get up to three better dates.
 - **Find the best moves** for the month, untick any that won't suit a teacher, and apply the rest.
 - **Try a new test** before announcing it.
-- **Look at one student's month** to see why they are overloaded.
+- **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month.
 - **Change the rule** to match your school, from the **School** menu.
 
 ## How it works
@@ -39,14 +39,15 @@ To plan a month, it takes the single best move, applies it, and repeats up to fi
 | `src/load.js` | The rule: counts points and finds crunch days |
 | `src/suggest.js` | Tries dates, ranks them and plans a month |
 | `src/dates.js` | Calendar maths |
-| `src/csv.js`, `src/importer.js` | Reads a school's files and explains bad rows |
+| `src/csv.js`, `src/importer.js` | Reads pasted cells or files, guesses the columns and explains bad rows |
+| `src/students.js` | Lists, searches and sorts students |
 | `src/store.js` | Saves in the browser, with undo |
 | `src/ui/`, `src/main.js` | Draws the page and handles clicks |
 | `tests/` | Checks the rule, the suggestions and the import |
 
 ## Privacy
 
-The files you load stay in your browser. CrunchCast has no server and no accounts. Use codes instead of names. The page's font comes from Google Fonts.
+The lists you paste or load stay in your browser. CrunchCast has no server and no accounts. Use codes instead of names. The page's font comes from Google Fonts.
 
 ## Limits
 

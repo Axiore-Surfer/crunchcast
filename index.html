@@ -13,6 +13,10 @@
 <body>
   <header class="wrap">
     <strong class="brand">CrunchCast</strong>
+    <nav aria-label="Pages">
+      <button id="tab-calendar">Calendar</button>
+      <button id="tab-students">Students</button>
+    </nav>
     <details id="menu">
       <summary>School <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <div>
@@ -23,6 +27,7 @@
     </details>
   </header>
 
+  <div id="calendar-page">
   <div class="wrap verdict">
     <div>
       <h1 id="headline">Loading the calendar</h1>
@@ -41,28 +46,46 @@
         <button id="previous" class="icon" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button id="next" class="icon" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button id="undo" class="quiet" hidden>Undo</button>
-        <select id="student-picker" aria-label="Show"></select>
       </div>
       <div id="calendar"></div>
       <p id="rule" class="soft"></p>
     </section>
     <aside id="panel" aria-label="Details" hidden></aside>
   </main>
+  </div>
+
+  <main id="students-page" class="wrap" hidden>
+    <div class="list-bar">
+      <h1>Students</h1>
+      <input type="search" id="student-search" placeholder="Search by student or class" aria-label="Search by student or class">
+    </div>
+    <p id="student-count" class="soft" aria-live="polite"></p>
+    <table id="student-table">
+      <thead><tr>
+        <th><button data-sort="student">Student</button></th>
+        <th class="class-list">Classes</th>
+        <th><button data-sort="classes">Number of classes</button></th>
+        <th><button data-sort="overloaded">Overloaded days</button></th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </main>
 
   <div id="toast" role="status"></div>
 
   <dialog id="load-dialog" aria-labelledby="load-title">
     <form id="load-form">
-      <h2 id="load-title">Load your school</h2>
-      <p class="soft">Use codes, not names. Your files stay in this browser.</p>
-      <label class="field">Class lists
-        <input type="file" id="lists-file" accept=".csv,text/csv" required></label>
-      <label class="field">Tests and projects
-        <input type="file" id="work-file" accept=".csv,text/csv" required></label>
-      <p class="soft">Both are CSV files. Copy the layout of these samples: <a href="data/sample/class-lists.csv">class lists</a>, <a href="data/sample/work.csv">tests and projects</a>.</p>
+      <div>
+        <h2 id="load-title"></h2>
+        <p id="load-help" class="soft"></p>
+      </div>
+      <textarea id="paste-box" rows="6" spellcheck="false" aria-labelledby="load-title"></textarea>
+      <label class="file-link">Or choose a CSV file <input type="file" id="load-file" accept=".csv,.tsv,.txt,text/csv"></label>
+      <div id="load-columns"></div>
       <div id="load-result" aria-live="polite"></div>
       <div class="actions">
-        <button class="main">Load files</button>
+        <button class="main" id="load-next"></button>
+        <button type="button" id="load-back">Back</button>
         <button type="button" class="close-dialog">Cancel</button>
         <button type="button" id="use-sample" class="quiet">Use the sample school</button>
       </div>

@@ -2,12 +2,15 @@
 
 import { addMonths, formatDate, isRealDate, isWeekend, monthOf, schoolDays, monthRows, today } from "./dates.js";
 import { allStudents, crunchReport, DEFAULT_SETTINGS } from "./load.js";
-import { exportWork, importClassLists, importWork } from "./importer.js";
+import { parseTable } from "./csv.js";
+import { CLASS_LIST_FIELDS, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
 import { createStore } from "./store.js";
 import { moveWork, planMoves, suggestDates, tryDates } from "./suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./ui/calendar.js";
 import { describeChange, h, plural } from "./ui/dom.js";
+import { openLoader, setUpLoader } from "./ui/loader.js";
 import { drawPanel } from "./ui/panel.js";
+import { drawStudents, setUpStudents } from "./ui/students.js";
 
 const $ = (selector) => document.querySelector(selector);
 const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null };
@@ -18,7 +21,7 @@ const store = createStore(() => draw());
 const app = {
   get school() { return store.school; },
   today: today(),
-  view: { month: null, ...NOTHING_OPEN },
+  view: { page: "calendar", month: null, ...NOTHING_OPEN },
 
   open(what) {
     app.view = { ...app.view, ...NOTHING_OPEN, ...what };
@@ -26,7 +29,8 @@ const app = {
   },
   closePanel: () => app.open({}),
   selectDay: (day) => app.open({ day }),
-  selectStudent: (student) => app.open({ student: student || null }),
+  selectStudent: (student) => app.open({ page: "calendar", student }),
+  showPage: (page) => app.open({ page }),
   selectWork: (workIds) => app.open({ workIds }),
   setScope: (id) => app.open({ workIds: app.view.workIds, scope: id || null }),
   // The work a move would affect: the whole group, or the one class picked in the panel.
@@ -140,7 +144,12 @@ function draw() {
   drawPanel(app, report);
   previewSelected();
   drawRule();
-  drawStudentPicker();
+  for (const page of ["calendar", "students"]) {
+    const isOpen = app.view.page === page;
+    $(`#${page}-page`).hidden = !isOpen;
+    $(`#tab-${page}`).setAttribute("aria-current", isOpen ? "page" : "false");
+  }
+  if (app.view.page === "students") drawStudents(app);
   $("#undo").hidden = !store.canUndo;
   if (focusedId && document.activeElement?.id !== focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
 }
@@ -148,13 +157,6 @@ function draw() {
 function drawRule() {
   const { limit, points } = app.school.settings;
   $("#rule").textContent = `${app.school.isSample ? "Sample school, all students are made up. " : ""}The number on a day is how many students have more than ${limit} points due across that day and the day before. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.`;
-}
-
-function drawStudentPicker() {
-  $("#student-picker").replaceChildren(
-    h("option", { value: "" }, "Whole school"),
-    ...allStudents(app.school).map((student) => h("option", { value: student, selected: student === app.view.student }, student)),
-  );
 }
 
 // ---- Messages ----
@@ -181,7 +183,7 @@ function firstBusyMonth(school) {
 }
 
 function openSchool(school) {
-  app.view = { ...NOTHING_OPEN, month: firstBusyMonth(school) };
+  app.view = { ...NOTHING_OPEN, page: "calendar", month: firstBusyMonth(school) };
   store.change(school);
 }
 
@@ -189,31 +191,15 @@ async function readSample() {
   const [lists, work] = await Promise.all(["class-lists", "work"].map(async (name) => {
     const response = await fetch(`data/sample/${name}.csv`);
     if (!response.ok) throw new Error(`Could not load the sample ${name}.`);
-    return response.text();
+    return parseTable(await response.text());
   }));
-  const { courses } = importClassLists(lists);
-  return { courses, work: importWork(work, courses).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS, isSample: true };
+  const { courses } = importClassLists(lists, guessLayout(lists, CLASS_LIST_FIELDS));
+  return { courses, work: importWork(work, guessLayout(work, WORK_FIELDS), courses).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS, isSample: true };
 }
 
-async function loadFiles(event) {
-  event.preventDefault();
-  const output = $("#load-result");
-  try {
-    const lists = importClassLists(await $("#lists-file").files[0].text());
-    const result = importWork(await $("#work-file").files[0].text(), lists.courses);
-    const problems = [...lists.problems.map((text) => `Class lists, ${text}`), ...result.problems.map((text) => `Work, ${text}`)];
-    if (result.work.length === 0) throw new Error(problems[0] ?? "The work file has no rows.");
-    openSchool({ courses: lists.courses, work: result.work, closedDays: [], settings: app.school.settings });
-    output.replaceChildren(
-      h("p", { class: "good-news" }, `Loaded ${plural(allStudents(app.school).length, "student")} and ${plural(result.work.length, "piece")} of work.`),
-      problems.length ? h("p", {}, `Skipped ${plural(problems.length, "row")}:`) : "",
-      h("ul", {}, problems.slice(0, 20).map((text) => h("li", {}, text))),
-      problems.length > 20 ? h("p", {}, `And ${problems.length - 20} more.`) : "",
-    );
-    if (problems.length === 0) $("#load-dialog").close();
-  } catch (error) {
-    output.replaceChildren(h("p", { class: "bad-news" }, error.message));
-  }
+function useLoaded(courses, work) {
+  openSchool({ courses, work, closedDays: [], settings: app.school.settings });
+  tell(`Loaded ${plural(allStudents(app.school).length, "student")} and ${plural(work.length, "deadline")}.`);
 }
 
 function download() {
@@ -254,15 +240,16 @@ async function useSample() {
 $("#previous").onclick = () => showMonth(-1);
 $("#next").onclick = () => showMonth(1);
 $("#undo").onclick = () => store.undo();
-$("#student-picker").onchange = (event) => app.selectStudent(event.target.value);
+$("#tab-calendar").onclick = () => app.showPage("calendar");
+$("#tab-students").onclick = () => app.showPage("students");
+setUpStudents(app);
+setUpLoader({ onLoad: useLoaded, onSample: useSample });
 $("#menu").onclick = (event) => { if (event.target.closest("button")) $("#menu").open = false; };
 document.addEventListener("click", (event) => { if (!$("#menu").contains(event.target)) $("#menu").open = false; });
 $("#find-moves").onclick = () => app.showPlan();
 $("#new-test").onclick = () => app.startDraft();
 $("#export").onclick = download;
-$("#open-load").onclick = () => { $("#load-result").replaceChildren(); $("#load-dialog").showModal(); };
-$("#load-form").onsubmit = loadFiles;
-$("#use-sample").onclick = async () => { await useSample(); $("#load-dialog").close(); };
+$("#open-load").onclick = openLoader;
 $("#open-settings").onclick = openSettings;
 $("#settings-form").onsubmit = saveSettings;
 document.querySelectorAll(".close-dialog").forEach((button) => { button.onclick = () => button.closest("dialog").close(); });

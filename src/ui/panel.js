@@ -152,7 +152,7 @@ export function drawPanel(app, report) {
   const panel = document.querySelector("#panel");
   const isOpen = Boolean(view.draft || view.plan || view.workIds || view.day || view.student);
   panel.hidden = !isOpen;
-  document.querySelector("main").classList.toggle("with-panel", isOpen);
+  document.querySelector("#calendar-page > main").classList.toggle("with-panel", isOpen);
   if (!isOpen) return panel.replaceChildren();
   if (view.draft) {
     if (!document.querySelector("#draft-form")) panel.replaceChildren(...draftPanel(app).flat());

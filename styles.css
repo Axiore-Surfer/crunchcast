@@ -36,7 +36,7 @@ h3 { font-size: 16px; font-weight: 600; }
 a { color: inherit; }
 [hidden] { display: none !important; }
 
-button, input, select, summary { font: inherit; color: inherit; }
+button, input, select, textarea, summary { font: inherit; color: inherit; }
 button, summary { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--cell); cursor: pointer; font-weight: 600; }
 button:hover, summary:hover { background: var(--line); }
 button:disabled { opacity: 0.45; cursor: default; }
@@ -49,12 +49,17 @@ button.icon:hover { background: var(--cell); }
 svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 input, select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
-input[type="file"] { padding: 6px; }
+textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); resize: vertical; white-space: pre; overflow-x: auto; tab-size: 14; }
+::placeholder { color: var(--soft); opacity: 1; }
+input[type="file"] { min-height: 40px; padding: 4px 0; border: 0; background: none; }
 input::file-selector-button { min-height: 32px; margin-right: 12px; padding: 4px 12px; border: 0; border-radius: 6px; background: var(--line); color: var(--ink); font: inherit; font-size: 14px; }
 
-header { display: flex; justify-content: space-between; align-items: center; padding-block: 16px; }
+header { display: flex; align-items: center; gap: 8px 28px; padding-block: 16px; }
+nav { display: flex; gap: 4px; }
+nav button { padding-inline: 12px; background: none; color: var(--soft); }
+nav button[aria-current="page"] { background: var(--cell); color: var(--ink); }
 .brand { padding-left: 24px; font-size: 18px; font-weight: 700; background: linear-gradient(var(--accent), var(--accent)) left center / 14px 14px no-repeat; }
-#menu { position: relative; }
+#menu { position: relative; margin-left: auto; }
 summary { display: flex; align-items: center; gap: 6px; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 #menu summary { background: none; }
@@ -67,12 +72,28 @@ summary::-webkit-details-marker { display: none; }
 .verdict { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px 32px; padding-block: 28px 40px; }
 #subline { margin-top: 6px; }
 
-main { display: grid; gap: 40px; padding-bottom: 64px; }
-main.with-panel { grid-template-columns: minmax(0, 1fr) 300px; }
+.list-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding-top: 28px; }
+.list-bar input { flex: 0 1 340px; }
+#student-count { margin: 8px 0 20px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 16px 10px 0; text-align: left; vertical-align: baseline; }
+th { padding-block: 0; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 14px; font-weight: 400; white-space: nowrap; }
+th button { padding: 0; background: none; font-size: 14px; font-weight: 400; }
+th button:hover { background: none; color: var(--ink); }
+[aria-sort="ascending"] button, [aria-sort="descending"] button { color: var(--ink); font-weight: 700; }
+/* a small triangle that shows the sort direction */
+[aria-sort] button::after { content: ""; display: inline-block; width: 9px; height: 6px; margin-left: 6px; vertical-align: middle; background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%); visibility: hidden; }
+[aria-sort="ascending"] button::after, [aria-sort="descending"] button::after { visibility: visible; }
+[aria-sort="descending"] button::after { transform: rotate(180deg); }
+tbody tr:hover { background: var(--cell); }
+td.class-list { width: 100%; }
+.code { min-height: 32px; padding: 2px 10px; }
+mark { padding: 1px 4px; border-radius: 4px; background: var(--best); color: inherit; }
+
+#calendar-page > main { display: grid; gap: 40px; padding-bottom: 64px; }
+#calendar-page > main.with-panel { grid-template-columns: minmax(0, 1fr) 300px; }
 .month-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
 #month { margin-right: 8px; }
-#student-picker { width: auto; margin-left: auto; border-color: transparent; background-color: transparent; }
-#student-picker:hover { background-color: var(--cell); }
 #rule { max-width: 75ch; margin-top: 20px; font-size: 14px; }
 
 #calendar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
@@ -108,6 +129,7 @@ main.with-panel { grid-template-columns: minmax(0, 1fr) 300px; }
 .better .preview, .best .preview { color: var(--best-ink); }
 .same .preview, .is-now .preview { font-size: 14px; font-weight: 400; color: var(--soft); }
 
+#students-page { padding-bottom: 64px; }
 #panel { display: grid; gap: 16px; align-self: start; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 2px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .panel-head button { margin-right: -8px; padding-inline: 8px; background: none; color: var(--soft); font-weight: 400; }
@@ -136,18 +158,37 @@ small { font-size: 14px; color: var(--soft); }
 #toast { position: fixed; left: 50%; bottom: 24px; z-index: 6; width: max-content; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 8px; background: var(--ink); color: var(--page); transform: translate(-50%, 100px); visibility: hidden; transition: transform 0.2s ease-out, visibility 0.2s; }
 #toast.show { transform: translate(-50%, 0); visibility: visible; }
 
-dialog { width: min(460px, calc(100% - 32px)); padding: 28px; border: 0; border-radius: 16px; background: var(--raised); color: var(--ink); }
+.pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+#load-columns:not(:empty) { display: grid; gap: 12px; }
+#load-result:empty, #load-columns:empty { display: none; }
+#load-help { margin-top: 6px; }
+.file-link { font-size: 14px; color: var(--soft); }
+.tick { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.tick input { flex: none; width: 18px; min-height: 18px; accent-color: var(--ink); }
+dialog { width: min(520px, calc(100% - 32px)); padding: 28px; border: 0; border-radius: 16px; background: var(--raised); color: var(--ink); }
+dialog .actions button:not(.main, .quiet) { background: var(--line); }
 dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 dialog form { display: grid; gap: 18px; }
 
 /* On small screens the panel becomes a sheet over the bottom of the calendar */
 @media (max-width: 900px) {
-  main.with-panel { grid-template-columns: minmax(0, 1fr); padding-bottom: 60vh; }
+  #calendar-page > main.with-panel { grid-template-columns: minmax(0, 1fr); padding-bottom: 60vh; }
   #panel { position: fixed; inset: auto 0 0; top: auto; z-index: 5; max-height: 55vh; padding: 16px max(16px, 3vw) 24px; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--raised); box-shadow: 0 -8px 28px rgb(0 0 0 / 0.14); }
 }
 /* On a phone the month becomes a list of the days that have something on them */
 @media (max-width: 620px) {
   h1 { font-size: 26px; }
+  header { flex-wrap: wrap; }
+  nav { order: 3; width: 100%; }
+  .list-bar input { flex-basis: 100%; }
+  /* each student becomes two lines: code and numbers, then classes */
+  #student-table, #student-table tbody { display: block; }
+  thead tr { display: flex; flex-wrap: wrap; gap: 0 16px; }
+  th { padding: 0; border: 0; } th.class-list { display: none; }
+  tbody tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 0; border-top: 1px solid var(--line); }
+  td { padding: 2px 0; } td.class-list { grid-row: 2; grid-column: 1 / -1; font-size: 14px; }
+  td[data-label="Number of classes"] { display: none; }
+  td[data-label]::before { content: attr(data-label) " "; color: var(--soft); font-size: 14px; }
   .verdict { padding-block: 12px 28px; }
   #calendar { grid-template-columns: minmax(0, 1fr); }
   .weekday-name, .day.outside, #calendar:not(.previewing) .day.empty:not(.closed) { display: none; }
