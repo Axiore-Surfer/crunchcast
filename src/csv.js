@@ -17,10 +17,11 @@ export function decodeFile(buffer) {
 }
 
 // Copied cells are separated by tabs. Files use commas, or semicolons in some countries.
+// The first line can be a title on its own, so this looks at the first few.
 function findSeparator(text) {
-  const firstLine = text.split("\n", 1)[0];
-  if (firstLine.includes("\t")) return "\t";
-  return firstLine.includes(";") && !firstLine.includes(",") ? ";" : ",";
+  const start = text.split("\n", 5).join("\n");
+  if (start.includes("\t")) return "\t";
+  return start.split(";").length > start.split(",").length ? ";" : ",";
 }
 
 // Turns text into rows of cells. Handles "quoted, cells", doubled quotes
@@ -31,7 +32,10 @@ export function parseTable(text) {
   let cell = "";
   let quoted = false;
 
-  const endCell = () => { row.push(cell.trim()); cell = ""; };
+  const endCell = () => {
+    row.push(cell.trim().replace(/^'(?=[=+\-@])/, "")); // undoes the ' that writeCell adds
+    cell = "";
+  };
   const endRow = () => {
     endCell();
     rows.push(row);

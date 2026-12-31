@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeFile, parseTable } from "../src/csv.js";
+import { decodeFile, parseTable, toCsv } from "../src/csv.js";
 import {
-  CLASS_LIST_FIELDS, dateOrder, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS,
+  CLASS_LIST_FIELDS, dateOrder, exportWork, findType, guessLayout, importClassLists, importDays, importWork, WORK_FIELDS,
 } from "../src/importer.js";
 
 const courses = { "Math 7A": ["S1"], "Art, 7": ["S1"] };
@@ -13,9 +13,9 @@ function readLists(text) {
 }
 function readWork(text, order) {
   const rows = parseTable(text);
-  return importWork(rows, guessLayout(rows, WORK_FIELDS), courses, order);
+  return importWork(rows, guessLayout(rows, WORK_FIELDS), courses, { order });
 }
-const datesOf = (...dates) => "title,course,type,date\n" + dates.map((date) => `T,Math 7A,quiz,"${date}"`).join("\n");
+const datesOf = (...dates) => "title,course,type,date\n" + dates.map((date, index) => `T${index},Math 7A,quiz,"${date}"`).join("\n");
 
 test("CSV handles quotes, commas and Windows endings", () => {
   assert.deepEqual(parseTable('\uFEFFa,b\r\n"x, y","say ""hi"""\r\n\r\n'), [["a", "b"], ["x, y", 'say "hi"']]);
@@ -39,7 +39,7 @@ test("a pasted list without headings keeps its first row", () => {
 
 test("one row per student with a column per class works", () => {
   const rows = parseTable("Name\tID\tPeriod 1\tPeriod 2\nAnn\tS1\tMath 7A\tArt 7\nBo\tS2\tMath 7A\t");
-  const layout = { hasHeader: true, wide: true, columns: { student: 1, course: 2 } };
+  const layout = { headerRow: 0, wide: true, columns: { student: 1, course: 2 } };
   const { courses: lists } = importClassLists(rows, layout);
   assert.deepEqual(lists, { "Math 7A": ["S1", "S2"], "Art 7": ["S1"] });
 });
@@ -85,7 +85,7 @@ test("exported work can be imported again unchanged", () => {
 test("dates the way Excel shows them are read", () => {
   const read = (now, ...dates) => {
     const rows = parseTable(datesOf(...dates));
-    return importWork(rows, guessLayout(rows, WORK_FIELDS), courses, undefined, now).work.map((item) => item.date);
+    return importWork(rows, guessLayout(rows, WORK_FIELDS), courses, { now }).work.map((item) => item.date);
   };
   assert.deepEqual(read("2026-12-31", "2-Mar-27", "2-Mar", "Mar 2", "2027-03-02 00:00", "2027/3/2"), Array(5).fill("2027-03-02"));
   assert.deepEqual(read("2026-12-31", "3/2/2027 9:00 AM", "3/16"), ["2027-03-02", "2027-03-16"]);
@@ -95,10 +95,10 @@ test("dates the way Excel shows them are read", () => {
 
 test("a heading is never loaded as a student", () => {
   const known = guessLayout(parseTable("Name\tCode\tClass\nAnn\tS1\tMath"), CLASS_LIST_FIELDS);
-  assert.deepEqual(known, { hasHeader: true, columns: { student: 1, course: 2 } });
+  assert.deepEqual(known, { headerRow: 0, columns: { student: 1, course: 2 } });
   const unknown = guessLayout(parseTable("Pupil\tGroup\nS1\tMath\nS2\tMath"), CLASS_LIST_FIELDS);
-  assert.deepEqual(unknown, { hasHeader: true, columns: { student: -1, course: -1 } });
-  assert.equal(guessLayout(parseTable("Ann\tMath\nBo\tMath"), CLASS_LIST_FIELDS).hasHeader, false);
+  assert.deepEqual(unknown, { headerRow: 0, columns: { student: -1, course: -1 } });
+  assert.equal(guessLayout(parseTable("Ann\tMath\nBo\tMath"), CLASS_LIST_FIELDS).headerRow, -1);
 });
 
 test("files from older Excel keep their accents, and workbooks are explained", () => {
@@ -106,4 +106,48 @@ test("files from older Excel keep their accents, and workbooks are explained", (
   assert.equal(decodeFile(new TextEncoder().encode("Dictée")), "Dictée");
   assert.equal(decodeFile(new Uint8Array([0xff, 0xfe, 0xe9, 0])), "é");
   assert.throws(() => decodeFile(new Uint8Array([0x50, 0x4b, 3, 4])), /save it as CSV/);
+});
+
+test("class names match whatever their capitals and spaces", () => {
+  assert.deepEqual(readLists("student,class\nS1,Biology\nS2,biology\nS3,BIOLOGY ").courses, { Biology: ["S1", "S2", "S3"] });
+  assert.equal(readWork("title,course,type,date\nCells,math  7A,test,2027-02-10").work[0].course, "Math 7A");
+});
+
+test("everyday words for types are understood, and other words are asked about", () => {
+  const types = (...names) => names.map(findType);
+  assert.deepEqual(types("Unit Test", "Midterm", "quizzes", "Lab Report", "FINAL EXAM"), ["test", "test", "quiz", "project", "test"]);
+  assert.deepEqual(types("concert", "constructor", "contest"), [null, null, null]);
+  const rows = parseTable("title,course,type,date\nPage 9,Math 7A,Homework,2027-02-10");
+  const layout = guessLayout(rows, WORK_FIELDS);
+  assert.deepEqual(importWork(rows, layout, courses).unknownTypes, ["homework"]);
+  assert.equal(importWork(rows, layout, courses, { types: { homework: "quiz" } }).work[0].type, "quiz");
+});
+
+test("ordinals and short weekdays are read, and words that only start like a month are not", () => {
+  assert.deepEqual(readWork(datesOf("16th March 2027", "Tues Mar 16 2027", "Tues, March 16th, 2027", "Sept 14 2027", "Marble 2 2027")).work.map((item) => item.date),
+    ["2027-03-16", "2027-03-16", "2027-03-16", "2027-09-14"]);
+});
+
+test("a repeated row is not counted twice", () => {
+  const { work, problems } = readWork("title,course,type,date\nT,Math 7A,quiz,2027-02-10\nt,math 7a,quiz,10 Feb 2027");
+  assert.equal(work.length, 1);
+  assert.match(problems[0], /repeat/);
+});
+
+test("headings are found under a title row, and periods mean one row per student", () => {
+  const rows = parseTable("Spring roster\t\t\nStudent\tPeriod 1\tPeriod 2\nS1\tMath\tArt");
+  const layout = guessLayout(rows, CLASS_LIST_FIELDS);
+  assert.deepEqual(layout, { headerRow: 1, wide: true, columns: { student: 0, course: 1 } });
+  assert.deepEqual(importClassLists(rows, layout).courses, { Math: ["S1"], Art: ["S1"] });
+});
+
+test("typed no-school days are read", () => {
+  const { days, problems } = importDays("Jan 18, 2027, 2027-02-15, Feb 16; soon, 2/3", null, "2026-12-31");
+  assert.deepEqual(days, ["2027-01-18", "2027-02-15", "2027-02-16"]);
+  assert.equal(problems.length, 2);
+  assert.deepEqual(importDays("2/3/2027", "month").days, ["2027-02-03"]);
+});
+
+test("a title that starts like a formula survives a download", () => {
+  assert.deepEqual(parseTable(toCsv([["-5 to 5", "=SUM"]])), [["-5 to 5", "=SUM"]]);
 });

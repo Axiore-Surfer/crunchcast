@@ -2,7 +2,8 @@
 // Rows that can't be used are skipped, and each one gets a plain explanation.
 //
 // A "layout" says how to read a table:
-//   { hasHeader: true, columns: { student: 0, course: 1 } }   (0 is the first column)
+//   { headerRow: 0, columns: { student: 0, course: 1 } }
+// Rows and columns count from 0. headerRow is -1 if there are no headings.
 // With wide: true, classes fill the course column and every column after it.
 // That suits lists with one row per student. guessLayout makes a layout, and
 // the person can correct it on screen.
@@ -23,35 +24,49 @@ export const WORK_FIELDS = {
   fixed: ["fixed", "locked"], // optional
 };
 
-const TYPES = {
-  quiz: "quiz",
-  project: "project", essay: "project", presentation: "project", lab: "project",
-  test: "test", exam: "test",
-};
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+// Words that tell us the type, so "Unit Test" and "Lab report" work. The first match wins.
+const TYPE_WORDS = [
+  ["quiz", /\bquiz/],
+  ["project", /\b(project|essay|presentation|lab|report|paper)s?\b/],
+  ["test", /\b(test|exam|examination|midterm|final)s?\b/],
+];
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
 
 const OTHER_HEADINGS = ["first name", "last name", "surname", "email", "grade", "year", "period", "subject", "teacher", "when", "day"];
 
 // Headings we don't know still give themselves away: they are a common heading word,
 // or they sit above student codes or dates but have no number in them.
-function looksLikeHeadings(rows, fields) {
-  const [first = [], ...others] = rows;
+function looksLikeHeadings([first = [], ...others], fields) {
   if (first.some((cell) => OTHER_HEADINGS.includes(cell.toLowerCase()))) return true;
   const column = Object.keys(fields).findIndex((field) => field === "student" || field === "date");
   const below = others.map((row) => row[column]).filter(Boolean);
   return Boolean(first[column]) && !/\d/.test(first[column]) && below.length > 1 && below.every((cell) => /\d/.test(cell));
 }
 
+// Finds the known headings in one row. A column that isn't there is -1.
+// "Period 1, Period 2" means one row per student, with a class under each period.
+function readHeadings(headerRow, row, fields) {
+  const cells = row.map((cell) => cell.toLowerCase());
+  const columns = Object.fromEntries(Object.entries(fields)
+    .map(([field, names]) => [field, cells.indexOf(names.find((name) => cells.includes(name)))]));
+  const periods = cells.filter((cell) => /^(period|block|class|course) ?\d+$/.test(cell));
+  if ("student" in fields && columns.course === -1 && periods.length > 1) {
+    return { headerRow, wide: true, columns: { ...columns, course: cells.indexOf(periods[0]) } };
+  }
+  return { headerRow, columns };
+}
+
 // Looks for known headings. Without any headings, it assumes the columns are in our order.
 // A column it can't work out is -1, and the person chooses it on screen.
 export function guessLayout(rows, fields) {
-  const firstRow = (rows[0] ?? []).map((cell) => cell.toLowerCase());
-  const found = Object.entries(fields).map(([field, names]) => {
-    const heading = names.find((name) => firstRow.includes(name));
-    return [field, firstRow.indexOf(heading)];
-  });
-  const hasHeader = found.some(([, position]) => position !== -1) || looksLikeHeadings(rows, fields);
-  return { hasHeader, columns: hasHeader ? Object.fromEntries(found) : columnsInOrder(rows, fields) };
+  const options = rows.slice(0, ROWS_TO_SEARCH).map((row, index) => readHeadings(index, row, fields));
+  const known = ({ columns }) => Object.values(columns).filter((position) => position !== -1).length;
+  // Below the first row, one matching word could be a coincidence, so ask for two.
+  const found = options.find((option) => known(option) >= (option.headerRow === 0 ? 1 : 2));
+  if (found) return found;
+  if (looksLikeHeadings(rows, fields)) return options[0];
+  return { headerRow: -1, columns: columnsInOrder(rows, fields) };
 }
 
 export function columnsInOrder(rows, fields) {
@@ -63,14 +78,19 @@ export function columnsInOrder(rows, fields) {
 function dataRows(rows, layout) {
   return rows
     .map((cells, index) => ({ row: index + 1, cells }))
-    .slice(layout.hasHeader ? 1 : 0)
+    .slice(layout.headerRow + 1)
     .filter(({ cells }) => cells.some((cell) => cell !== ""));
+}
+
+// "Math 7A", "math 7a" and "Math  7A" are the same class.
+function classKey(name) {
+  return name.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 export function importClassLists(rows, layout) {
   const { student: studentColumn, course: courseColumn } = layout.columns;
   const problems = [];
-  const lists = new Map();
+  const lists = new Map(); // class key -> { name, students }, keeping the first spelling
   for (const { row, cells } of dataRows(rows, layout)) {
     const student = cells[studentColumn] ?? "";
     const courses = cells
@@ -80,11 +100,12 @@ export function importClassLists(rows, layout) {
       continue;
     }
     for (const course of courses) {
-      if (!lists.has(course)) lists.set(course, new Set());
-      lists.get(course).add(student); // a Set ignores repeated rows
+      const key = classKey(course);
+      if (!lists.has(key)) lists.set(key, { name: course, students: new Set() });
+      lists.get(key).students.add(student); // a Set ignores repeated rows
     }
   }
-  const courses = Object.fromEntries([...lists].map(([course, students]) => [course, [...students]]));
+  const courses = Object.fromEntries([...lists.values()].map(({ name, students }) => [name, [...students]]));
   return { courses, problems };
 }
 
@@ -137,48 +158,81 @@ function readDate(text, order, now) {
     year = numbers.year;
     [month, day] = order === "day" ? [numbers.second, numbers.first] : [numbers.first, numbers.second];
   } else {
-    // 14 Feb 2027, 14-Feb-27, Feb 14, or Sunday, February 14, 2027
-    const words = text.toLowerCase().replace(/^[a-z]+day,?\s+|^(mon|tue|wed|thu|fri|sat|sun),?\s+/, "");
-    const dayFirst = words.match(/^(\d{1,2})[\s-]+([a-z]{3})[a-z]*\.?(?:,?[\s-]+(\d{4}|\d{2}))?$/);
-    const monthFirst = words.match(/^([a-z]{3})[a-z]*\.?[\s-]+(\d{1,2})(?:,?[\s-]+(\d{4}|\d{2}))?$/);
+    // 14 Feb 2027, 14-Feb-27, Feb 14th, or Sunday, February 14, 2027
+    const words = text.toLowerCase()
+      .replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/, "")
+      .replace(/(\d)(st|nd|rd|th)\b/, "$1")
+      .replace(" of ", " ");
+    const dayFirst = words.match(/^(\d{1,2})[\s-]+([a-z]{3,})\.?(?:,?[\s-]+(\d{4}|\d{2}))?$/);
+    const monthFirst = words.match(/^([a-z]{3,})\.?[\s-]+(\d{1,2})(?:,?[\s-]+(\d{4}|\d{2}))?$/);
     let name;
     if (dayFirst) [, day, name, year] = dayFirst;
     else if (monthFirst) [, name, day, year] = monthFirst;
-    month = MONTHS.indexOf(name) + 1; // 0 if there is no such month
+    month = MONTHS.findIndex((full) => name && full.startsWith(name)) + 1; // 0 if there is no such month
   }
   if (year?.length === 2) year = "20" + year;
   const date = toDate(year ?? nearestYear(month, day, now), month, day);
   return isRealDate(date) ? date : null;
 }
 
-// "order" is only needed when dateOrder says "unclear".
-export function importWork(rows, layout, courses, order = dateOrder(rows, layout), now = today()) {
-  const courseNames = new Map(Object.keys(courses).map((course) => [course.toLowerCase(), course]));
+export function findType(text) {
+  return TYPE_WORDS.find(([, words]) => words.test(text.toLowerCase()))?.[0] ?? null;
+}
+
+// Options, all optional:
+//   order  "day" or "month", needed when dateOrder says "unclear"
+//   types  what the person chose for words we don't know, such as { homework: "quiz" }
+//   now    today's date, used when a date has no year
+export function importWork(rows, layout, courses, { order = dateOrder(rows, layout), types = {}, now = today() } = {}) {
+  const courseNames = new Map(Object.keys(courses).map((course) => [classKey(course), course]));
   const problems = [];
   const work = [];
+  const unknownTypes = new Set();
+  const seen = new Set();
 
   for (const { row, cells } of dataRows(rows, layout)) {
     const cell = (field) => cells[layout.columns[field]] ?? "";
     const title = cell("title");
-    const course = courseNames.get(cell("course").toLowerCase());
+    const course = courseNames.get(classKey(cell("course")));
     const typeName = cell("type").toLowerCase();
-    const type = Object.hasOwn(TYPES, typeName) ? TYPES[typeName] : null;
+    const type = findType(typeName) ?? (Object.hasOwn(types, typeName) ? types[typeName] : null);
     const dateText = withoutTime(cell("date"));
     const date = readDate(dateText, order, now);
+    const key = JSON.stringify([title.toLowerCase(), course, type, date]);
+    if (typeName && !findType(typeName)) unknownTypes.add(typeName);
 
     let problem = null;
     if (!title) problem = "needs a title.";
     else if (!course) problem = `no class list for "${cell("course")}".`;
-    else if (!type) problem = `"${cell("type")}" is not a type. Use quiz, project or test.`;
+    else if (!type) problem = typeName ? `"${cell("type")}" is not a type we know.` : "needs a type.";
     else if (!dateText) problem = "needs a date.";
     else if (order === "unclear" && numberDate(dateText)) problem = `"${cell("date")}" could be two different dates.`;
     else if (!date) problem = `"${cell("date")}" is not a date. Write it like 2027-02-14.`;
     else if (isWeekend(date)) problem = `${date} is on a weekend.`;
+    else if (seen.has(key)) problem = "is a repeat of an earlier row.";
 
-    if (problem) problems.push(`Row ${row}: ${problem}`);
-    else work.push({ id: `w${row}`, title, course, type, date, fixed: /^(yes|true|1|x)$/i.test(cell("fixed")) });
+    if (problem) {
+      problems.push(`Row ${row}: ${problem}`);
+      continue;
+    }
+    seen.add(key);
+    work.push({ id: `w${row}`, title, course, type, date, fixed: /^(yes|true|1|x)$/i.test(cell("fixed")) });
   }
-  return { work, problems };
+  return { work, problems, unknownTypes: [...unknownTypes] };
+}
+
+// Reads typed no-school days, such as "Jan 18, 2027-02-15". Returns { days, problems }.
+export function importDays(text, order, now = today()) {
+  const days = [];
+  const problems = [];
+  // Split at commas, but not the one inside "Jan 18, 2027".
+  for (const part of text.split(/[;\n]|,(?!\s*\d{4}(?!-))/).map((piece) => piece.trim()).filter(Boolean)) {
+    const unclear = numberDate(part) && order !== "day" && order !== "month";
+    const date = unclear ? null : readDate(part, order, now);
+    if (date) days.push(date);
+    else problems.push(unclear ? `"${part}" could be two different dates. Write it like Feb 15.` : `"${part}" is not a date.`);
+  }
+  return { days: [...new Set(days)], problems };
 }
 
 export function exportWork(work) {

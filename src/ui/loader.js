@@ -4,7 +4,7 @@
 
 import { decodeFile, parseTable } from "../csv.js";
 import { formatDate } from "../dates.js";
-import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../importer.js";
+import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importDays, importWork, WORK_FIELDS } from "../importer.js";
 import { h, plural } from "./dom.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -20,7 +20,7 @@ const STEPS = [
   },
   {
     title: "Paste your tests and projects",
-    help: "Copy the cells the same way. Each type should be quiz, project or test.",
+    help: "Copy the cells the same way. Any date style works.",
     example: "Ratios test\tMath 7A\ttest\t2027-02-11",
     fields: WORK_FIELDS,
     labels: { title: "Title", course: "Class", type: "Type", date: "Date", fixed: "Can't move (optional)" },
@@ -29,7 +29,8 @@ const STEPS = [
 ];
 
 let step = 0;
-let inputs = []; // for each step: { text, rows, layout, order }
+let inputs = []; // for each step: { text, rows, layout, order, types }
+let noSchool = ""; // the no-school days as typed
 let result = null; // what the current step understood
 
 function columnLetter(index) {
@@ -38,8 +39,8 @@ function columnLetter(index) {
 
 function columnName(index) {
   const { rows, layout } = inputs[step];
-  const first = rows[0][index] || "empty";
-  return layout.hasHeader ? first : `Column ${columnLetter(index)} (${first})`;
+  const first = rows[Math.max(layout.headerRow, 0)][index] || "empty";
+  return layout.headerRow !== -1 ? first : `Column ${columnLetter(index)} (${first})`;
 }
 
 function tick(id, label, checked, onChange) {
@@ -70,20 +71,30 @@ function drawColumns() {
         h("option", { value: "" }, "Choose one"),
         h("option", { value: "month", selected: order === "month" }, "Month first, like 2/14/2027"),
         h("option", { value: "day", selected: order === "day" }, "Day first, like 14/2/2027"))),
-    tick("has-header", "The first row is headings", layout.hasHeader, (checked) => {
-      layout.hasHeader = checked;
+    tick("has-header", layout.headerRow > 0 ? `Row ${layout.headerRow + 1} is headings` : "The first row is headings", layout.headerRow !== -1, (checked) => {
+      layout.headerRow = checked ? Math.max(guessLayout(rows, STEPS[step].fields).headerRow, 0) : -1;
       const nothingChosen = Object.values(layout.columns).every((position) => position === -1);
       if (!checked && nothingChosen) layout.columns = columnsInOrder(rows, STEPS[step].fields);
       drawColumns();
       drawResult();
     }),
     isLists && width > 2 && tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => { layout.wide = checked; drawResult(); }),
+    !isLists && h("label", { class: "field" }, "No-school days (optional)",
+      h("input", { id: "no-school", value: noSchool, placeholder: "Jan 18, Feb 15", oninput: (event) => { noSchool = event.target.value; drawResult(); } })),
   ].filter(Boolean));
+}
+
+// "Homework" could be any size, so the person says what it counts as.
+function typePicker(name, types) {
+  return h("label", { class: "field" }, `Count "${name}" as`,
+    h("select", { onchange: (event) => { types[name] = event.target.value || null; drawResult(); } },
+      h("option", { value: "" }, "Skip it"),
+      ["quiz", "project", "test"].map((type) => h("option", { value: type, selected: types[name] === type }, type))));
 }
 
 // Says what was understood, using the first good row as an example.
 function drawResult() {
-  const { rows, layout, order } = inputs[step];
+  const { rows, layout, order, types } = inputs[step];
   $("#load-next").disabled = true;
   if (rows.length === 0) return $("#load-result").replaceChildren();
   const missing = Object.keys(STEPS[step].fields).filter((field) => field !== "fixed" && layout.columns[field] === -1);
@@ -92,21 +103,25 @@ function drawResult() {
   }
 
   let summary;
+  let dayProblems = [];
   if (step === 0) {
     result = importClassLists(rows, layout);
     const [course, students] = Object.entries(result.courses)[0] ?? [];
     const total = new Set(Object.values(result.courses).flat()).size;
     summary = course && `${plural(total, "student")} in ${plural(Object.keys(result.courses).length, "class")}. For example, ${students[0]} takes ${course}.`;
   } else {
-    result = importWork(rows, layout, importClassLists(inputs[0].rows, inputs[0].layout).courses, order);
+    result = importWork(rows, layout, importClassLists(inputs[0].rows, inputs[0].layout).courses, { order, types });
+    dayProblems = importDays(noSchool, order ?? dateOrder(rows, layout)).problems;
     const [first] = result.work;
     summary = first && `${plural(result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
   }
 
-  const { problems } = result;
+  const { problems, unknownTypes = [] } = result;
   $("#load-next").disabled = !summary;
   return $("#load-result").replaceChildren(...[
     summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
+    dayProblems.length > 0 && h("p", { class: "bad-news" }, `No-school days: ${dayProblems.join(" ")}`),
+    unknownTypes.length > 0 && h("div", { class: "pickers" }, unknownTypes.slice(0, 6).map((name) => typePicker(name, types))),
     problems.length > 0 && h("details", { class: "more", open: !summary }, h("summary", {}, `${plural(problems.length, "row")} will be skipped`),
       h("ul", {}, problems.slice(0, 20).map((text) => h("li", {}, text)), problems.length > 20 && h("li", {}, `And ${problems.length - 20} more.`))),
   ].filter(Boolean));
@@ -114,7 +129,7 @@ function drawResult() {
 
 function readText(text) {
   const rows = parseTable(text);
-  inputs[step] = { text, rows, layout: guessLayout(rows, STEPS[step].fields), order: undefined };
+  inputs[step] = { text, rows, layout: guessLayout(rows, STEPS[step].fields), order: undefined, types: {} };
   drawColumns();
   drawResult();
 }
@@ -136,7 +151,8 @@ function showStep(number) {
 }
 
 export function openLoader() {
-  inputs = STEPS.map(() => ({ text: "", rows: [], layout: null, order: undefined }));
+  inputs = STEPS.map(() => ({ text: "", rows: [], layout: null, order: undefined, types: {} }));
+  noSchool = "";
   $("#load-dialog").showModal();
   showStep(0);
 }
@@ -162,9 +178,11 @@ export function setUpLoader({ onLoad, onSample }) {
   $("#load-form").onsubmit = (event) => {
     event.preventDefault();
     if (step === 0) return showStep(1);
-    const { courses } = importClassLists(inputs[0].rows, inputs[0].layout);
+    const lists = importClassLists(inputs[0].rows, inputs[0].layout);
+    const { rows, layout, order } = inputs[1];
+    const closedDays = importDays(noSchool, order ?? dateOrder(rows, layout)).days;
     $("#load-dialog").close();
-    return onLoad(courses, result.work);
+    return onLoad({ courses: lists.courses, work: result.work, closedDays, skippedRows: lists.problems.length + result.problems.length });
   };
   $("#use-sample").onclick = async () => { await onSample(); $("#load-dialog").close(); };
 }
