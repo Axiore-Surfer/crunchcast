@@ -12,8 +12,8 @@ export const SEARCH_DAYS = 7; // look up to a week either side
 //   crunches = crunch days for this course's students if the work is on that date
 //   change   = crunches compared with today's plan (below zero is better)
 //   helped / hurt = number of students with fewer / more crunch days than now
-export function tryDates(school, item, dates) {
-  const everyone = workByStudent(school);
+// Pass "everyone" when calling this many times, so the lists are only built once.
+export function tryDates(school, item, dates, everyone = workByStudent(school)) {
   const classmates = (school.courses[item.course] ?? []).map((student) => {
     const otherWork = everyone.get(student).filter((other) => other.id !== item.id);
     const alreadyPlanned = school.work.some((other) => other.id === item.id);
@@ -46,8 +46,8 @@ function shift(item, option) {
 }
 
 // Best first: fewest crunch days, then closest to the date the teacher wanted.
-export function rankDates(school, item, today) {
-  return tryDates(school, item, nearbyDates(school, item, today))
+export function rankDates(school, item, today, everyone) {
+  return tryDates(school, item, nearbyDates(school, item, today), everyone)
     .sort((a, b) => a.crunches - b.crunches || shift(item, a) - shift(item, b) || a.date.localeCompare(b.date));
 }
 
@@ -58,17 +58,19 @@ export function moveWork(school, id, date) {
 // Finds a few moves that help the most.
 // This is a "greedy" search: take the single best move, apply it, look again.
 // It is quick and easy to follow, but it does not promise the perfect plan.
+// Moves stay inside the month, so the problem isn't just pushed into the next one.
 export function planMoves(school, { month, today, maxMoves = 5 }) {
   const moves = [];
   let plan = school;
 
   while (moves.length < maxMoves) {
+    const everyone = workByStudent(plan);
     let best = null;
     for (const item of plan.work) {
       const alreadyMoved = moves.some((move) => move.id === item.id);
       if (item.fixed || alreadyMoved || !item.date.startsWith(month)) continue;
 
-      const option = rankDates(plan, item, today)[0];
+      const option = rankDates(plan, item, today, everyone).find((choice) => choice.date.startsWith(month));
       if (!option || option.change >= 0) continue;
       const better = !best || option.change < best.change
         || (option.change === best.change && shift(item, option) < best.shift);
