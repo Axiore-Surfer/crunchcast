@@ -138,7 +138,7 @@ function drawHeadline(report) {
   $("#headline").textContent = students
     ? `${students} of ${report.schoolSize} students are overloaded in ${month}`
     : `Nobody is overloaded in ${month}`;
-  $("#subline").textContent = students ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded. Drag or select any test to see what another date would do.` : "Every student's load stays within the limit.";
+  $("#subline").textContent = students ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded. Drag or select any test to try another date.` : "Every student's load stays within the limit.";
   const { skippedRows } = app.school;
   if (skippedRows) $("#subline").textContent += ` ${plural(skippedRows, "row")} could not be read when loading, so ${skippedRows === 1 ? "it is" : "they are"} not counted.`;
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
