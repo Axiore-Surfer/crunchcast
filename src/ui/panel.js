@@ -3,16 +3,12 @@
 
 import { formatDate, monthOf, schoolDays } from "../dates.js";
 import { crunchReport, groupWork, subjectOf } from "../load.js";
-import { moveWork, rankDates, suggestDates, tryDates } from "../suggest.js";
+import { applyStep, findSwap, rankDates, rateStep, suggestDates, tryDates } from "../suggest.js";
 import { classNames } from "./calendar.js";
-import { describeChange, h, plural } from "./dom.js";
+import { asksPanel } from "./asks.js";
+import { describeChange, h, heading, plural } from "./dom.js";
 
 const SUGGESTIONS = 3;
-
-function heading(text, app) {
-  return h("div", { class: "panel-head" }, h("h2", { tabindex: "-1" }, text),
-    h("button", { id: "close-panel", onclick: () => app.closePanel() }, "Close"));
-}
 
 function whoIsAffected(option) {
   if (option.helped && option.hurt) return `Better for ${plural(option.helped, "student")}, worse for ${option.hurt}`;
@@ -32,6 +28,25 @@ function dateButtons(options, onPick) {
   return h("ol", { class: "options" }, options.map((option) => h("li", {},
     h("button", { class: "option", id: `pick-${option.date}`, onclick: () => onPick(option.date) },
       h("strong", {}, formatDate(option.date)), h("span", {}, option.text), h("small", {}, whoIsAffected(option)), option.shift && h("small", {}, option.shift)))));
+}
+
+// "Ratios test, Math 7A, 7B"
+function nameOf(move, school) {
+  const items = school.work.filter((item) => move.ids.includes(item.id));
+  return `${items[0].title}, ${classNames(items)}`;
+}
+
+function describeAlone(alone) {
+  const best = Math.min(...alone);
+  return best === 0 ? "Neither helps on its own" : `On its own, neither does better than ${describeChange(best)}`;
+}
+
+function swapButton({ step, change, alone }, school, onPick) {
+  const [mine, other] = step;
+  return h("button", { class: "option", id: "pick-swap", onclick: onPick },
+    h("strong", {}, `Trade dates with ${nameOf(other, school)}`),
+    h("span", {}, `${formatDate(mine.from)} and ${formatDate(mine.to)}`),
+    h("span", {}, describeChange(change)), h("small", {}, describeAlone(alone)));
 }
 
 // The ids of all the work that moves together with this piece.
@@ -83,6 +98,7 @@ function workPanel(app) {
   const options = items.some((item) => item.fixed) ? [] : suggestDates(school, items, app.today)
     .map((option) => ({ ...option, text: describeChange(option.change), shift: describeShift(first.date, option.date, school.closedDays) }));
   const isFixed = items.some((item) => item.fixed);
+  const swap = isFixed || app.view.scope ? null : findSwap(school, { month: monthOf(first.date), today: app.today, ids });
   const dateInput = h("input", { type: "date", id: "move-date", value: first.date });
   return [
     heading(first.title, app),
@@ -96,6 +112,7 @@ function workPanel(app) {
       : options.length
         ? [h("h3", {}, "Better dates within a week"), dateButtons(options, (date) => app.move(ids, date))]
         : h("p", {}, first.date < app.today ? "This has already happened, so there is nothing to move." : "No date within a week is better, looking only at months with work loaded."),
+    swap && [h("h3", {}, "Better as a swap"), swapButton(swap, school, () => app.makeSwap(swap.step))],
     h("details", { class: "more", open: document.querySelector("#more-options")?.parentElement.open && document.activeElement?.id === "toggle-fixed" }, h("summary", { id: "more-options" }, "More options"),
       !isFixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
         h("label", { class: "field" }, "Another date", dateInput), h("button", { id: "move-button" }, "Move")),
@@ -159,46 +176,51 @@ export function drawDraftResult(app) {
 }
 
 function planPanel(app, report) {
-  const { moves, chosen } = app.view.plan;
+  const { steps, chosen, swap } = app.view.plan;
   const laterOnly = h("label", { class: "tick" }, h("input", { type: "checkbox", id: "later-only", checked: app.view.plan.laterOnly,
     onchange: (event) => app.showPlan(event.target.checked) }), "Only move tests later");
-  if (moves.length === 0) return [heading("Best moves", app), laterOnly, h("p", {}, "No single move would help this month.")];
+  if (steps.length === 0) return [heading("Best moves", app), laterOnly, h("p", {}, "No move or swap would help this month.")];
 
-  // Make the ticked moves one at a time, to show what each one adds.
+  // Make the ticked steps one at a time, to show what each one adds.
   let school = app.school;
   const effects = new Map();
-  for (const move of moves.filter((other) => chosen.has(other))) {
-    const items = school.work.filter((item) => move.ids.includes(item.id));
-    effects.set(move, tryDates(school, items, [move.to])[0]);
-    school = moveWork(school, move.ids, move.to);
+  for (const step of steps.filter((other) => chosen.has(other))) {
+    effects.set(step, rateStep(school, step));
+    school = applyStep(school, step);
   }
   const after = crunchReport(school);
   const inMonth = (result) => [...result.studentsByDay].filter(([date]) => monthOf(date) === app.view.month)
     .reduce((sum, [, students]) => sum + students.length, 0);
+  const line = (step, index) => {
+    const effect = effects.get(step);
+    return h("li", {}, h("label", {},
+      h("input", { type: "checkbox", id: `move-${index}`, checked: chosen.has(step), onchange: () => app.togglePlanned(step) }),
+      h("span", {}, step.map((move) => [
+        h("strong", {}, nameOf(move, app.school)),
+        h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}, ${describeShift(move.from, move.to, app.school.closedDays)}`)]).flat(),
+      effect && h("small", {}, `${describeChange(effect.change)}. ${whoIsAffected(effect)}`))));
+  };
+  const singles = steps.filter((step) => step.length === 1);
+  const count = steps.filter((step) => chosen.has(step)).flat().length;
   return [
     heading("Best moves", app),
     h("p", { class: "soft" }, "Untick any that won't suit the teacher. After these, look again for more."),
     laterOnly,
     app.school.closedDays.length === 0 && h("p", { class: "bad-news" }, "No holidays are marked yet. Select a day on the calendar to mark it as no school."),
     h("p", { class: "before-after" }, h("strong", {}, String(inMonth(report))), " crunch days now, ", h("strong", {}, String(inMonth(after))), " after"),
-    h("ul", { class: "moves" }, moves.map((move, index) => {
-      const items = app.school.work.filter((item) => move.ids.includes(item.id));
-      const effect = effects.get(move);
-      return h("li", {}, h("label", {},
-        h("input", { type: "checkbox", id: `move-${index}`, checked: chosen.has(move), onchange: () => app.togglePlanned(move) }),
-        h("span", {}, h("strong", {}, `${items[0].title}, ${classNames(items)}`),
-          h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}, ${describeShift(move.from, move.to, app.school.closedDays)}`),
-          effect && h("small", {}, `${describeChange(effect.change)}. ${whoIsAffected(effect)}`))));
-    })),
-    h("button", { class: "main", id: "apply-plan", disabled: effects.size === 0, onclick: () => app.applyPlan() },
-      effects.size === 1 ? "Make this move" : `Make these ${effects.size} moves`),
+    singles.length > 0 && h("ul", { class: "moves" }, singles.map(line)),
+    swap && [h("h3", {}, "Swap these two"), h("p", { class: "soft" }, `${describeAlone(swap.alone)}, but trading dates helps.`),
+      h("ul", { class: "moves" }, line(swap.step, singles.length))],
+    h("div", { class: "actions" },
+      h("button", { class: "main", id: "ask-teachers", disabled: count === 0, onclick: () => app.askTeachers() }, "Ask the teachers"),
+      h("button", { id: "apply-plan", disabled: count === 0, onclick: () => app.applyPlan() }, count === 1 ? "Make this move" : `Make these ${count} moves`)),
   ];
 }
 
 export function drawPanel(app, report) {
   const { view } = app;
   const panel = document.querySelector("#panel");
-  const isOpen = Boolean(view.draft || view.plan || view.workIds || view.day || view.student);
+  const isOpen = Boolean(view.draft || view.plan || view.workIds || view.day || view.student || view.asks);
   panel.hidden = !isOpen;
   document.querySelector("#calendar-page > main").classList.toggle("with-panel", isOpen);
   if (!isOpen) return panel.replaceChildren();
@@ -209,9 +231,10 @@ export function drawPanel(app, report) {
     }
     return drawDraftResult(app);
   }
-  const content = view.plan ? planPanel(app, report)
+  const content = view.asks ? asksPanel(app)
+    : view.plan ? planPanel(app, report)
     : view.workIds ? workPanel(app)
     : view.day ? dayPanel(app, report)
     : studentPanel(app, report);
-  return panel.replaceChildren(...content.flat(2).filter(Boolean));
+  return panel.replaceChildren(...content.flat(3).filter(Boolean));
 }

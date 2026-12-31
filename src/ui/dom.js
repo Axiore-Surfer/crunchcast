@@ -24,3 +24,9 @@ export function describeChange(change) {
   if (change === 0) return "no change";
   return `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} crunch day${Math.abs(change) === 1 ? "" : "s"}`;
 }
+
+// The title of the side panel, with its Close button.
+export function heading(text, app) {
+  return h("div", { class: "panel-head" }, h("h2", { tabindex: "-1" }, text),
+    h("button", { id: "close-panel", onclick: () => app.closePanel() }, "Close"));
+}

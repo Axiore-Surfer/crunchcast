@@ -1,0 +1,60 @@
+// What a teacher sees after opening an ask. It needs nothing but the link:
+// no account, no class lists and no saved school.
+
+import { answerLink, describeCount } from "../asks.js";
+import { formatDate, isRealDate, isWeekend } from "../dates.js";
+import { h } from "./dom.js";
+import { thisPage } from "./asks.js";
+
+const LONG = { weekday: "long", month: "long", day: "numeric" };
+
+export function drawAskPage(ask, { copy }) {
+  const page = document.querySelector("#ask-page");
+  let reply = null;
+  const days = new Set();
+
+  function result() {
+    if (!reply) return [];
+    if (reply === "days" && days.size === 0) return [h("p", { class: "soft" }, "Tick at least one day.")];
+    const what = { yes: `Yes, ${ask.title} can move to ${formatDate(ask.to)}.`, no: `Sorry, ${ask.title} needs to stay on ${formatDate(ask.from)}.`,
+      days: `${ask.title} could move to ${[...days].sort().map((day) => formatDate(day)).join(" or ")}.` }[reply];
+    const text = `${what} ${answerLink(thisPage(), { id: ask.id, reply, dates: reply === "days" ? [...days].sort() : [] })}`;
+    return [
+      h("p", { class: "good-news" }, what),
+      h("p", {}, "Last step: send this answer back to the person who asked."),
+      h("div", { class: "actions" },
+        h("button", { class: "main", id: "copy-answer", onclick: () => copy(text) }, "Copy answer"),
+        navigator.share && h("button", { id: "share-answer", onclick: () => navigator.share({ text }).catch(() => {}) }, "Share")),
+    ];
+  }
+
+  function tickDay(day, checked) {
+    if (checked) days.add(day); else days.delete(day);
+    draw();
+  }
+
+  function draw() {
+    const focused = document.activeElement?.id;
+    const choice = (value, text) => h("button", { id: `reply-${value}`, "aria-pressed": String(reply === value), onclick: () => { reply = value; draw(); } }, text);
+    const offered = [...new Set([...ask.dates, ...days])].sort();
+    page.replaceChildren(...[
+      h("h1", {}, `Could ${ask.title} move?`),
+      h("p", { class: "soft" }, ask.classes),
+      h("p", { class: "ask-dates" }, h("span", {}, formatDate(ask.from, LONG)), h("span", { class: "soft" }, "to"), h("strong", {}, formatDate(ask.to, LONG))),
+      h("p", {}, `Fewer overloaded days for ${describeCount(ask.helped)}, and more for ${describeCount(ask.hurt)}.`),
+      ask.swap && h("p", {}, `It is a swap: ${ask.swap} would move to ${formatDate(ask.from)}. The numbers are for both moves together.`),
+      ask.to < ask.from && h("p", {}, "The new date is earlier, so students would have less time to prepare."),
+      h("div", { class: "actions" }, choice("yes", "Yes, move it"), choice("days", "Another day"), choice("no", "Keep the date")),
+      reply === "days" && h("fieldset", {}, h("legend", {}, "Which days would work?"),
+        offered.map((day) => h("label", { class: "tick" }, h("input", { type: "checkbox", id: `can-${day}`, checked: days.has(day), onchange: (event) => tickDay(day, event.target.checked) }), formatDate(day, LONG))),
+        h("label", { class: "field" }, "Add another day", h("input", { type: "date", id: "add-day",
+          onchange: (event) => { if (isRealDate(event.target.value) && !isWeekend(event.target.value) && days.size < 20) tickDay(event.target.value, true); } }))),
+      h("div", { id: "reply-result", "aria-live": "polite" }, result()),
+      h("p", { class: "soft small" }, "Your answer goes nowhere until you send it. This link has no student names or codes."),
+    ].filter(Boolean));
+    if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+  }
+
+  document.title = `Could ${ask.title} move? CrunchCast`;
+  draw();
+}

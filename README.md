@@ -24,6 +24,8 @@ It opens with a made-up sample school of 120 students. To use your own, open the
 - **Drag any work** to another day. The same test for several classes moves together, or you can pick one class. While you hold it, every day shows how many crunch days that move would add or remove.
 - **Select any work** to get up to three better dates.
 - **Find the best moves** for the month, see how many students each one helps or hurts, untick any that won't suit a teacher, and apply the rest.
+- **Swap two tests** that do more by trading dates than either could alone. In the sample, moving the Ratios test or the Cells test alone saves 4 crunch days at best. Trading their dates saves 25.
+- **Ask the teachers.** Every planned move becomes a link or a QR code. The teacher opens it, sees how many students it helps, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. No accounts and no server.
 - **Try a new test** for one or more classes before announcing it.
 - **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month and which tests to move.
 - **Mark no-school days**, while loading or on the calendar. Work left on one is moved first.
@@ -44,14 +46,22 @@ To plan a month, it takes the single best move, applies it, and repeats up to fi
 | `src/dates.js` | Calendar maths |
 | `src/csv.js`, `src/importer.js` | Reads pasted cells or files, guesses the columns and explains bad rows |
 | `src/read-dates.js` | Reads dates in the many ways people write them |
+| `src/asks.js` | Puts a question or an answer in a link, and keeps track of replies |
 | `src/students.js` | Lists, searches and sorts students |
 | `src/store.js` | Saves in the browser, with undo |
 | `src/ui/`, `src/main.js` | Draws the page and handles clicks |
+| `vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 by Kazuhiko Arase (MIT), which turns a link into a QR code |
 | `tests/` | Checks the rule, the suggestions and the import |
+
+Moving one test at a time can get stuck, so CrunchCast then looks for a swap. It starts from the 20 tests with the most overloaded students, tries trading each with every test up to a week away, and keeps a swap only if it beats the best either test could do alone.
+
+### How asking works without a server
+
+The question is written into the link itself, after the `#`. Browsers never send that part to a website, so only people with the link can read it ([`src/asks.js`](src/asks.js)). It holds the test, the classes, the dates and how many students are affected. It never holds student codes, and groups under five are only called "a few". The answer is a second link that the teacher sends back. Everything in a link is checked before it is used, and nothing moves until the planner agrees, because anyone who has a link could answer it.
 
 ## What already exists
 
-Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. Its page doesn't mention suggesting other dates. CrunchCast concentrates on that next step: a forecast on every day while you hold a test, and a short plan for the month that a person can edit. It is free, and it works from a pasted spreadsheet.
+Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. Its page doesn't mention suggesting other dates. CrunchCast concentrates on that next step: a forecast on every day while you hold a test, and a short plan for the month that a person can edit, swaps, and a way to ask the teachers. It is free, and it works from a pasted spreadsheet.
 
 ## Privacy
 
@@ -59,7 +69,9 @@ The lists you paste or load stay in your browser. CrunchCast has no server and n
 
 ## Limits
 
-- Changes are not shared live between teachers. One person can load everyone's dates, or pass the downloaded file on.
+- Changes are not shared live between teachers. One person loads everyone's dates, and asks each teacher with a link.
+- Links only open on other devices if CrunchCast is on a website, not on `localhost`.
+- An answer has to come back to the browser that asked.
 - Suggestions stay inside the months you load work for, because CrunchCast can't know about work nobody has entered.
 - It assumes a Monday to Friday school week.
 - It doesn't know which days a class meets, so check that on a rotating timetable.

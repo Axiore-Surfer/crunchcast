@@ -5,8 +5,10 @@ import { allStudents, crunchReport, DEFAULT_SETTINGS, groupWork } from "./load.j
 import { parseTable } from "./csv.js";
 import { CLASS_LIST_FIELDS, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
 import { createStore, KEY } from "./store.js";
-import { moveWork, planMoves, suggestDates, tryDates } from "./suggest.js";
-import { clearPreview, drawCalendar, showPreview } from "./ui/calendar.js";
+import { applyStep, findSwap, moveWork, planMoves, rankDates, rateStep, suggestDates, tryDates } from "./suggest.js";
+import { addAnswer, addAsks, askSteps, newId, readLink, removeStep } from "./asks.js";
+import { drawAskPage } from "./ui/ask-page.js";
+import { classNames, clearPreview, drawCalendar, showPreview } from "./ui/calendar.js";
 import { describeChange, h, plural } from "./ui/dom.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
 import { drawPanel } from "./ui/panel.js";
@@ -15,7 +17,7 @@ import { drawStudents, setUpStudents } from "./ui/students.js";
 const $ = (selector) => document.querySelector(selector);
 const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
 const todayFor = (school) => (school?.isSample ? SAMPLE_TODAY : today());
-const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null };
+const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null, asks: null };
 
 const store = createStore(() => draw());
 let opener; // id of the button that opened the panel
@@ -45,21 +47,98 @@ const app = {
     const { workIds, scope } = app.view;
     return app.school.work.filter((item) => (scope ? item.id === scope : workIds?.includes(item.id)));
   },
+  // Up to five single moves, then the best swap among the tests that are left.
   showPlan(laterOnly = false) {
-    const moves = planMoves(app.school, { month: app.view.month, today: app.today, laterOnly });
-    app.open({ plan: { moves, laterOnly, chosen: new Set(moves) } });
+    const { month } = app.view;
+    const moves = planMoves(app.school, { month, today: app.today, laterOnly });
+    const planned = applyStep(app.school, moves);
+    // One half of a swap always moves earlier.
+    const swap = laterOnly ? null : findSwap(planned, { month, today: app.today, skip: moves.flatMap((move) => move.ids) });
+    const steps = [...moves.map((move) => [move]), ...(swap ? [swap.step] : [])];
+    app.open({ plan: { steps, swap, laterOnly, chosen: new Set(steps) } });
   },
-  togglePlanned(move) {
+  togglePlanned(step) {
     const { chosen } = app.view.plan;
-    if (!chosen.delete(move)) chosen.add(move);
+    if (!chosen.delete(step)) chosen.add(step);
     draw();
   },
-  applyPlan() {
-    const { moves, chosen } = app.view.plan;
-    const picked = moves.filter((move) => chosen.has(move));
-    app.view = { ...app.view, ...NOTHING_OPEN };
-    changeAndTell(picked.reduce((school, move) => moveWork(school, move.ids, move.to), app.school), `Made ${plural(picked.length, "move")}`);
+  pickedSteps() {
+    const { steps, chosen } = app.view.plan;
+    return steps.filter((step) => chosen.has(step));
   },
+  applyPlan() {
+    const picked = app.pickedSteps();
+    app.view = { ...app.view, ...NOTHING_OPEN };
+    changeAndTell(picked.reduce(applyStep, app.school), `Made ${plural(picked.flat().length, "move")}`);
+  },
+  makeSwap(step) {
+    app.view = { ...app.view, ...NOTHING_OPEN };
+    changeAndTell(applyStep(app.school, step), "Dates traded");
+  },
+
+  // ---- Asking teachers ----
+  askTeachers() {
+    let { school } = app;
+    const asks = app.pickedSteps().flatMap((step) => {
+      const { helped, hurt } = rateStep(school, step);
+      const number = newId();
+      const itemsOf = (move) => school.work.filter((item) => move.ids.includes(item.id));
+      const nameOf = (move) => `${itemsOf(move)[0].title} (${classNames(itemsOf(move))})`;
+      const made = step.map((move, index) => ({
+        id: newId(), step: number, ...move, title: itemsOf(move)[0].title, classes: classNames(itemsOf(move)), helped, hurt,
+        swap: step.length > 1 ? nameOf(step[1 - index]) : null,
+        dates: rankDates(school, itemsOf(move), app.today).filter((option) => option.change < 0 && option.date !== move.to).slice(0, 5).map((option) => option.date).sort(),
+        reply: null, replyDates: [],
+      }));
+      school = applyStep(school, step);
+      return made;
+    });
+    store.change(addAsks(app.school, asks));
+    app.open({ asks: { qr: null } });
+  },
+  showAsks: () => app.open({ asks: { qr: null } }),
+  showQr(id) {
+    app.view.asks = { qr: id };
+    draw();
+  },
+  async copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      tell("Copied. Paste it into a message.");
+    } catch { // some browsers and embedded pages only allow the older way
+      const box = h("textarea", { value: text });
+      document.body.append(box);
+      box.select();
+      const worked = document.execCommand("copy");
+      box.remove();
+      tell(worked ? "Copied. Paste it into a message." : "This browser blocked copying.");
+    }
+  },
+  receive(text) {
+    const answer = readLink(text);
+    if (answer?.type !== "answer") return tell("That isn't an answer from CrunchCast. Paste the whole message.");
+    const next = addAnswer(app.school, answer);
+    if (!next) return tell("That answer belongs to a different school or browser. Open it where the ask was made.");
+    store.change(next);
+    app.showAsks();
+    return tell("Answer added.");
+  },
+  acceptStep(number) {
+    const step = app.school.asks.filter((ask) => ask.step === number);
+    const problem = step.map((ask) => app.dateProblem(ask.to)).find(Boolean);
+    if (problem) return tell(problem);
+    return changeAndTell(removeStep(applyStep(app.school, step), number), step.length > 1 ? "Dates traded" : `${step[0].title} moved`);
+  },
+  acceptDay(ask, date) {
+    changeAndTell(removeStep(moveWork(app.school, ask.ids, date), ask.step), `${ask.title} moved to ${formatDate(date)}`);
+  },
+  // The teacher said no, so that date is fixed, and the plan works around it.
+  planAround(ask) {
+    const school = removeStep(app.school, ask.step);
+    store.change({ ...school, work: school.work.map((item) => (ask.ids.includes(item.id) ? { ...item, fixed: true } : item)) });
+    app.showPlan();
+  },
+  removeAsk: (number) => store.change(removeStep(app.school, number)),
 
   // Why work can't go on this date, or null if it can.
   dateProblem(date) {
@@ -179,6 +258,10 @@ function draw() {
   }
   if (app.view.page === "students") drawStudents(app);
   $("#undo").hidden = !store.canUndo;
+  const steps = askSteps(app.school);
+  const answered = steps.flat().filter((ask) => ask.reply).length;
+  $("#open-asks").hidden = steps.length === 0;
+  $("#open-asks").textContent = `Answers (${answered} of ${steps.flat().length})`;
   // Redrawing replaces buttons, so put the keyboard back: on the same button, or on
   // whatever opened the panel, or on the month.
   if (focusedId && document.activeElement?.id !== focusedId) {
@@ -290,6 +373,7 @@ setUpStudents(app);
 setUpLoader({ onLoad: useLoaded, onSample: useSample });
 $("#menu").onclick = (event) => { if (event.target.closest("button")) $("#menu").open = false; };
 document.addEventListener("click", (event) => { if (!$("#menu").contains(event.target)) $("#menu").open = false; });
+$("#open-asks").onclick = () => app.showAsks();
 $("#find-moves").onclick = () => app.showPlan();
 $("#new-test").onclick = () => app.startDraft();
 $("#export").onclick = download;
@@ -315,13 +399,28 @@ window.addEventListener("storage", (event) => {
   if (store.restore()) draw();
 });
 
-try {
-  if (store.restore()) {
-    app.view.month = firstBusyMonth(app.school);
-    draw();
-  } else {
-    await useSample();
+async function start() {
+  const link = readLink(location.hash);
+  const isAsk = link?.type === "ask";
+  document.body.classList.toggle("asking", isAsk);
+  $("#ask-page").hidden = !isAsk;
+  if (isAsk) return drawAskPage(link, app);
+
+  if (!app.school) {
+    if (store.restore()) app.view.month = firstBusyMonth(app.school);
+    else await useSample();
   }
+  draw();
+  if (location.hash) {
+    const { hash } = location;
+    history.replaceState(null, "", location.pathname + location.search); // so a reload doesn't add it twice
+    if (/^#(ask|answer)=/.test(hash)) app.receive(hash);
+  }
+}
+
+window.addEventListener("hashchange", start);
+try {
+  await start();
 } catch (error) {
   $("#headline").textContent = "CrunchCast could not start";
   $("#subline").textContent = error.message;

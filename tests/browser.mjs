@@ -115,6 +115,55 @@ try {
     assert.match(await page.locator(".work", { hasText: "Ratios test" }).first().innerText(), /Math 7A, 7B/);
   });
 
+  await check("a teacher can answer an ask on another device, and the plan follows", async (page) => {
+    await page.click("#find-moves");
+    await page.click("#ask-teachers");
+    assert.match(await page.locator("#open-asks").innerText(), /0 of 7/);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+
+    // Each teacher opens their link in a browser that has never seen this school.
+    const answer = async (index, reply, day) => {
+      await page.locator("[id^=copy-]").nth(index).click();
+      const text = await clipboard();
+      assert.doesNotMatch(text, /S\d{3}/);
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
+      const teacher = await phone.newPage();
+      await teacher.goto(text.match(/http\S+/)[0]);
+      assert.equal(await teacher.locator("#calendar-page").isVisible(), false);
+      await teacher.click(`#reply-${reply}`);
+      if (day) await teacher.locator("#ask-page fieldset input").first().check();
+      await teacher.click("#copy-answer");
+      const back = await teacher.evaluate(() => navigator.clipboard.readText());
+      await phone.close();
+      return back;
+    };
+    const answers = [await answer(0, "yes"), await answer(1, "no"), await answer(2, "days", true), await answer(5, "yes"), await answer(6, "yes")];
+    for (const text of answers) {
+      await page.fill("#paste-answer", text);
+      await page.click("#add-answer");
+    }
+    assert.match(await page.locator("#open-asks").innerText(), /5 of 7/);
+    await page.locator("[id^=accept-]", { hasText: "swap" }).click();
+    assert.match(await page.locator("#toast").textContent(), /Dates traded: \d+ fewer/);
+    await page.locator("[id^=accept-]").first().click();
+    await page.locator("#panel [id^=day-]").first().click();
+    await page.locator("[id^=replan-]").click();
+    assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
+  });
+
+  await check("an answer opened as a link is added, and a strange one is refused", async (page) => {
+    await page.click("#find-moves");
+    await page.click("#ask-teachers");
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks[0].id);
+    const link = (value) => `http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
+    await page.goto(link([id, "yes", []]));
+    await page.waitForSelector("[id^=accept-]");
+    assert.equal(new URL(page.url()).hash, "");
+    await page.goto(link(["nobody", "yes", []]));
+    await page.waitForFunction(() => /different school/.test(document.querySelector("#toast").textContent));
+  });
+
   await check("the rule can count one day at a time", async (page) => {
     await openMenu(page, "#open-settings");
     await page.uncheck("#count-day-before");

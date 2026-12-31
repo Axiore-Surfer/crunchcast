@@ -163,6 +163,20 @@ small { font-size: 14px; color: var(--soft); }
 .moves strong, .moves small { display: block; line-height: 1.35; } .moves strong { font-weight: 600; }
 .before-after strong { font-size: 24px; }
 
+.ask { display: grid; justify-items: start; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ask .options { width: 100%; }
+.qr { width: 220px; max-width: 100%; border-radius: 8px; image-rendering: pixelated; }
+
+/* The page a teacher sees after opening an ask */
+.asking header nav, .asking #menu, .asking #calendar-page, .asking #students-page { display: none; }
+#ask-page:not([hidden]), #reply-result, #ask-page fieldset { display: grid; gap: 16px; }
+#ask-page { max-width: 640px; padding-block: 28px 64px; }
+#ask-page fieldset { margin: 0; padding: 0; border: 0; }
+#ask-page legend { margin-bottom: 10px; font-weight: 600; }
+.ask-dates { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 20px; }
+#ask-page [aria-pressed="true"] { background: var(--ink); color: var(--page); }
+.small { font-size: 14px; }
+
 #toast { position: fixed; left: 50%; bottom: 24px; z-index: 6; width: max-content; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 8px; background: var(--ink); color: var(--page); transform: translate(-50%, 100px); visibility: hidden; transition: transform 0.2s ease-out, visibility 0.2s; }
 #toast.show { transform: translate(-50%, 0); visibility: visible; }
 
