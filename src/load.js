@@ -60,15 +60,27 @@ export function crunchDays(studentWork, settings) {
   return result.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// "Math 7A" and "Math 7B" are both the subject "Math".
+export function subjectOf(course) {
+  const lastSpace = course.lastIndexOf(" ");
+  return lastSpace > 0 ? course.slice(0, lastSpace) : course;
+}
+
 // The same test for several classes on one day is one group, and moves together.
-export function groupWork(work) {
-  const groups = new Map();
+// Two classes that share a student can't be sitting the same test, so a "Unit 3 test"
+// in each of them is two different tests.
+export function groupWork(work, courses) {
+  const groups = [];
   for (const item of work) {
-    const key = JSON.stringify([item.title, item.type, item.date, item.fixed]);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
+    const key = JSON.stringify([item.title, item.type, item.date, item.fixed, subjectOf(item.course)]);
+    const students = courses[item.course] ?? [];
+    const group = groups.find((other) => other.key === key && !students.some((student) => other.students.has(student)));
+    if (group) {
+      group.items.push(item);
+      students.forEach((student) => group.students.add(student));
+    } else groups.push({ key, items: [item], students: new Set(students) });
   }
-  return [...groups.values()];
+  return groups.map((group) => group.items);
 }
 
 // The whole school at once.

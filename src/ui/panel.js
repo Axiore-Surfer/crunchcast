@@ -44,11 +44,11 @@ function dayPanel(app, report) {
   const { day } = app.view;
   const students = report.studentsByDay.get(day) ?? [];
   const closed = app.school.closedDays.includes(day);
-  const stranded = closed ? groupWork(app.school.work.filter((item) => item.date === day)) : [];
+  const stranded = closed ? groupWork(app.school.work.filter((item) => item.date === day), app.school.courses) : [];
   return [
     heading(formatDate(day, { weekday: "long", month: "long", day: "numeric" }), app),
     h("p", {}, students.length
-      ? `${plural(students.length, "student")} overloaded, counting work due this day and the day before.`
+      ? `${plural(students.length, "student")} overloaded${app.school.settings.countDayBefore ? ", counting work due this day and the day before" : ""}.`
       : "Nobody is overloaded on this day."),
     stranded.length > 0 && h("section", { class: "reason" }, h("h3", {}, "No school, so these need a new date"),
       h("ul", {}, stranded.map((items) => h("li", {},
@@ -81,8 +81,8 @@ function workPanel(app) {
       ? h("p", {}, "This date is fixed, so CrunchCast won't suggest moving it.")
       : options.length
         ? [h("h3", {}, "Better dates"), dateButtons(options, (date) => app.move(ids, date))]
-        : h("p", {}, first.date < app.today ? "This has already happened, so there is nothing to move." : "No date within a week is better."),
-    h("details", { class: "more" }, h("summary", { id: "more-options" }, "More options"),
+        : h("p", {}, first.date < app.today ? "This has already happened, so there is nothing to move." : "No date within a week is better, looking only at months with work loaded."),
+    h("details", { class: "more", open: document.querySelector("#more-options")?.parentElement.open && document.activeElement?.id === "toggle-fixed" }, h("summary", { id: "more-options" }, "More options"),
       !first.fixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
         h("label", { class: "field" }, "Another date", dateInput), h("button", { id: "move-button" }, "Move")),
       h("div", { class: "actions" },
@@ -119,13 +119,14 @@ export function drawDraftResult(app) {
 
   const [chosen] = tryDates(app.school, [draft], [draft.date]);
   const better = rankDates(app.school, [draft], app.today)
-    .filter((option) => option.change < chosen.change)
+    .filter((option) => option.change < chosen.change || (option.change === chosen.change && option.piled < chosen.piled))
     .slice(0, SUGGESTIONS)
     .map((option) => ({ ...option, text: option.change === 0 ? "adds no crunch days" : `adds ${plural(option.change, "crunch day")}` }));
   target.replaceChildren(
-    h("p", { class: chosen.hurt ? "bad-news" : "good-news" }, chosen.hurt
+    h("p", { class: chosen.hurt || chosen.piled ? "bad-news" : "good-news" }, chosen.hurt
       ? `${formatDate(draft.date)} puts ${plural(chosen.hurt, "student")} into a new crunch.`
       : `${formatDate(draft.date)} causes no new crunch.`),
+    ...(chosen.piled ? [h("p", {}, `${plural(chosen.piled, "student")} in this class would already be overloaded that day, and would get even more.`)] : []),
     ...(better.length ? [h("h3", {}, "Better dates"), dateButtons(better, (date) => app.updateDraft({ date }))] : []),
   );
 }
@@ -147,7 +148,7 @@ function planPanel(app, report) {
     .reduce((sum, [, students]) => sum + students.length, 0);
   return [
     heading("Best moves", app),
-    h("p", { class: "soft" }, "Untick any that won't suit the teacher."),
+    h("p", { class: "soft" }, "Untick any that won't suit the teacher. After these, look again for more."),
     app.school.closedDays.length === 0 && h("p", { class: "bad-news" }, "No holidays are marked yet. Select a day on the calendar to mark it as no school."),
     h("p", { class: "before-after" }, h("strong", {}, String(inMonth(report))), " crunch days now, ", h("strong", {}, String(inMonth(after))), " after"),
     h("ul", { class: "moves" }, moves.map((move, index) => {

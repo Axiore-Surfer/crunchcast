@@ -5,7 +5,7 @@
 // date, and the day after each. Checking just those, instead of counting the
 // whole calendar again, keeps this quick for a school with 1,500 students.
 
-import { addDays, daysBetween, schoolDays } from "./dates.js";
+import { addDays, addMonths, daysBetween, monthOf, schoolDays } from "./dates.js";
 import { groupWork, isCrunch, pointsByDate, workByStudent } from "./load.js";
 
 export const SEARCH_DAYS = 7; // look up to a week either side
@@ -28,9 +28,10 @@ const withNeighbours = (date) => ({ date, dayBefore: addDays(date, -1), dayAfter
 
 // Tries a list of work on each date. The list is one piece of work, or the same
 // test for several classes. All of it must be on the same date now.
-// Returns [{ date, change, helped, hurt }] where
+// Returns [{ date, change, helped, hurt, piled }] where
 //   change = crunch days added compared with today's plan (below zero is better)
 //   helped / hurt = number of students with fewer / more crunch days than now
+//   piled  = students already in a crunch on that date, who would get even more work
 // Work that isn't in the school yet is compared with not having it at all.
 // Pass "everyone" when calling this many times, so the points are only added up once.
 export function tryDates(school, items, dates, everyone = pointsByStudent(school)) {
@@ -52,12 +53,13 @@ export function tryDates(school, items, dates, everyone = pointsByStudent(school
   });
 
   return dates.map(withNeighbours).map((day) => {
-    const result = { date: day.date, change: 0, helped: 0, hurt: 0 };
+    const result = { date: day.date, change: 0, helped: 0, hurt: 0, piled: 0 };
     for (const { own, others, removed } of students) {
       const change = crunchesAdded(others, day, own, settings) - removed;
       result.change += change;
       if (change < 0) result.helped += 1;
       if (change > 0) result.hurt += 1;
+      if (isCrunch(others.get(day.date) ?? 0, others.get(day.dayBefore) ?? 0, settings)) result.piled += 1;
     }
     return result;
   });
@@ -65,14 +67,16 @@ export function tryDates(school, items, dates, everyone = pointsByStudent(school
 
 // School days near the work's date, with two limits:
 // - Work that is still ahead is never moved into the past.
-// - Dates outside the loaded calendar are left out. They would look free only
+// - Months with no work loaded are left out. They would look free only
 //   because nobody has entered their work yet.
 export function nearbyDates(school, date, today) {
   const loaded = [date, ...school.work.map((other) => other.date)].sort();
+  const start = monthOf(loaded[0]) + "-01";
+  const end = addDays(addMonths(monthOf(loaded.at(-1)), 1) + "-01", -1);
   const latest = (...dates) => dates.sort().at(-1);
   const earliest = (...dates) => dates.sort()[0];
-  const first = latest(addDays(date, -SEARCH_DAYS), loaded[0], date >= today ? today : loaded[0]);
-  const last = earliest(addDays(date, SEARCH_DAYS), loaded.at(-1));
+  const first = latest(addDays(date, -SEARCH_DAYS), start, date >= today ? today : start);
+  const last = earliest(addDays(date, SEARCH_DAYS), end);
   return schoolDays(first, last, school.closedDays);
 }
 
@@ -80,11 +84,12 @@ function shift(from, option) {
   return Math.abs(daysBetween(from, option.date));
 }
 
-// Best first: fewest crunch days, then closest to the date the teacher wanted.
+// Best first: fewest crunch days, then least piled on students who are already
+// overloaded, then closest to the date the teacher wanted.
 export function rankDates(school, items, today, everyone) {
   const from = items[0].date;
   return tryDates(school, items, nearbyDates(school, from, today), everyone)
-    .sort((a, b) => a.change - b.change || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
+    .sort((a, b) => a.change - b.change || a.piled - b.piled || shift(from, a) - shift(from, b) || a.date.localeCompare(b.date));
 }
 
 // Work on a no-school day has to go somewhere, even if no date is better.
@@ -111,7 +116,7 @@ export function moveWork(school, ids, date) {
 // Moves stay inside the month, so the problem isn't just pushed into the next one.
 export function planMoves(school, { month, today, maxMoves = 5 }) {
   const moves = [];
-  const movable = groupWork(school.work)
+  const movable = groupWork(school.work, school.courses)
     .filter(([first]) => first.date.startsWith(month) && first.date >= today && !first.fixed);
   let plan = school;
 

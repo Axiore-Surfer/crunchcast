@@ -128,3 +128,22 @@ test("a plan for 1,500 students and 900 tests takes seconds at most", () => {
   planMoves({ courses, work, closedDays: [], settings: DEFAULT_SETTINGS }, { month: "2027-02", today: TODAY });
   assert.ok(performance.now() - start < 5000);
 });
+
+test("two subjects with the same test title are two tests, and can be separated", () => {
+  const school = clash();
+  school.work[0].title = "Midterm";
+  school.work[1].title = "Midterm";
+  assert.equal(planMoves(school, { month: "2027-02", today: TODAY }).length, 1);
+});
+
+test("a tiny calendar still gets suggestions inside its month", () => {
+  const school = clash();
+  school.work = school.work.slice(0, 2);
+  assert.equal(suggestDates(school, [school.work[0]], TODAY)[0].change, -2);
+});
+
+test("students who are already overloaded are counted, not ignored", () => {
+  const draft = { id: "new", title: "Extra", course: "Maths", type: "quiz", date: "2027-02-10" };
+  const [option] = tryDates(clash(), [draft], ["2027-02-10"]);
+  assert.deepEqual({ hurt: option.hurt, piled: option.piled }, { hurt: 0, piled: 2 });
+});

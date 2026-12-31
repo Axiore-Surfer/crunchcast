@@ -41,6 +41,15 @@ test("damaged saves are refused, and older saves get the missing parts", () => {
   assert.deepEqual(restored.settings, { limit: 5, points: settings.points, countDayBefore: true });
 });
 
+test("undo can't throw away what another tab did", () => {
+  fakeStorage();
+  const store = createStore(() => {});
+  store.change(school("A"));
+  store.change(school("B"));
+  store.restore();
+  assert.equal(store.canUndo, false);
+});
+
 test("the app still works when the browser blocks storage", () => {
   globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
   const store = createStore(() => {});

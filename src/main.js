@@ -4,7 +4,7 @@ import { addMonths, formatDate, isRealDate, isWeekend, monthOf, schoolDays, mont
 import { allStudents, crunchReport, DEFAULT_SETTINGS, groupWork } from "./load.js";
 import { parseTable } from "./csv.js";
 import { CLASS_LIST_FIELDS, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
-import { createStore } from "./store.js";
+import { createStore, KEY } from "./store.js";
 import { moveWork, planMoves, suggestDates, tryDates } from "./suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./ui/calendar.js";
 import { describeChange, h, plural } from "./ui/dom.js";
@@ -14,6 +14,7 @@ import { drawStudents, setUpStudents } from "./ui/students.js";
 
 const $ = (selector) => document.querySelector(selector);
 const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
+const todayFor = (school) => (school?.isSample ? SAMPLE_TODAY : today());
 const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null };
 
 const store = createStore(() => draw());
@@ -22,7 +23,7 @@ let opener; // id of the button that opened the panel
 // Everything the calendar and panel need: the data, what is open, and the actions.
 const app = {
   get school() { return store.school; },
-  get today() { return app.school?.isSample ? SAMPLE_TODAY : today(); },
+  get today() { return todayFor(app.school); },
   view: { page: "calendar", month: null, ...NOTHING_OPEN },
 
   // Opening the panel moves the keyboard to it. Closing it goes back to where you were.
@@ -63,6 +64,7 @@ const app = {
   // Why work can't go on this date, or null if it can.
   dateProblem(date) {
     if (!isRealDate(date)) return "Choose a date.";
+    if (date < app.today) return "That date has already passed.";
     if (isWeekend(date)) return "That date is on a weekend.";
     if (app.school.closedDays.includes(date)) return "There is no school on that date.";
     return null;
@@ -80,7 +82,6 @@ const app = {
     setTimeout(() => previewFor(app.school.work.filter((item) => ids.includes(item.id))));
   },
   endDrag() { clearPreview(); previewSelected(); },
-  canDrop: (date) => app.dateProblem(date) === null,
   drop: (ids, date) => app.move(ids, date),
 
   toggleFixed(ids) {
@@ -95,12 +96,13 @@ const app = {
     const { closedDays } = app.school;
     const closing = !closedDays.includes(day);
     store.change({ ...app.school, closedDays: closing ? [...closedDays, day] : closedDays.filter((other) => other !== day) });
-    const stranded = groupWork(app.school.work.filter((item) => item.date === day)).length;
+    const stranded = groupWork(app.school.work.filter((item) => item.date === day), app.school.courses).length;
     if (closing && stranded) tell(`No school that day, so ${stranded === 1 ? "1 piece of work needs" : `${stranded} pieces of work need`} a new date.`);
   },
 
   startDraft(date) {
-    const firstDay = schoolDays(app.view.month + "-01", app.view.month + "-31", app.school.closedDays)[0];
+    const inMonth = schoolDays(app.view.month + "-01", app.view.month + "-31", app.school.closedDays);
+    const firstDay = inMonth.find((day) => day >= app.today) ?? inMonth[0];
     app.open({ draft: { id: `n${Date.now()}`, title: "", course: Object.keys(app.school.courses).sort()[0], type: "test", date: date ?? firstDay, fixed: false } });
   },
   updateDraft(change) {
@@ -163,7 +165,12 @@ function draw() {
   }
   if (app.view.page === "students") drawStudents(app);
   $("#undo").hidden = !store.canUndo;
-  if (focusedId && document.activeElement?.id !== focusedId) document.getElementById(focusedId)?.focus({ preventScroll: true });
+  // Redrawing replaces buttons, so put the keyboard back: on the same button, or on
+  // whatever opened the panel, or on the month.
+  if (focusedId && document.activeElement?.id !== focusedId) {
+    const target = [focusedId, opener, "find-moves", "previous"].map((id) => document.getElementById(id)).find((element) => element?.offsetParent);
+    target?.focus({ preventScroll: true });
+  }
 }
 
 function drawRule() {
@@ -199,7 +206,7 @@ function undo() {
 
 function firstBusyMonth(school) {
   const dates = school.work.map((item) => item.date).sort();
-  return monthOf(dates.find((date) => date >= app.today) ?? dates.at(-1) ?? app.today);
+  return monthOf(dates.find((date) => date >= todayFor(school)) ?? dates.at(-1) ?? todayFor(school));
 }
 
 function openSchool(school) {
@@ -283,7 +290,8 @@ document.addEventListener("keydown", (event) => {
 });
 
 // Another tab changed the school, so show the same thing here.
-window.addEventListener("storage", () => {
+window.addEventListener("storage", (event) => {
+  if (event.key !== KEY) return;
   app.view = { ...app.view, ...NOTHING_OPEN };
   if (store.restore()) draw();
 });

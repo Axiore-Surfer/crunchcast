@@ -2,7 +2,7 @@
 
 import { DEFAULT_SETTINGS } from "./load.js";
 
-const KEY = "crunchcast-school-v1";
+export const KEY = "crunchcast-school-v1";
 const UNDO_LIMIT = 50;
 
 export function createStore(onChange) {
@@ -28,6 +28,7 @@ export function createStore(onChange) {
         const saved = JSON.parse(localStorage.getItem(KEY));
         if (!saved?.courses || !Array.isArray(saved.work) || !saved.settings?.points) return false;
         school = { ...saved, closedDays: saved.closedDays ?? [], settings: { ...DEFAULT_SETTINGS, ...saved.settings } };
+        past.length = 0; // undoing would throw away what the other tab did
         return true;
       } catch {
         return false;

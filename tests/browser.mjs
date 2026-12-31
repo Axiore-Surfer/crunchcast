@@ -82,6 +82,25 @@ try {
     assert.match(await page.locator(".day.closed").innerText(), /No school/);
   });
 
+  await check("your own school opens on its first busy month", async (page) => {
+    const date = new Date(Date.now() + 5 * 864e5); // soon, so before the sample's February if it is still January
+    if (date.getUTCDay() % 6 === 0) date.setUTCDate(date.getUTCDate() + 2);
+    await openMenu(page, "#open-load");
+    await paste(page, "Student\tClass\nS1\tBio\nS1\tArt");
+    await page.click("#load-next");
+    await paste(page, ["Bio", "Art"].map((name) => `Midterm\t${name}\ttest\t${date.toISOString().slice(0, 10)}`).join("\n"));
+    await page.click("#load-next");
+    assert.match(await headline(page), /1 of 1 students/);
+  });
+
+  await check("the keyboard keeps its place after a move", async (page) => {
+    await page.locator(".work", { hasText: "Still life" }).first().focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#panel .option").first().focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.innerText.split("\n")[0]), "Still life");
+  });
+
   await check("the rule can count one day at a time", async (page) => {
     await openMenu(page, "#open-settings");
     await page.uncheck("#count-day-before");

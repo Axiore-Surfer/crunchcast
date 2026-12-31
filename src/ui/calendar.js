@@ -2,7 +2,7 @@
 // crunch. While work is selected, each day shows what moving it there does.
 
 import { formatDate, monthOf, monthRows } from "../dates.js";
-import { groupWork } from "../load.js";
+import { groupWork, subjectOf } from "../load.js";
 import { describeChange, h, plural } from "./dom.js";
 
 // Four shades. The top shade is a quarter or more of the school.
@@ -16,11 +16,9 @@ function shade(students, schoolSize) {
 export function classNames(items) {
   let subject = null;
   return items.map(({ course }) => {
-    const split = course.lastIndexOf(" ");
-    const start = course.slice(0, split);
-    if (split > 0 && start === subject) return course.slice(split + 1);
-    subject = start;
-    return course;
+    const repeated = subjectOf(course) === subject && course !== subject;
+    subject = subjectOf(course);
+    return repeated ? course.slice(subject.length + 1) : course;
   }).join(", ");
 }
 
@@ -40,7 +38,7 @@ function workButton(items, app) {
       app.startDrag(ids);
     },
     ondragend: () => app.endDrag(),
-  }, h("span", { class: "title" }, first.title), h("span", { class: "classes" }, classes));
+  }, h("span", { class: "title" }, first.title), h("span", { class: "classes" }, first.fixed ? `${classes} (fixed)` : classes));
 }
 
 function dayCell(date, app, report) {
@@ -59,7 +57,7 @@ function dayCell(date, app, report) {
 
   const label = closed ? (work.length ? "Move these" : "No school") : students.length === 0 ? "" : view.student ? "Crunch" : String(students.length);
   const spoken = closed ? "No school" : students.length ? `${plural(students.length, "student")} overloaded` : "Nobody overloaded";
-  const allowDrop = (event) => { if (app.canDrop(date)) event.preventDefault(); };
+  const allowDrop = (event) => event.preventDefault(); // app.move explains any date that won't work
   return h("div", {
     class: classes.join(" "),
     "data-date": date,
@@ -71,7 +69,7 @@ function dayCell(date, app, report) {
   h("button", { class: "day-head", id: `day-${date}`, onclick: () => app.selectDay(date), "aria-label": `${formatDate(date)}. ${spoken}` },
     h("span", { class: "number" }, h("span", { class: "weekday" }, formatDate(date, { weekday: "short" }) + " "), String(Number(date.slice(8)))),
     h("span", { class: "count" }, label)),
-  groupWork(work).map((items) => workButton(items, app)));
+  groupWork(work, school.courses).map((items) => workButton(items, app)));
 }
 
 export function drawCalendar(app, report) {
