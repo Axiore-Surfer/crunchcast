@@ -10,19 +10,20 @@
 // the person can correct it on screen.
 
 import { subjectOf } from "./load.js";
+import { cleanDate, numberDate, readDate } from "./read-dates.js";
 import { toCsv } from "./csv.js";
-import { addDays, daysBetween, isRealDate, isWeekend, today } from "./dates.js";
+import { daysBetween, isWeekend, today } from "./dates.js";
 
 // What each table needs, with the headings we recognise, best match first.
 export const CLASS_LIST_FIELDS = {
-  student: ["student", "student id", "student code", "id", "student number", "code", "student name", "name"],
+  student: ["student", "student id", "student code", "id", "student number", "student no", "code", "student name", "name"],
   course: ["course", "class", "course name", "class name", "section"],
 };
 export const WORK_FIELDS = {
-  title: ["title", "assessment", "assignment", "name"],
+  title: ["title", "assessment", "assignment", "assignment name", "task", "name"],
   course: CLASS_LIST_FIELDS.course,
   type: ["type", "kind", "category"],
-  date: ["date", "due", "due date", "deadline"],
+  date: ["date", "due", "due date", "date due", "deadline"],
   fixed: ["fixed", "locked"], // optional
 };
 
@@ -32,7 +33,6 @@ const TYPE_WORDS = [
   ["project", /\b(project|essay|presentation|lab|report|paper)s?\b/],
   ["test", /\b(test|exam|examination|midterm|final)s?\b/],
 ];
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
 
 const OTHER_HEADINGS = ["first name", "last name", "surname", "email", "grade", "year", "period", "subject", "teacher", "when", "day"];
@@ -56,6 +56,10 @@ function readHeadings(headerRow, row, fields) {
   if ("student" in fields && columns.course === -1 && classColumns.length > 1) {
     return { headerRow, wide: true, classColumns, columns: { ...columns, course: classColumns[0] } };
   }
+  const [first, last] = [cells.indexOf("first name"), cells.indexOf("last name")];
+  if (columns.student === -1 && first !== -1 && last !== -1) { // two students can share a last name
+    return { headerRow, lastName: last, columns: { ...columns, student: first } };
+  }
   return { headerRow, columns };
 }
 
@@ -72,10 +76,13 @@ export function guessLayout(rows, fields) {
 }
 
 // Some lists have a column for each class, with its students underneath. The giveaway is
-// a student from the first column who also appears in another one. This turns such a
+// a student from the first column who also appears in another one, under headings
+// that aren't the usual ones. This turns such a
 // list into the usual two columns, and leaves any other list alone.
 export function unstackClasses(rows) {
   const [classes = [], ...below] = rows;
+  const { columns } = readHeadings(0, classes, CLASS_LIST_FIELDS);
+  if (columns.student !== -1 || columns.course !== -1) return rows;
   const firstColumn = new Set(below.map((row) => row[0]).filter(Boolean));
   if (classes.filter(Boolean).length < 2 || !below.some((row) => row.slice(1).some((cell) => firstColumn.has(cell)))) return rows;
   const pairs = below.flatMap((row) => row.map((student, column) => [student, classes[column] ?? ""]));
@@ -97,7 +104,9 @@ function dataRows(rows, layout) {
 
 // "Math 7A", "math 7a" and "Math-7A" are the same class. Student codes work the same way.
 function nameKey(name) {
-  return name.toLowerCase().replace(/[\s-]+/g, "");
+  return name.toLowerCase()
+    .replace(/(?<=\d)[\s-]+(?=\d)/g, "-") // 1-12 and 11-2 are different, so keep that dash
+    .replace(/[\s-]+(?!\d)|(?<!\d)[\s-]+/g, "");
 }
 
 // Finds the classes a cell names: "Math 7A", or "Math 7A, 7B". Returns [] if any is unknown.
@@ -121,7 +130,7 @@ export function importClassLists(rows, layout) {
   const studentNames = new Map(); // student key -> the first spelling
   const lists = new Map(); // class key -> { name, students }, keeping the first spelling
   for (const { row, cells } of dataRows(rows, layout)) {
-    const typed = cells[studentColumn] ?? "";
+    const typed = [cells[studentColumn], cells[layout.lastName]].filter(Boolean).join(" ");
     if (!studentNames.has(nameKey(typed))) studentNames.set(nameKey(typed), typed);
     const student = studentNames.get(nameKey(typed));
     const courses = cells
@@ -140,12 +149,6 @@ export function importClassLists(rows, layout) {
   return { courses, problems };
 }
 
-// Splits 2/3/2027, 2-3-27 or 2.3 into numbers. The year is undefined if it isn't written.
-function numberDate(text) {
-  const parts = text.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))?$/);
-  return parts && { first: Number(parts[1]), second: Number(parts[2]), year: parts[3] };
-}
-
 // Is 2/3/2027 in February or March? A number above 12 can only be a day,
 // so one such date tells us the order for the whole table.
 // Returns "day", "month", "unclear", or null if no date is written this way.
@@ -156,59 +159,6 @@ export function dateOrder(rows, layout) {
   const monthFirst = dates.some(({ second }) => second > 12);
   if (dayFirst === monthFirst) return "unclear"; // no clue, or clues that disagree
   return dayFirst ? "day" : "month";
-}
-
-// Tidies a date before it is read: "2027-03-02 00:00" and "Tue 2 Mar 9am" lose the time,
-// "2 / 3 / 2027" loses its spaces, and 20270302 gets its dashes.
-function cleanDate(text) {
-  const clean = text.replace(/[T\s]+\d{1,2}(:\d{2}.*| ?[ap]m)$/i, "").replace(/\s*([/.])\s*(?=\d)/g, "$1");
-  if (/^20\d{6}$/.test(clean)) return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6)}`;
-  // Inside, Excel stores a date as the number of days since the end of 1899.
-  if (/^[45]\d{4}$/.test(clean)) return addDays("1899-12-30", Number(clean));
-  return clean;
-}
-
-// Excel often leaves the year out, as in "2-Mar". The year that puts the date
-// closest to today is right for anything within six months.
-function nearestYear(month, day, now) {
-  const thisYear = Number(now.slice(0, 4));
-  const distance = (year) => Math.abs(daysBetween(now, toDate(year, month, day)));
-  return [thisYear - 1, thisYear, thisYear + 1]
-    .filter((year) => isRealDate(toDate(year, month, day)))
-    .sort((a, b) => distance(a) - distance(b))[0];
-}
-
-function toDate(year, month, day) {
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-// Returns a date like "2027-02-14", or null if it isn't one we know.
-function readDate(text, order, now) {
-  let year;
-  let month;
-  let day;
-  const numbers = numberDate(text);
-  const yearFirst = text.match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/); // 2027-02-14
-  if (yearFirst) [, year, month, day] = yearFirst;
-  else if (numbers) {
-    year = numbers.year;
-    [month, day] = order === "day" ? [numbers.second, numbers.first] : [numbers.first, numbers.second];
-  } else {
-    // 14 Feb 2027, 14-Feb-27, Feb 14th, or Sunday, February 14, 2027
-    const words = text.toLowerCase()
-      .replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/, "")
-      .replace(/(\d)(st|nd|rd|th)\b/, "$1")
-      .replace(" of ", " ");
-    const dayFirst = words.match(/^(\d{1,2})[\s-]+([a-z]{3,})\.?(?:,?[\s-]+(\d{4}|\d{2}))?$/);
-    const monthFirst = words.match(/^([a-z]{3,})\.?[\s-]+(\d{1,2})(?:,?[\s-]+(\d{4}|\d{2}))?$/);
-    let name;
-    if (dayFirst) [, day, name, year] = dayFirst;
-    else if (monthFirst) [, name, day, year] = monthFirst;
-    month = MONTHS.findIndex((full) => name && full.startsWith(name)) + 1; // 0 if there is no such month
-  }
-  if (year?.length === 2) year = "20" + year;
-  const date = toDate(year ?? nearestYear(month, day, now), month, day);
-  return isRealDate(date) ? date : null;
 }
 
 export function findType(text) {
@@ -250,6 +200,7 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
     else if (!dateText) problem = "needs a date.";
     else if (order === "unclear" && numberDate(dateText)) problem = `"${cell("date")}" could be two different dates.`;
     else if (!date) problem = `"${cell("date")}" is not a date. Write it like 2027-02-14.`;
+    else if (Math.abs(daysBetween(now, date)) > 400) problem = `${date} is more than a year away. Check the year.`;
     else if (isWeekend(date)) problem = `${date} is on a weekend.`;
 
     const key = (course) => JSON.stringify([title.toLowerCase(), course, type, date]);
@@ -266,26 +217,6 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
     });
   }
   return { work, problems, unknownTypes: [...unknownTypes], unknownClasses: [...unknownClasses] };
-}
-
-// Reads typed no-school days, such as "Jan 18, Feb 15-19, 2027-03-01". Returns { days, problems }.
-export function importDays(text, order, now = today()) {
-  const days = [];
-  const problems = [];
-  const read = (part) => (numberDate(part) && order !== "day" && order !== "month" ? null : readDate(part, order, now));
-  // Split at commas, but not the one inside "Jan 18, 2027".
-  for (const part of text.split(/[;\n]|,(?!\s*\d{4}(?!-))/).map((piece) => piece.trim()).filter(Boolean)) {
-    // "Feb 15-19" and "Feb 15 to Feb 19" are the first day and the last day.
-    const short = part.match(/^([a-z]+)\.? (\d{1,2}) ?[-–] ?(\d{1,2})(,? \d{4})?$/i);
-    const [first, last] = short
-      ? [`${short[1]} ${short[2]}${short[4] ?? ""}`, `${short[1]} ${short[3]}${short[4] ?? ""}`].map(read)
-      : part.split(/ (?:to|-|–) /).map(read);
-    const end = last === undefined ? first : last;
-    if (!first || !end || end < first) problems.push(`Can't read "${part}". Write it like Feb 15, or Feb 15-19.`);
-    else if (daysBetween(first, end) > 100) problems.push(`"${part}" is longer than 100 days.`);
-    else for (let day = first; day <= end; day = addDays(day, 1)) if (!isWeekend(day)) days.push(day);
-  }
-  return { days: [...new Set(days)], problems };
 }
 
 export function exportWork(work) {

@@ -4,7 +4,8 @@
 
 import { decodeFile, parseTable } from "../csv.js";
 import { formatDate } from "../dates.js";
-import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importDays, importWork, unstackClasses, WORK_FIELDS } from "../importer.js";
+import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importWork, unstackClasses, WORK_FIELDS } from "../importer.js";
+import { importDays } from "../read-dates.js";
 import { h, plural } from "./dom.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -61,7 +62,7 @@ function drawColumns() {
   const pickers = Object.entries(STEPS[step].labels)
     .filter(([field]) => field !== "fixed" || width > 4) // no spare column, so nothing to pick
     .map(([field, label]) => h("label", { class: "field" }, label,
-    h("select", { id: `column-${field}`, onchange: (event) => { layout.columns[field] = Number(event.target.value); drawColumns(); drawResult(); } },
+    h("select", { id: `column-${field}`, onchange: (event) => { layout.columns[field] = Number(event.target.value); delete layout.lastName; drawColumns(); drawResult(); } },
       h("option", { value: -1 }, field === "fixed" ? "None" : "Choose a column"),
       Array.from({ length: width }, (_, index) => h("option", { value: index, selected: layout.columns[field] === index }, columnName(index))))));
 
@@ -133,8 +134,8 @@ function drawResult() {
     noSchoolDays.days.length > 0 && h("p", { class: "good-news" }, `No school on ${noSchoolDays.days.map((day) => formatDate(day)).join("; ")}.`),
     noSchoolDays.problems.length > 0 && h("p", { class: "bad-news" }, noSchoolDays.problems.join(" ")),
     unknownTypes.length + unknownClasses.length > 0 && h("div", { class: "pickers" },
-      unknownClasses.slice(0, 6).map((name) => classPicker(name, classes)),
-      unknownTypes.slice(0, 6).map((name) => typePicker(name, types))),
+      unknownClasses.slice(0, 40).map((name) => classPicker(name, classes)),
+      unknownTypes.slice(0, 40).map((name) => typePicker(name, types))),
     problems.length > 0 && h("details", { class: "more", open: !summary }, h("summary", {}, `${plural(problems.length, "row")} will be skipped`),
       h("ul", {}, problems.slice(0, 20).map((text) => h("li", {}, text)), problems.length > 20 && h("li", {}, `And ${problems.length - 20} more.`))),
   ].filter(Boolean));
