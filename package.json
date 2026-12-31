@@ -1,0 +1,13 @@
+{
+  "name": "crunchcast",
+  "version": "0.1.0",
+  "description": "Shows which students a test date would overload, and suggests a better one.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test tests/*.test.js",
+    "sample": "node scripts/make-sample.js"
+  }
+}

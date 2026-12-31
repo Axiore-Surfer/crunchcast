@@ -1,0 +1,75 @@
+// Calendar maths. Every date in CrunchCast is a string like "2027-02-14".
+// Strings in this form sort in date order and never shift between time zones.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function toTime(date) {
+  return Date.parse(date + "T00:00:00Z");
+}
+
+function toText(time) {
+  return new Date(time).toISOString().slice(0, 10);
+}
+
+export function isRealDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const time = toTime(date);
+  // "2027-02-30" is rejected here: it is invalid, or rolls over into March.
+  return !Number.isNaN(time) && toText(time) === date;
+}
+
+export function addDays(date, count) {
+  return toText(toTime(date) + count * DAY_MS);
+}
+
+export function daysBetween(from, to) {
+  return Math.round((toTime(to) - toTime(from)) / DAY_MS);
+}
+
+export function isWeekend(date) {
+  const weekday = new Date(toTime(date)).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
+// Every date from first to last, without weekends and closed days.
+export function schoolDays(first, last, closedDays = []) {
+  const days = [];
+  for (let day = first; day <= last; day = addDays(day, 1)) {
+    if (!isWeekend(day) && !closedDays.includes(day)) days.push(day);
+  }
+  return days;
+}
+
+export function monthOf(date) {
+  return date.slice(0, 7);
+}
+
+export function addMonths(month, count) {
+  const [year, number] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, number - 1 + count, 1)).toISOString().slice(0, 7);
+}
+
+// The Monday-to-Friday rows needed to draw a month.
+// Days that belong to the month before or after are included to fill the rows.
+export function monthRows(month) {
+  const first = month + "-01";
+  const last = addDays(addMonths(month, 1) + "-01", -1);
+  const weekday = new Date(toTime(first)).getUTCDay(); // 0 is Sunday
+  const rows = [];
+  for (let monday = addDays(first, weekday === 0 ? -6 : 1 - weekday); monday <= last; monday = addDays(monday, 7)) {
+    const row = [0, 1, 2, 3, 4].map((offset) => addDays(monday, offset));
+    if (row.some((day) => monthOf(day) === month)) rows.push(row);
+  }
+  return rows;
+}
+
+export function formatDate(date, options = { weekday: "short", day: "numeric", month: "short" }) {
+  return new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(toTime(date));
+}
+
+// Today's date where the person is, not in UTC.
+export function today() {
+  const now = new Date();
+  const two = (number) => String(number).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
