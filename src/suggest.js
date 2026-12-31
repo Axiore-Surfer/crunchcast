@@ -34,11 +34,17 @@ export function tryDates(school, item, dates, everyone = workByStudent(school)) 
   });
 }
 
-// School days near the work's date. Work that is still ahead is never moved into the past.
+// School days near the work's date, with two limits:
+// - Work that is still ahead is never moved into the past.
+// - Dates outside the loaded calendar are left out. They would look free only
+//   because nobody has entered their work yet.
 export function nearbyDates(school, item, today) {
-  let first = addDays(item.date, -SEARCH_DAYS);
-  if (item.date >= today && first < today) first = today;
-  return schoolDays(first, addDays(item.date, SEARCH_DAYS), school.closedDays);
+  const loaded = [item.date, ...school.work.map((other) => other.date)].sort();
+  const latest = (...dates) => dates.sort().at(-1);
+  const earliest = (...dates) => dates.sort()[0];
+  const first = latest(addDays(item.date, -SEARCH_DAYS), loaded[0], item.date >= today ? today : loaded[0]);
+  const last = earliest(addDays(item.date, SEARCH_DAYS), loaded.at(-1));
+  return schoolDays(first, last, school.closedDays);
 }
 
 function shift(item, option) {
@@ -49,6 +55,11 @@ function shift(item, option) {
 export function rankDates(school, item, today, everyone) {
   return tryDates(school, item, nearbyDates(school, item, today), everyone)
     .sort((a, b) => a.crunches - b.crunches || shift(item, a) - shift(item, b) || a.date.localeCompare(b.date));
+}
+
+// The few dates worth showing: the best ones that beat the current date.
+export function suggestDates(school, item, today, count = 3) {
+  return rankDates(school, item, today).filter((option) => option.change < 0).slice(0, count);
 }
 
 export function moveWork(school, id, date) {

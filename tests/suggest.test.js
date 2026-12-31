@@ -6,12 +6,15 @@ import { moveWork, planMoves, rankDates, tryDates } from "../src/suggest.js";
 const TODAY = "2027-01-15";
 
 // S1 and S2 take both courses. Both tests are on Wednesday, February 10.
+// Two small quizzes for another class mark out the calendar as February 1 to 26.
 function clash(extra = {}) {
   return {
-    courses: { Maths: ["S1", "S2", "S3"], History: ["S1", "S2"] },
+    courses: { Maths: ["S1", "S2", "S3"], History: ["S1", "S2"], Art: ["S9"] },
     work: [
       { id: "m", title: "Algebra", course: "Maths", type: "test", date: "2027-02-10" },
       { id: "h", title: "Rome", course: "History", type: "test", date: "2027-02-10" },
+      { id: "a1", title: "Colour", course: "Art", type: "quiz", date: "2027-02-01" },
+      { id: "a2", title: "Shade", course: "Art", type: "quiz", date: "2027-02-26" },
     ],
     closedDays: [],
     settings: DEFAULT_SETTINGS,
@@ -56,4 +59,10 @@ test("the plan fixes one clash with one move and leaves fixed work alone", () =>
 test("the plan makes no moves when nothing is wrong", () => {
   const school = moveWork(clash(), "m", "2027-02-16");
   assert.deepEqual(planMoves(school, { month: "2027-02", today: TODAY }), []);
+});
+
+test("dates after the last loaded work are not suggested", () => {
+  const school = moveWork(moveWork(clash(), "m", "2027-02-26"), "h", "2027-02-26");
+  const dates = rankDates(school, school.work[0], TODAY).map((option) => option.date);
+  assert.equal(dates.sort().at(-1), "2027-02-26");
 });

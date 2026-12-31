@@ -64,7 +64,7 @@ export function monthRows(month) {
 }
 
 export function formatDate(date, options = { weekday: "short", day: "numeric", month: "short" }) {
-  return new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(toTime(date));
+  return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(toTime(date));
 }
 
 // Today's date where the person is, not in UTC.
