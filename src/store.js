@@ -1,5 +1,7 @@
 // Holds the school, saves every change in this browser, and remembers how to undo.
 
+import { DEFAULT_SETTINGS } from "./load.js";
+
 const KEY = "crunchcast-school-v1";
 const UNDO_LIMIT = 50;
 
@@ -24,8 +26,8 @@ export function createStore(onChange) {
     restore() {
       try {
         const saved = JSON.parse(localStorage.getItem(KEY));
-        if (!saved?.courses || !saved.work || !saved.settings) return false;
-        school = saved;
+        if (!saved?.courses || !Array.isArray(saved.work) || !saved.settings?.points) return false;
+        school = { ...saved, closedDays: saved.closedDays ?? [], settings: { ...DEFAULT_SETTINGS, ...saved.settings } };
         return true;
       } catch {
         return false;

@@ -2,24 +2,14 @@
 // crunch. While work is selected, each day shows what moving it there does.
 
 import { formatDate, monthOf, monthRows } from "../dates.js";
-import { h, plural } from "./dom.js";
+import { groupWork } from "../load.js";
+import { describeChange, h, plural } from "./dom.js";
 
 // Four shades. The top shade is a quarter or more of the school.
 function shade(students, schoolSize) {
   if (students === 0) return 0;
   const share = students / schoolSize;
   return share < 0.05 ? 1 : share < 0.12 ? 2 : share < 0.25 ? 3 : 4;
-}
-
-// The same test for several classes is shown once: "Ratios quiz, Math 7A, 7B, 7C".
-function groupWork(work) {
-  const groups = new Map();
-  for (const item of work) {
-    const key = JSON.stringify([item.title, item.type, item.fixed]);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
-  }
-  return [...groups.values()];
 }
 
 // ["Math 7A", "Math 7B"] becomes "Math 7A, 7B"
@@ -67,7 +57,7 @@ function dayCell(date, app, report) {
   if (date === view.day) classes.push("open");
   if (work.length === 0) classes.push("empty");
 
-  const label = closed ? "No school" : students.length === 0 ? "" : view.student ? "Crunch" : String(students.length);
+  const label = closed ? (work.length ? "Move these" : "No school") : students.length === 0 ? "" : view.student ? "Crunch" : String(students.length);
   const spoken = closed ? "No school" : students.length ? `${plural(students.length, "student")} overloaded` : "Nobody overloaded";
   const allowDrop = (event) => { if (app.canDrop(date)) event.preventDefault(); };
   return h("div", {
@@ -103,7 +93,9 @@ export function showPreview(options, currentDate, suggested) {
     if (!cell) continue;
     const text = date === currentDate ? "now" : change === 0 ? "same" : `${change > 0 ? "+" : "−"}${Math.abs(change)}`;
     cell.classList.add(date === currentDate ? "is-now" : change < 0 ? (suggested.includes(date) ? "best" : "better") : change > 0 ? "worse" : "same");
-    cell.querySelector(".day-head").append(h("span", { class: "preview" }, text));
+    const head = cell.querySelector(".day-head");
+    head.append(h("span", { class: "preview" }, text));
+    head.setAttribute("aria-label", `${formatDate(date)}. ${date === currentDate ? "Current date" : `Moving here: ${describeChange(change)}`}`);
   }
 }
 

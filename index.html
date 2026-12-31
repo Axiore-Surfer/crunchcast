@@ -95,11 +95,12 @@
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <form id="settings-form" method="dialog">
       <h2 id="settings-title">Change the rule</h2>
-      <p class="soft">How heavy is each kind of work, and how much is fair across two days in a row?</p>
+      <p class="soft">How heavy is each kind of work, and how much is too much?</p>
       <label class="field">Quiz points <input type="number" id="points-quiz" min="0" max="10" required></label>
       <label class="field">Project points <input type="number" id="points-project" min="0" max="10" required></label>
       <label class="field">Test points <input type="number" id="points-test" min="0" max="10" required></label>
       <label class="field">Most points allowed <input type="number" id="limit" min="1" max="30" required></label>
+      <label class="tick"><input type="checkbox" id="count-day-before"> Count work due the day before too</label>
       <div class="actions">
         <button class="main">Save</button>
         <button type="button" class="close-dialog">Cancel</button>

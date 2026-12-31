@@ -1,7 +1,7 @@
 // Connects everything: loads the school, reacts to clicks, and redraws the page.
 
 import { addMonths, formatDate, isRealDate, isWeekend, monthOf, schoolDays, monthRows, today } from "./dates.js";
-import { allStudents, crunchReport, DEFAULT_SETTINGS } from "./load.js";
+import { allStudents, crunchReport, DEFAULT_SETTINGS, groupWork } from "./load.js";
 import { parseTable } from "./csv.js";
 import { CLASS_LIST_FIELDS, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
 import { createStore } from "./store.js";
@@ -13,19 +13,25 @@ import { drawPanel } from "./ui/panel.js";
 import { drawStudents, setUpStudents } from "./ui/students.js";
 
 const $ = (selector) => document.querySelector(selector);
+const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
 const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null };
 
 const store = createStore(() => draw());
+let opener; // id of the button that opened the panel
 
 // Everything the calendar and panel need: the data, what is open, and the actions.
 const app = {
   get school() { return store.school; },
-  today: today(),
+  get today() { return app.school?.isSample ? SAMPLE_TODAY : today(); },
   view: { page: "calendar", month: null, ...NOTHING_OPEN },
 
+  // Opening the panel moves the keyboard to it. Closing it goes back to where you were.
   open(what) {
+    if ($("#panel").hidden) opener = document.activeElement?.id;
     app.view = { ...app.view, ...NOTHING_OPEN, ...what };
     draw();
+    if ($("#panel").hidden) document.getElementById(opener)?.focus({ preventScroll: true });
+    else $("#panel h2").focus({ preventScroll: true });
   },
   closePanel: () => app.open({}),
   selectDay: (day) => app.open({ day }),
@@ -40,18 +46,18 @@ const app = {
   },
   showPlan() {
     const moves = planMoves(app.school, { month: app.view.month, today: app.today });
-    app.open({ plan: { moves, chosen: new Set(moves.map((move) => move.id)) } });
+    app.open({ plan: { moves, chosen: new Set(moves) } });
   },
-  togglePlanned(id) {
+  togglePlanned(move) {
     const { chosen } = app.view.plan;
-    if (!chosen.delete(id)) chosen.add(id);
+    if (!chosen.delete(move)) chosen.add(move);
     draw();
   },
   applyPlan() {
     const { moves, chosen } = app.view.plan;
-    const picked = moves.filter((move) => chosen.has(move.id));
+    const picked = moves.filter((move) => chosen.has(move));
     app.view = { ...app.view, ...NOTHING_OPEN };
-    changeAndTell(picked.reduce((school, move) => moveWork(school, [move.id], move.to), app.school), `Made ${plural(picked.length, "move")}`);
+    changeAndTell(picked.reduce((school, move) => moveWork(school, move.ids, move.to), app.school), `Made ${plural(picked.length, "move")}`);
   },
 
   // Why work can't go on this date, or null if it can.
@@ -87,7 +93,10 @@ const app = {
   },
   toggleClosed(day) {
     const { closedDays } = app.school;
-    store.change({ ...app.school, closedDays: closedDays.includes(day) ? closedDays.filter((other) => other !== day) : [...closedDays, day] });
+    const closing = !closedDays.includes(day);
+    store.change({ ...app.school, closedDays: closing ? [...closedDays, day] : closedDays.filter((other) => other !== day) });
+    const stranded = groupWork(app.school.work.filter((item) => item.date === day)).length;
+    if (closing && stranded) tell(`No school that day, so ${stranded === 1 ? "1 piece of work needs" : `${stranded} pieces of work need`} a new date.`);
   },
 
   startDraft(date) {
@@ -127,12 +136,15 @@ function drawHeadline(report) {
   $("#headline").textContent = students
     ? `${students} of ${report.schoolSize} students are overloaded in ${month}`
     : `Nobody is overloaded in ${month}`;
-  $("#subline").textContent = students ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded.` : "Every student's load stays within the limit.";
+  $("#subline").textContent = students ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded. Drag or select any test to see what another date would do.` : "Every student's load stays within the limit.";
+  const { skippedRows } = app.school;
+  if (skippedRows) $("#subline").textContent += ` ${plural(skippedRows, "row")} could not be read when loading, so ${skippedRows === 1 ? "it is" : "they are"} not counted.`;
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
   $("#find-moves").hidden = students === 0;
 }
 
 function draw() {
+  clearPreview();
   const { school, view } = app;
   // Undo can remove the thing that was open.
   if (view.workIds && app.selectedWork().length === 0) app.view = { ...view, ...NOTHING_OPEN };
@@ -155,8 +167,9 @@ function draw() {
 }
 
 function drawRule() {
-  const { limit, points } = app.school.settings;
-  $("#rule").textContent = `${app.school.isSample ? "Sample school, all students are made up. " : ""}The number on a day is how many students have more than ${limit} points due across that day and the day before. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.`;
+  const { limit, points, countDayBefore } = app.school.settings;
+  const span = countDayBefore ? "across that day and the day before" : "that day";
+  $("#rule").textContent = `${app.school.isSample ? "This is a sample school set in February 2027, and all students are made up. " : ""}The number on a day is how many students have more than ${limit} points due ${span}. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.`;
 }
 
 // ---- Messages ----
@@ -173,6 +186,13 @@ function changeAndTell(nextSchool, message) {
   const before = crunchReport(app.school).total;
   store.change(nextSchool);
   tell(`${message}: ${describeChange(crunchReport(nextSchool).total - before)}.`);
+}
+
+function undo() {
+  if (!store.canUndo) return;
+  app.view = { ...app.view, ...NOTHING_OPEN }; // what is open may not exist any more
+  store.undo();
+  tell("Undone.");
 }
 
 // ---- Loading schools ----
@@ -197,9 +217,10 @@ async function readSample() {
   return { courses, work: importWork(work, guessLayout(work, WORK_FIELDS), courses).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS, isSample: true };
 }
 
-function useLoaded(courses, work) {
-  openSchool({ courses, work, closedDays: [], settings: app.school.settings });
-  tell(`Loaded ${plural(allStudents(app.school).length, "student")} and ${plural(work.length, "deadline")}.`);
+function useLoaded(loaded) {
+  openSchool({ ...loaded, settings: app.school.settings });
+  const skipped = loaded.skippedRows ? ` ${plural(loaded.skippedRows, "row")} skipped.` : "";
+  tell(`Loaded ${plural(allStudents(app.school).length, "student")} and ${plural(loaded.work.length, "deadline")}.${skipped}`);
 }
 
 function download() {
@@ -211,8 +232,9 @@ function download() {
 // ---- Settings ----
 
 function openSettings() {
-  const { limit, points } = app.school.settings;
+  const { limit, points, countDayBefore } = app.school.settings;
   $("#limit").value = limit;
+  $("#count-day-before").checked = countDayBefore;
   for (const type of Object.keys(points)) $(`#points-${type}`).value = points[type];
   $("#settings-dialog").showModal();
 }
@@ -222,6 +244,7 @@ function saveSettings() {
   app.view = { ...app.view, ...NOTHING_OPEN };
   store.change({ ...app.school, settings: {
     limit: number("#limit"),
+    countDayBefore: $("#count-day-before").checked,
     points: { quiz: number("#points-quiz"), project: number("#points-project"), test: number("#points-test") },
   } });
 }
@@ -239,7 +262,7 @@ async function useSample() {
 
 $("#previous").onclick = () => showMonth(-1);
 $("#next").onclick = () => showMonth(1);
-$("#undo").onclick = () => store.undo();
+$("#undo").onclick = undo;
 $("#tab-calendar").onclick = () => app.showPage("calendar");
 $("#tab-students").onclick = () => app.showPage("students");
 setUpStudents(app);
@@ -255,8 +278,14 @@ $("#settings-form").onsubmit = saveSettings;
 document.querySelectorAll(".close-dialog").forEach((button) => { button.onclick = () => button.closest("dialog").close(); });
 document.addEventListener("keydown", (event) => {
   const typing = event.target.closest?.("input, select, textarea, dialog");
-  if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); store.undo(); }
+  if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); undo(); }
   if (event.key === "Escape" && !event.target.closest?.("dialog")) { $("#menu").open = false; app.closePanel(); }
+});
+
+// Another tab changed the school, so show the same thing here.
+window.addEventListener("storage", () => {
+  app.view = { ...app.view, ...NOTHING_OPEN };
+  if (store.restore()) draw();
 });
 
 try {

@@ -2,7 +2,7 @@
 // and is hidden when nothing is open.
 
 import { formatDate, monthOf } from "../dates.js";
-import { crunchReport } from "../load.js";
+import { crunchReport, groupWork } from "../load.js";
 import { moveWork, rankDates, suggestDates, tryDates } from "../suggest.js";
 import { classNames } from "./calendar.js";
 import { describeChange, h, plural } from "./dom.js";
@@ -10,7 +10,7 @@ import { describeChange, h, plural } from "./dom.js";
 const SUGGESTIONS = 3;
 
 function heading(text, app) {
-  return h("div", { class: "panel-head" }, h("h2", {}, text),
+  return h("div", { class: "panel-head" }, h("h2", { tabindex: "-1" }, text),
     h("button", { id: "close-panel", onclick: () => app.closePanel() }, "Close"));
 }
 
@@ -34,7 +34,9 @@ function studentPanel(app, report) {
     h("p", {}, days.length ? `${plural(days.length, "crunch day")} this month.` : "No crunch days this month."),
     days.map((day) => h("section", { class: "reason" },
       h("h3", {}, `${formatDate(day.date)}: ${day.load} points`),
-      h("ul", {}, day.work.map((item) => h("li", {}, `${item.course}, ${item.title}${item.date === day.date ? "" : " (day before)"}`))))),
+      h("ul", {}, day.work.map((item) => h("li", {},
+        h("button", { class: "link", id: `open-${day.date}-${item.id}`, onclick: () => app.selectWork([item.id]) }, `${item.course}, ${item.title}`),
+        item.date === day.date ? "" : " (day before)"))))),
   ];
 }
 
@@ -42,11 +44,15 @@ function dayPanel(app, report) {
   const { day } = app.view;
   const students = report.studentsByDay.get(day) ?? [];
   const closed = app.school.closedDays.includes(day);
+  const stranded = closed ? groupWork(app.school.work.filter((item) => item.date === day)) : [];
   return [
     heading(formatDate(day, { weekday: "long", month: "long", day: "numeric" }), app),
     h("p", {}, students.length
       ? `${plural(students.length, "student")} overloaded, counting work due this day and the day before.`
       : "Nobody is overloaded on this day."),
+    stranded.length > 0 && h("section", { class: "reason" }, h("h3", {}, "No school, so these need a new date"),
+      h("ul", {}, stranded.map((items) => h("li", {},
+        h("button", { class: "link", id: `open-${items[0].id}`, onclick: () => app.selectWork(items.map((item) => item.id)) }, `${items[0].title}, ${classNames(items)}`))))),
     h("div", { class: "codes" }, students.map((student) => h("button", { id: `code-${student}`, onclick: () => app.selectStudent(student) }, student))),
     h("div", { class: "actions" },
       !closed && h("button", { id: "try-here", class: "main", onclick: () => app.startDraft(day) }, "Try a new test here"),
@@ -75,7 +81,7 @@ function workPanel(app) {
       ? h("p", {}, "This date is fixed, so CrunchCast won't suggest moving it.")
       : options.length
         ? [h("h3", {}, "Better dates"), dateButtons(options, (date) => app.move(ids, date))]
-        : h("p", {}, "No date within a week is better."),
+        : h("p", {}, first.date < app.today ? "This has already happened, so there is nothing to move." : "No date within a week is better."),
     h("details", { class: "more" }, h("summary", { id: "more-options" }, "More options"),
       !first.fixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
         h("label", { class: "field" }, "Another date", dateInput), h("button", { id: "move-button" }, "Move")),
@@ -113,7 +119,7 @@ export function drawDraftResult(app) {
 
   const [chosen] = tryDates(app.school, [draft], [draft.date]);
   const better = rankDates(app.school, [draft], app.today)
-    .filter((option) => option.crunches < chosen.crunches)
+    .filter((option) => option.change < chosen.change)
     .slice(0, SUGGESTIONS)
     .map((option) => ({ ...option, text: option.change === 0 ? "adds no crunch days" : `adds ${plural(option.change, "crunch day")}` }));
   target.replaceChildren(
@@ -128,22 +134,33 @@ function planPanel(app, report) {
   const { moves, chosen } = app.view.plan;
   if (moves.length === 0) return [heading("Best moves", app), h("p", {}, "No single move would help this month.")];
 
-  const picked = moves.filter((move) => chosen.has(move.id));
-  const after = crunchReport(picked.reduce((school, move) => moveWork(school, [move.id], move.to), app.school));
+  // Make the ticked moves one at a time, to show what each one adds.
+  let school = app.school;
+  const effects = new Map();
+  for (const move of moves.filter((other) => chosen.has(other))) {
+    const items = school.work.filter((item) => move.ids.includes(item.id));
+    effects.set(move, tryDates(school, items, [move.to])[0]);
+    school = moveWork(school, move.ids, move.to);
+  }
+  const after = crunchReport(school);
   const inMonth = (result) => [...result.studentsByDay].filter(([date]) => monthOf(date) === app.view.month)
     .reduce((sum, [, students]) => sum + students.length, 0);
   return [
     heading("Best moves", app),
     h("p", { class: "soft" }, "Untick any that won't suit the teacher."),
+    app.school.closedDays.length === 0 && h("p", { class: "bad-news" }, "No holidays are marked yet. Select a day on the calendar to mark it as no school."),
     h("p", { class: "before-after" }, h("strong", {}, String(inMonth(report))), " crunch days now, ", h("strong", {}, String(inMonth(after))), " after"),
-    h("ul", { class: "moves" }, moves.map((move) => {
-      const item = app.school.work.find((other) => other.id === move.id);
+    h("ul", { class: "moves" }, moves.map((move, index) => {
+      const items = app.school.work.filter((item) => move.ids.includes(item.id));
+      const effect = effects.get(move);
       return h("li", {}, h("label", {},
-        h("input", { type: "checkbox", id: `move-${move.id}`, checked: chosen.has(move.id), onchange: () => app.togglePlanned(move.id) }),
-        h("span", {}, h("strong", {}, `${item.course}, ${item.title}`), h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}`))));
+        h("input", { type: "checkbox", id: `move-${index}`, checked: chosen.has(move), onchange: () => app.togglePlanned(move) }),
+        h("span", {}, h("strong", {}, `${items[0].title}, ${classNames(items)}`),
+          h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}`),
+          effect && h("small", {}, `${describeChange(effect.change)}. ${whoIsAffected(effect)}`))));
     })),
-    h("button", { class: "main", id: "apply-plan", disabled: picked.length === 0, onclick: () => app.applyPlan() },
-      picked.length === 1 ? "Make this move" : `Make these ${picked.length} moves`),
+    h("button", { class: "main", id: "apply-plan", disabled: effects.size === 0, onclick: () => app.applyPlan() },
+      effects.size === 1 ? "Make this move" : `Make these ${effects.size} moves`),
   ];
 }
 
