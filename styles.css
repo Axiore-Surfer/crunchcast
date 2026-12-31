@@ -7,8 +7,9 @@
   --line: light-dark(#dededa, #3a3a37);
   --ink: light-dark(#1b1b1a, #f1f1ee);
   --soft: light-dark(#61615d, #a9a9a3);
-  --accent: #ffc62b; /* only for the main button and the logo */
-  --on-accent: #1b1b1a;
+  --accent: #2f5fd0; /* only for the main button and the logo */
+  --accent-hover: #244da9;
+  --on-accent: #ffffff;
   --focus: light-dark(#1f6fd0, #7db5f5);
   /* one hue, faint to strong: how many students are overloaded */
   --heat-1: light-dark(#fdeeeb, #2f2120);
@@ -41,7 +42,7 @@ button, summary { min-height: 44px; padding: 8px 16px; border: 0; border-radius:
 button:hover, summary:hover { background: var(--line); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.main { background: var(--accent); color: var(--on-accent); }
-button.main:hover:not(:disabled) { background: #f2b500; }
+button.main:hover:not(:disabled) { background: var(--accent-hover); }
 button.quiet { background: none; color: var(--soft); }
 button.quiet:hover { color: var(--ink); text-decoration: underline; }
 button.icon { display: grid; place-items: center; width: 44px; padding: 0; background: none; }
