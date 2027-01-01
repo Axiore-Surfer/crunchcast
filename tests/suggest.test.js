@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseTable } from "../src/csv.js";
 import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../src/importer.js";
-import { schoolDays } from "../src/dates.js";
+import { schoolDays, schoolDaysBetween } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork, TWO_TESTS } from "../src/load.js";
 import { findSwap, isBetterMove, planDay, planMonth, planMoves } from "../src/plan.js";
 import { findHighlights } from "../src/highlights.js";
@@ -521,6 +521,48 @@ test("the best move stays the best one when a no-school day leaves other work wi
       if (items[0].date < "2027-02" || items[0].date > "2027-02-28" || items.some((item) => item.fixed)) continue;
       const [option] = suggestDates(closed, items, SAMPLE_TODAY);
       if (option?.date.startsWith("2027-02")) assert.ok(best(closed) <= option.change, `${day}: ${items[0].title}`);
+    }
+  }
+});
+
+test("a finished plan keeps every promise, on random schools with days off and classes that don't meet daily", () => {
+  let seed = 11;
+  const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
+  const closedDays = ["2027-03-15"]; // a Monday
+  const days = schoolDays("2027-03-01", "2027-03-26", []);
+  const wholeMonth = schoolDays("2027-03-01", "2027-03-31", closedDays);
+  const today = "2027-02-20";
+  for (let round = 0; round < 24; round += 1) {
+    const names = ["Math", "English", "Science", "History", "Art", "Gym", "Music", "French"];
+    const courses = Object.fromEntries(names.map((name) => [name, /** @type {string[]} */ ([])]));
+    for (let student = 0; student < 40; student += 1)
+      for (const name of names) if (random(2)) courses[name].push(`S${student}`);
+    const meets = { Math: [1], Art: [1, 3] };
+    const meetingDays = (/** @type {string} */ course, all = days) =>
+      all.filter((day) => (meets[course] ?? [1, 2, 3, 4, 5]).includes(new Date(day).getUTCDay()));
+    const work = Array.from({ length: 22 }, (_, index) => {
+      const course = index === 0 ? "Math" : names[random(names.length)];
+      const dates = meetingDays(course);
+      const type = ["quiz", "project", "test"][random(3)];
+      return {
+        id: `w${index}`,
+        title: `T${index}`,
+        course,
+        type,
+        date: index === 0 ? closedDays[0] : dates[random(dates.length)],
+      };
+    });
+    const school = { courses, work, closedDays, meets, settings: DEFAULT_SETTINGS };
+    const { steps } = planMonth(school, { month: "2027-03", today });
+    const after = steps.reduce(applyStep, school);
+    const moved = after.work.filter((item) => item.date !== work.find(({ id }) => id === item.id)?.date);
+    assert.ok(moved.length <= 7 && steps.flat().length === moved.length);
+    for (const item of after.work)
+      assert.ok(item.date !== closedDays[0], `round ${round}: ${item.title} was left behind`);
+    for (const item of moved) {
+      const old = work.find(({ id }) => id === item.id)?.date ?? "";
+      assert.ok(meetingDays(item.course, wholeMonth).includes(item.date));
+      if (item.date < old) assert.ok(schoolDaysBetween(old, item.date, closedDays) <= DEFAULT_SETTINGS.maxEarlier);
     }
   }
 });

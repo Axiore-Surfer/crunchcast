@@ -246,21 +246,40 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
     const options = { month, today, unwanted, skip: [...taken, ...idsOf(first)] };
     const finish = (/** @type {Move[]} */ moves) => {
       const steps = inOrder(school, picks, [...(swap ? [first] : []), ...moves.map((move) => [move])]);
-      return { moves, steps, left: crunchReport(steps.reduce(applyStep, school)).total };
+      const after = steps.reduce(applyStep, school);
+      const stranded = strandedWork(after, { month, today }).length;
+      return { moves, steps, stranded, left: crunchReport(after).total };
     };
-    const { steps, left } = searchMoves(applyStep(start, first), { ...options, maxMoves: room - first.length }, finish);
-    return { swap: steps.includes(first) ? swap : null, steps, left };
+    const plan = searchMoves(applyStep(start, first), { ...options, maxMoves: room - first.length }, finish);
+    return { ...plan, swap: plan.steps.includes(first) ? swap : null };
   };
   const swap = room < 2 ? null : findSwap(start, { month, today, skip: taken, unwanted });
   const single = planFrom(null);
   const plans = [single, ...(swap ? [planFrom(swap)] : [])];
   const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
-  const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
+  const [best] = plans.sort((a, b) => comparePlans(a, b) || tests(a) - tests(b));
   return { swap: best.swap, steps: best.steps, tradeSaves: single.left - best.left };
 }
 
-/** @typedef {{ moves: Move[], steps: Step[], left: number }} Finished a plan in order, and the overloaded days it leaves */
+/** A plan in order, the tests it leaves on a no-school day, and the overloaded days it leaves.
+ * @typedef {{ moves: Move[], steps: Step[], stranded: number, left: number }} Finished */
 /** @typedef {{ month: string, today: string, skip: string[], unwanted: Set<string>, maxMoves: number }} SearchOptions */
+
+// Tests this month that are still on a no-school day and could be moved.
+/**
+ * @param {School} school
+ * @param {{ month: string, today: string }} options
+ */
+export function strandedWork(school, { month, today }) {
+  const onDaysOff = school.work.filter((item) => school.closedDays.includes(item.date) && monthOf(item.date) === month);
+  return groupWork(onDaysOff, school.courses).filter(
+    (items) => items[0].date >= today && !items.some((item) => item.fixed),
+  );
+}
+
+// A test on a no-school day can't happen at all, so getting it off there counts before anything else.
+const comparePlans = (/** @type {Finished} */ a, /** @type {Finished} */ b) =>
+  a.stranded - b.stranded || a.left - b.left;
 
 // Always taking the best next move can lead to a dead end. So this starts again a few times, each
 // time without one of the moves it took first, and keeps the best plan of all. "finish" puts a
@@ -277,10 +296,10 @@ function searchMoves(school, options, finish) {
   const restarts = Math.min(MOST_RESTARTS, Math.floor(WORK_FOR_RESTARTS / size));
   let best = improve(school, finish(first), options, finish);
   for (const { ids, to } of first.slice(0, restarts)) {
-    if (best.left === 0) break;
+    if (best.left === 0 && best.stranded === 0) break;
     const others = { ...options, unwanted: new Set([...options.unwanted, moveKey(ids, to)]) };
     const next = improve(school, finish(planMoves(school, others)), others, finish);
-    if (next.left < best.left) best = next;
+    if (comparePlans(next, best) < 0) best = next;
   }
   return best;
 }
@@ -311,8 +330,10 @@ function stepsToKeep(school, voted, { month, today, skip }) {
   let plan = school;
   for (const step of voted) {
     const busy = new Set([...skip, ...idsOf(kept.flat())]);
-    if (kept.flat().length + step.length > MOST_TESTS || idsOf(step).some((id) => busy.has(id))) continue;
-    if (planProblem(plan, step, today)) continue;
+    if (idsOf(step).some((id) => busy.has(id)) || planProblem(plan, step, today)) continue;
+    // Votes don't take the room that tests on a no-school day need.
+    const urgent = strandedWork(applyStep(plan, step), { month, today }).length;
+    if (kept.flat().length + step.length + urgent > MOST_TESTS) continue;
     const effect = rateStep(plan, step);
     if (!step.some((move) => move.from.startsWith(month)) || !isBetter(effect) || effect.heavy > 0) continue;
     kept.push(step);
@@ -367,7 +388,7 @@ function improve(school, plan, options, finish) {
       maxMoves: options.maxMoves - others.length,
     });
     const next = finish([...others, ...more]);
-    if (next.left < plan.left) return improve(school, next, options, finish); // go over the new plan
+    if (comparePlans(next, plan) < 0) return improve(school, next, options, finish); // go over the new plan
   }
   return plan;
 }

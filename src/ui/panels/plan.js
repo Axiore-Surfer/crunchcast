@@ -2,8 +2,8 @@
 
 import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf, monthRows } from "../../dates.js";
-import { crunchReport, TWO_TESTS } from "../../load.js";
-import { followPlan, MOST_TESTS, stepKey } from "../../plan.js";
+import { classNames, crunchReport, TWO_TESTS } from "../../load.js";
+import { followPlan, MOST_TESTS, stepKey, strandedWork } from "../../plan.js";
 import { includesChange, isBusyDay, objectionsIn } from "../../votes.js";
 import { applyStep } from "../../suggest.js";
 import { weekChange } from "../../weeks.js";
@@ -243,6 +243,17 @@ function tradePicture(/** @type {App} */ app, /** @type {Step} */ step) {
   );
 }
 
+// Tests that stay on a no-school day, because no date fits or their move isn't ticked.
+function onDaysOff(/** @type {App} */ app, /** @type {School} */ after) {
+  return strandedWork(after, { month: app.view.month, today: app.today }).map((items) =>
+    h(
+      "p",
+      { class: "bad-news" },
+      `${items[0].title} (${classNames(items)}) would stay on ${formatDate(items[0].date)}, when there is no school. Select it to choose a date.`,
+    ),
+  );
+}
+
 export function planPanel(/** @type {App} */ app) {
   const { month } = app.view;
   const plan = app.openedPlan();
@@ -302,6 +313,7 @@ export function planPanel(/** @type {App} */ app) {
     ),
     isTrade && tradePicture(app, steps[0]),
     !planDay && !isTrade && underTwoTests(app.school, after, scope),
+    !planDay && !isTrade && onDaysOff(app, after),
     votes,
     warnings(app, picked).map((text) => h("p", { class: "bad-news", role: "status" }, text)),
     later,
