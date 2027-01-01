@@ -43,7 +43,7 @@ function shorten(/** @type {string} */ text) {
   return start.includes(", ") ? `${start.slice(0, start.lastIndexOf(", "))}, and more` : `${start}…`;
 }
 
-// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near, busy }.
+// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near, busy, shifted }.
 // It is stored as a plain list to keep the link and its QR code small.
 /**
  * @param {string} page
@@ -65,6 +65,7 @@ export function askLink(page, ask) {
     picked = 0,
     near = [],
     busy = 0,
+    shifted = 0,
   } = ask;
   return `${page}#ask=${pack([
     id,
@@ -81,6 +82,7 @@ export function askLink(page, ask) {
     roughly(picked),
     near.map(([date, name, count]) => [date, shorten(name), roughly(count)]),
     roughly(busy),
+    roughly(shifted),
   ])}`;
 }
 
@@ -161,11 +163,12 @@ const READERS = {
     picked = 0,
     near = [],
     busy = 0,
+    shifted = 0,
   ]) {
     const valid =
       [id, title, classes, swap].every(isText) &&
       areDates([from, to]) &&
-      [helped, hurt, wanted, picked, busy].every(isCount) &&
+      [helped, hurt, wanted, picked, busy, shifted].every(isCount) &&
       areDates(dates) &&
       Array.isArray(near) &&
       near.length <= 20 &&
@@ -187,6 +190,7 @@ const READERS = {
           picked,
           near,
           busy,
+          shifted,
         }
       : null;
   },
@@ -207,7 +211,7 @@ const TYPES = ["quiz", "project", "test"];
 
 /** A test, and an offer, as the link holds them. See calendarLink.
  * @typedef {[string, number, number, ...number[]]} PackedTest
- * @typedef {[string, number, [number, number][], number?, number?, number?, number?]} PackedOffer */
+ * @typedef {[string, number, [number, number][], number?, number?, number?, number?, number?]} PackedOffer */
 
 // Squeezes bytes smaller, or back again, with the browser's own zip tools.
 /**
@@ -221,7 +225,7 @@ async function zip(bytes, Stream) {
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
 // [id, its day, [[test number, new day], ...], students it helps, students who picked it, 1 if a
-// student thought of it or 2 if its teachers are being asked, students it hurts]. After those come the moves students may suggest, one list for each test:
+// student thought of it or 2 if its teachers are being asked, students it hurts, students who are busy then]. After those come the moves students may suggest, one list for each test:
 // [days later, students it helps, students it hurts, days later, ...], and the classes that don't
 // meet every day, as [class number, ...days], and [days in the rotation, an A day] or 0. Class lists are left out.
 /**
@@ -255,7 +259,7 @@ export async function calendarLink(page, school, offers = [], open = []) {
     rows,
     closedDays,
     [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type]), weekLimit],
-    offers.map(({ id, date, step, helped = 0, hurt = 0, picks = 0, own, asked }) => [
+    offers.map(({ id, date, step, helped = 0, hurt = 0, picks = 0, busy = 0, own, asked }) => [
       id,
       dayOf(date),
       step.map((move) => [numberOf(move), dayOf(move.to)]),
@@ -263,6 +267,7 @@ export async function calendarLink(page, school, offers = [], open = []) {
       roughly(picks),
       asked ? 2 : own ? 1 : 0,
       roughly(hurt),
+      roughly(busy),
     ]),
     isSample ? 1 : 0,
     tests.map(([item]) =>
@@ -300,11 +305,12 @@ export async function readCalendar(/** @type {string} */ text) {
           isText(title) && TYPES[type] && isDay(day) && taken.every((index) => classes[index]),
       ) &&
       offers.every(
-        ([id, day, moves, helped = 0, picks = 0, , hurt = 0]) =>
+        ([id, day, moves, helped = 0, picks = 0, , hurt = 0, busy = 0]) =>
           isText(id) &&
           isCount(helped) &&
           isCount(picks) &&
           isCount(hurt) &&
+          isCount(busy) &&
           isDay(day) &&
           moves.length > 0 &&
           moves.every(([test, to]) => rows[test] && isDay(to)),
@@ -332,13 +338,14 @@ export async function readCalendar(/** @type {string} */ text) {
         weekLimit,
         maxEarlier: 0,
       },
-      offers: offers.map(([id, day, moves, helped = 0, picks = 0, own = 0, hurt = 0]) => ({
+      offers: offers.map(([id, day, moves, helped = 0, picks = 0, own = 0, hurt = 0, busy = 0]) => ({
         id,
         date: dateOf(day),
         moves: moves.map(([test, to]) => ({ test, to: dateOf(to) })),
         helped,
         hurt,
         picks,
+        busy,
         own: own === 1,
         asked: own === 2,
       })),

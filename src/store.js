@@ -75,7 +75,7 @@ export function repair(/** @type {any} */ saved) {
         Array.isArray(ask.replyDates) &&
         Array.isArray(ask.dates) &&
         [ask.from, ask.to, ...ask.replyDates, ...ask.dates].every(isDate) &&
-        [ask.helped, ask.hurt, ask.wanted ?? 0, ask.picked ?? 0, ask.busy ?? 0].every(isCount) &&
+        [ask.helped, ask.hurt, ask.wanted ?? 0, ask.picked ?? 0, ask.busy ?? 0, ask.shifted ?? 0].every(isCount) &&
         (ask.swap === null || isText(ask.swap ?? "")) &&
         (ask.type === undefined || types.includes(ask.type)) &&
         Array.isArray(ask.near ?? []) &&

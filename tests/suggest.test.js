@@ -456,3 +456,37 @@ test("the plan for the sample helps under other rules too, as the README says", 
     assert.deepEqual(counts, [now, after], JSON.stringify(rule));
   }
 });
+
+test("students whose overloaded day only moves are counted, both ways of rating a move", () => {
+  // S1 and S2 have two tests on the 10th. On the 16th they have another one already.
+  const school = clash();
+  school.work.push({ id: "x", title: "Essay", course: "History", type: "test", date: "2027-02-16" });
+  const [option] = tryDates(school, [school.work[0]], ["2027-02-16"]);
+  const step = [{ ids: ["m"], from: "2027-02-10", to: "2027-02-16" }];
+  for (const { change, helped, hurt, shifted } of [option, rateStep(school, step)])
+    assert.deepEqual([change, helped, hurt, shifted], [0, 0, 0, 2]);
+});
+
+test("a plan never adds days with more than two tests' worth, on random schools", () => {
+  let seed = 7;
+  const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
+  const days = schoolDays("2027-02-01", "2027-02-28", []);
+  const heaviest = (school) => crunchReport({ ...school, settings: { ...DEFAULT_SETTINGS, ...TWO_TESTS } }).total;
+  for (let round = 0; round < 12; round += 1) {
+    const courses = {};
+    for (let student = 0; student < 60; student += 1)
+      for (const subject of ["Math", "English", "Science", "History", "Art", "Gym", "Spanish"])
+        (courses[`${subject} ${6 + (student % 3)}`] ??= []).push(`S${student}`);
+    const names = Object.keys(courses);
+    const work = Array.from({ length: 45 }, (_, index) => ({
+      id: `w${index}`,
+      title: `T${index}`,
+      course: names[random(names.length)],
+      type: ["quiz", "project", "test"][random(3)],
+      date: days[random(days.length)],
+    }));
+    const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS };
+    const planned = planMonth(school, { month: "2027-02", today: TODAY }).steps.reduce(applyStep, school);
+    assert.ok(heaviest(planned) <= heaviest(school));
+  }
+});

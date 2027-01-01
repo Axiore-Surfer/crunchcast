@@ -56,7 +56,7 @@ export function makeAsks(school, steps, today, describe, votesOf = () => ({ pick
   return steps.flatMap((step) => {
     const alone = rateStep(school, step, now);
     const together = !isBetter(alone);
-    const { helped, hurt } = together ? rateStep(planned, step) : alone;
+    const { helped, hurt, shifted } = together ? rateStep(planned, step) : alone;
     const base = together ? planned : school;
     const everyone = together ? pointsByStudent(planned) : now;
     planned = applyStep(planned, step);
@@ -74,6 +74,7 @@ export function makeAsks(school, steps, today, describe, votesOf = () => ({ pick
         type,
         helped,
         hurt,
+        shifted,
         together,
         swap: other && `${other.title} (${other.classes})`,
         dates: otherDates(base, step, index, today, everyone),
@@ -378,8 +379,8 @@ export function keepDate(school, ask) {
   return kept.length > 0 ? addAsks(fixed, kept) : fixed;
 }
 
-function onlyCounts(/** @type {Effect} */ { helped, hurt }) {
-  return { helped, hurt };
+function onlyCounts(/** @type {Effect} */ { helped, hurt, shifted }) {
+  return { helped, hurt, shifted };
 }
 
 // ---- Keeping links alive ----

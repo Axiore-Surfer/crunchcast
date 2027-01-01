@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { addDays } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
 import { planMonth } from "../src/plan.js";
-import { applyStep, nearbyDates } from "../src/suggest.js";
+import { applyStep, nearbyDates, rateStep } from "../src/suggest.js";
 import { weekChange } from "../src/weeks.js";
 
 const TODAY = "2027-01-20";
@@ -36,14 +36,15 @@ function smallSchool(random) {
   return { courses, work, closedDays, settings: { ...DEFAULT_SETTINGS, maxEarlier: 5 } };
 }
 
-// The fewest overloaded days any plan leaves, by trying every date for every test.
+// The fewest overloaded days any plan that keeps the same limits leaves, by trying every date for every test.
 function perfectTotal(school) {
   let fewest = Infinity;
   const tryFrom = (index, step) => {
     if (fewest === 0) return;
     const item = school.work[index];
     if (!item) {
-      if (weekChange(school, step) <= 0) fewest = Math.min(fewest, crunchReport(applyStep(school, step)).total);
+      const isAllowed = weekChange(school, step) <= 0 && rateStep(school, step).heavy <= 0;
+      if (isAllowed) fewest = Math.min(fewest, crunchReport(applyStep(school, step)).total);
       return;
     }
     tryFrom(index + 1, step);

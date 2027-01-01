@@ -25,8 +25,10 @@
  * @typedef {Move[]} Step */
 
 /** What a change does. "change" counts crunch days and "above" counts points over the limit, so below
- * zero is better. The others count students: with fewer crunch days, with more, and with lighter ones.
- * @typedef {{ change: number, above: number, helped: number, hurt: number, eased: number }} Effect */
+ * zero is better. The others count students: with fewer crunch days, with more, with lighter ones, and with
+ * as many as before but on another date. "heavy" counts days with more than two tests' worth, which
+ * are the worst there are.
+ * @typedef {{ change: number, above: number, helped: number, hurt: number, eased: number, shifted: number, heavy: number }} Effect */
 
 /** What putting work on one date does. See tryDates.
  * @typedef {Effect & { date: string, piled: number, worst: number }} DateOption */
@@ -38,12 +40,12 @@
  * @typedef {[string, string, number]} Due */
 
 /** A question for a teacher, and their answer once it arrives.
- * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, swap: string | null,
+ * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, shifted?: number, swap: string | null,
  *   dates: string[], together: boolean, wanted: number, picked?: number, busy?: number, type?: WorkType, near?: Due[], reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
 
 /** A change students can vote for, to make one day lighter. "own" means a student thought of it,
  * and "asked" that its teachers are being asked already.
- * @typedef {{ id: string, date: string, step: Step, helped?: number, hurt?: number, picks?: number, own?: boolean, asked?: boolean }} Offer */
+ * @typedef {{ id: string, date: string, step: Step, helped?: number, hurt?: number, picks?: number, busy?: number, own?: boolean, asked?: boolean }} Offer */
 
 /** A move students may suggest, as counts of students it helps and hurts.
  * @typedef {{ id: string, date: string, helped: number, hurt: number }} OpenMove */
@@ -99,13 +101,14 @@
  *   setScope: (id: string) => void,
  *   selectedWork: () => Work[],
  *   changeSettings: (settings: Settings, rotation?: Rotation | null) => void,
- *   changeAndTell: (next: School, message: string) => void,
+ *   changeAndTell: (next: School, message: string, warning?: string) => void,
  *   undo: () => void,
  *   showPlan: (options?: { laterOnly?: boolean, withVotes?: boolean }) => unknown,
  *   followVotes: (isOn: boolean) => void,
  *   refusedOffers: () => Vote[],
  *   lightenDay: (day: string) => unknown,
  *   planOffer: (offer: Offer, picks: number) => void,
+ *   planSteps: (steps: Step[]) => void,
  *   planTrade: (swap: Swap) => void,
  *   lookForTrade: (ids: string[]) => unknown,
  *   isAsked: (step: Step) => boolean,

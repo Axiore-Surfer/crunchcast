@@ -1,11 +1,11 @@
 // Checks the numbers in the README about how good and how fast plans are: npm run bench
-// The schools are made up at random, but the same ones every time. It takes a minute or two.
+// The schools are made up at random, but the same ones every time. It takes about four minutes.
 
 import { addDays, isWeekend } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
 import { planMonth } from "../src/plan.js";
 import { addOffers, makeOffers, requestId } from "../src/requests.js";
-import { applyStep, nearbyDates } from "../src/suggest.js";
+import { applyStep, nearbyDates, rateStep } from "../src/suggest.js";
 import { planWithVotes } from "../src/votes.js";
 import { weekChange } from "../src/weeks.js";
 
@@ -18,8 +18,9 @@ const CLOSED = "2027-02-15";
 const MOST_MOVES = 7;
 const TYPES = /** @type {const} */ (["quiz", "project", "test"]);
 
-let last = 3;
-const random = (/** @type {number} */ below) => (last = (last * 16807) % 2147483647) % below;
+const numbersFrom = (/** @type {number} */ last) => (/** @type {number} */ below) =>
+  (last = (last * 16807) % 2147483647) % below;
+let random = numbersFrom(3);
 /** @template T @param {readonly T[]} list */
 const oneOf = (list) => list[random(list.length)];
 
@@ -65,6 +66,8 @@ function slowSearch(/** @type {School} */ school) {
       dates: nearbyDates(school, items[0].date, TODAY),
     }))
     .filter(({ dates }) => dates.length > 1);
+  const old = random;
+  random = numbersFrom(5); // its own numbers, so the schools stay the same however it searches
   let fewest = totalOf(school);
   for (let run = 0; run < 3; run++) {
     /** @type {Map<number, string>} */
@@ -79,29 +82,30 @@ function slowSearch(/** @type {School} */ school) {
         next.set(index, oneOf(groups[index].dates));
       }
       const step = [...next].map(([number, to]) => ({ ...groups[number], to })).filter(({ from, to }) => from !== to);
-      if (weekChange(school, step) > 0) continue;
+      if (weekChange(school, step) > 0 || rateStep(school, step).heavy > 0) continue;
       const total = after(school, [step]);
       if (total > left && random(1e6) / 1e6 > Math.exp((left - total) / (tries / 2000 + 0.05))) continue;
       [plan, left] = [next, total];
       fewest = Math.min(fewest, left);
     }
   }
+  random = old;
   return fewest;
 }
 
 const february = daysOf("2027-02-01", 28);
 let [now, planned, slow] = [0, 0, 0];
-for (let count = 0; count < 40; count++) {
+for (let count = 0; count < 100; count++) {
   const school = makeSchool(20 + random(20), 12 + random(10), 1, february);
   const left = after(school, planMonth(school, { month: MONTH, today: TODAY }).steps);
   now += totalOf(school);
   planned += left;
   slow += Math.min(left, slowSearch(school));
 }
-console.log(`40 small schools: ${now} overloaded days. Plans leave ${planned}. The slow search leaves ${slow}.`);
-const MOST_LEFT = 30;
+console.log(`100 small schools: ${now} overloaded days. Plans leave ${planned}. The slow search leaves ${slow}.`);
+const MOST_LEFT = 55;
 if (planned > MOST_LEFT) {
-  console.error(`Plans used to leave 27. Above ${MOST_LEFT}, something made them worse.`);
+  console.error(`Plans used to leave 50. Above ${MOST_LEFT}, something made them worse.`);
   process.exitCode = 1;
 }
 

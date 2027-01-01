@@ -43,12 +43,11 @@ export function makeOffers(school, { today, skip = [] }) {
   return worst.flatMap(([date], index) => {
     const count = isBig ? OFFERS_IN_A_BIG_SCHOOL : ALL_OPTIONS;
     const options = dayOptions(school, date, { today, skip, count, withSwap: index < DAYS_WITH_TRADES });
-    return (isBig ? options : somethingForEveryone(school, date, options, everyone)).map(({ step, helped, hurt }) => ({
+    return (isBig ? options : somethingForEveryone(school, date, options, everyone)).map(({ step, ...effect }) => ({
       id: known.get(keyOf({ date, step })) ?? newId().slice(0, 5),
       date,
       step,
-      helped,
-      hurt,
+      ...countsOf(effect),
     }));
   });
 }
@@ -133,6 +132,7 @@ const countPhones = (/** @type {Request[]} */ requests) => new Set(requests.map(
 export function picksFor(school, offer) {
   return countVoters(school, offer).picks;
 }
+export const busyFor = (/** @type {School} */ school, /** @type {Offer} */ offer) => countVoters(school, offer).busy;
 
 // How many students asked for a lighter day, and how many wrote at all.
 export function countStudents(/** @type {School} */ school) {
@@ -160,7 +160,7 @@ export function openMoves(school, { today, skip = [] }) {
       return tryDates(school, items, nearbyDates(school, from, today), everyone)
         .filter(({ date, helped }) => date !== from && helped > 0)
         .filter(({ date }) => !planProblem(school, [{ ids, from, to: date }], today))
-        .map(({ date, helped, hurt }) => ({ id: ids[0], date, helped, hurt }));
+        .map(({ date, ...effect }) => ({ id: ids[0], date, ...countsOf(effect) }));
     });
 }
 
@@ -188,7 +188,11 @@ function offerFrom(school, date, { title, course, from, to }, today) {
   };
 }
 
-const countsOf = (/** @type {import("./types.js").Effect} */ { helped, hurt }) => ({ helped, hurt });
+// What students see: how many it helps, and how many get an overloaded day they don't have now.
+const countsOf = (/** @type {{ helped: number, hurt: number, shifted: number }} */ { helped, hurt, shifted }) => ({
+  helped,
+  hurt: hurt + shifted,
+});
 
 const IDEAS_SHARED = 6;
 

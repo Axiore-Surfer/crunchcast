@@ -96,7 +96,7 @@ function bestMove(school, items, { month, today, everyone, unwanted = new Set() 
   const options = rankDates(school, items, today, everyone).filter(
     (choice) =>
       choice.date.startsWith(month) &&
-      (urgent || isBetter(choice)) &&
+      (urgent || (isBetter(choice) && choice.heavy <= 0)) && // a light day isn't worth a terrible one
       !unwanted.has(
         moveKey(
           items.map((item) => item.id),
@@ -194,7 +194,7 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
       if (!canBringForward(school, later, sooner, today)) continue; // one half always comes forward
       if (classWithoutLesson(school, first, b) || classWithoutLesson(school, second, a)) continue;
       if (isUnsure(school, a) || isUnsure(school, b)) continue;
-      const { change } = rateMoves(
+      const { change, heavy } = rateMoves(
         school,
         [
           { items: first, from: a, to: b },
@@ -202,7 +202,7 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
         ],
         everyone,
       );
-      if (change < 0) swaps.push({ change, pair: [first, second] });
+      if (change < 0 && heavy <= 0) swaps.push({ change, pair: [first, second] });
     }
   }
   swaps.sort((a, b) => a.change - b.change);
@@ -312,7 +312,8 @@ function stepsToKeep(school, voted, { month, today, skip }) {
     const busy = new Set([...skip, ...idsOf(kept.flat())]);
     if (kept.flat().length + step.length > MOST_TESTS || idsOf(step).some((id) => busy.has(id))) continue;
     if (planProblem(plan, step, today)) continue;
-    if (!step.some((move) => move.from.startsWith(month)) || !isBetter(rateStep(plan, step))) continue;
+    const effect = rateStep(plan, step);
+    if (!step.some((move) => move.from.startsWith(month)) || !isBetter(effect) || effect.heavy > 0) continue;
     kept.push(step);
     plan = applyStep(plan, step);
   }

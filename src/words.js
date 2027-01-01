@@ -19,11 +19,16 @@ export function describeEffect(
   return change === 0 && above < 0 ? `a lighter day for ${plural(eased, "student")}` : describeChange(change);
 }
 
-// Who it helps, as { helped, hurt }.
-export function whoIsAffected(/** @type {{ helped: number, hurt: number }} */ { helped, hurt }) {
-  if (helped) return `Better for ${plural(helped, "student")}, worse for ${hurt || "nobody"}`;
-  return hurt ? `Worse for ${plural(hurt, "student")}` : "Nobody gets more overloaded days";
+// Who it helps, as { helped, hurt, shifted }.
+export function whoIsAffected(
+  /** @type {{ helped: number, hurt: number, shifted: number }} */ { helped, hurt, shifted },
+) {
+  const moved = shifted ? `. For ${plural(shifted, "student")}, the overloaded day only moves` : "";
+  if (helped) return `Better for ${plural(helped, "student")}, worse for ${hurt || "nobody"}${moved}`;
+  return `${hurt ? `Worse for ${plural(hurt, "student")}` : "Nobody gets more overloaded days"}${moved}`;
 }
+
+export const capital = (/** @type {string} */ text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 // Why students are against a change: "it would overload 9 of the students who wrote, and 7 have a
 // game, show or trip then".
