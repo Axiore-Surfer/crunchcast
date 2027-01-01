@@ -1,0 +1,7 @@
+{
+  "extends": "./jsconfig.json",
+  "compilerOptions": {
+    "noImplicitAny": true
+  },
+  "include": ["src/dates.js", "src/load.js", "src/suggest.js", "src/plan.js", "src/my-days.js", "src/holidays.js"]
+}

@@ -11,7 +11,7 @@
     "test:browser": "node tests/browser.mjs",
     "sample": "node scripts/make-sample.js",
     "lint": "eslint . && prettier --check .",
-    "types": "tsc -p jsconfig.json",
+    "types": "tsc -p jsconfig.json && tsc -p jsconfig.core.json",
     "format": "prettier --write ."
   },
   "devDependencies": {
