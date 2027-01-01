@@ -27,21 +27,22 @@ npm run test:browser
 
 [GitHub Actions](.github/workflows/test.yml) runs all of it on every push.
 
-It opens with a made-up sample school of 120 students, 20 of whom have voted. To use your own, press **Use my own school** and paste two tables from Excel or Google Sheets: your class lists, then your tests and projects. Each step has an example spreadsheet to fill in, and you can skip the second and add tests by hand. **How it works** explains the page in three steps. CrunchCast guesses which column is which, and you can correct it. It reads most date styles, understands words like "midterm" or "lab report", understands a separate section or period column and work for "all" classes, asks whether the school is closed on US holidays, asks about every type and class it doesn't know before it loads anything, and says beside the headline when rows were left out. CSV files like the ones in [`data/sample`](data/sample) work too. Excel workbooks don't open directly, so paste the cells or save as CSV.
+It opens with a made-up sample school of 120 students, 20 of whom have voted. To use your own, press **Use my own school** and paste two tables from Excel or Google Sheets: your class lists, then your tests and projects. Each step has an example spreadsheet to fill in, and you can skip the second and add tests by hand. **How it works** explains the page in three steps. CrunchCast guesses which column is which, and you can correct it. It reads most date styles, understands words like "midterm" or "lab report", understands a separate section or period column however its heading is written, and work for "all" classes, asks which rule your school uses, asks whether the school is closed on US holidays, asks about every type and class it doesn't know before it loads anything, and says beside the headline when rows were left out. CSV files like the ones in [`data/sample`](data/sample) work too. Excel workbooks don't open directly, so paste the cells or save as CSV.
 
 ## What you can do
 
 - **Drag any work** to another day. The same test for several classes moves together, or you can pick one class. While you hold it, every day shows how many overloaded days that move would add or remove.
 - **Select any work** to get up to three better dates.
 - **Find better dates** for the month. A bar chart shows what is left after each one, so you can choose how many teachers to bother: in the sample, moving 7 tests takes 189 overloaded days to 49, and the first 4 already get it to 100. That plan follows the student votes. Ignoring them would reach 36, and the page says so, with a tick to choose either. Untick any move that won't suit a teacher.
-- **Trade two dates.** Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 overloaded days at best. Trading their dates saves 25.
-- **Let students ask.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and asks for a lighter one. They see up to four changes, chosen so that as many overloaded students as possible find one that clears their day, what each would do to their own days and how many students picked it, and pick one. The request says which day and which change, and which changes would overload them on another day, but nothing about who asked. CrunchCast adds up the votes, and they change the plan: a change students picked goes in first and the rest is planned around it, and a move that would overload more students than picked it is left out. It takes at least five votes, and a phone counts once. Students whose days are fine now can also object, if a change would give them an overloaded day. When you share the calendar again, students see what happened to the day they asked about. They can also copy a polite message to one teacher, with days that fit them.
+- **Trade two dates.** The best trade is the first thing on the page. Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 overloaded days at best. Trading their dates saves 25.
+- **Let students ask.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and asks for a lighter one. They see up to four changes, chosen so that as many overloaded students as possible find one that clears their day, what each would do to their own days and how many students picked it, and pick one. The request says which day and which change, and which changes would overload them on another day, but nothing about who asked. CrunchCast adds up the votes, and they change the plan: a change students picked goes in first and the rest is planned around it, and a move that would overload more students than picked it is left out. It takes at least five votes, and a phone counts once. Students whose days are fine now can also object, if a change would give them an overloaded day. And if none of the changes fits, a student can suggest one: pick a test and a day, and after the next share everybody else can vote for it. When you share the calendar again, students see what happened to the day they asked about. They can also copy a polite message to one teacher, with days that fit them.
 - **Ask the teachers.** Every planned move becomes a link or a QR code. The teacher sees what else their students have due around both dates, how many it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. A date a teacher agreed to is never moved again by a later plan. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
 - **Add a test** for one or more classes before announcing it.
 - **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month and which tests to move.
 - **Mark no-school days**, while loading or on the calendar. Work left on one is moved first.
 - **Correct loaded work**, and see every row that could not be read.
 - **Add the next month** without loading your class lists again. A test that got a new date is moved, not added twice. You can also save a backup file to move to another computer.
+- **Keep weeks within a limit** too: four tests and projects a week at first, which is what [BB&N](https://vanguard.bbns.org/5620/on-campus/testing-limits/) allows. No suggestion puts more students over it, and the page says who is over it already.
 - **Change the rule** to match your school, from the **School** menu. It shows what the new rule would mean before you save.
 
 ## Using it at a school
@@ -72,11 +73,12 @@ A move that clears no overloaded day yet still counts if it makes one lighter. T
 Some limits keep a plan fair:
 
 - Moving a test earlier takes away time to prepare, so a suggestion brings it forward by three school days at most, and never to a day less than three school days away. A school can change the three, and a plan can be limited to later dates.
+- A suggestion never puts more students over the weekly limit than it brings back under it, unless a test sits on a no-school day and has nowhere else to go.
 - Dates are tried up to a week away. A plan for a month keeps its tests inside that month, unless two tests trade places across its edge.
 - The same test for several sections of one course, such as Math 7A and 7B, moves together, so nobody sees the questions early.
 - Past or fixed work stays put.
 
-A made-up school of 1,500 students and 900 tests is planned in about a second. Above 500 students it skips going over the plan again and sorting the steps. After each move, only tests whose students were affected are tried again.
+A made-up school of 1,500 students and 900 tests is planned in about four seconds on a laptop-class machine. From 250 students up, that happens in a [background worker](src/worker.js), so the page keeps working. After each move, only tests whose students were affected are tried again.
 
 | File | Job |
 | --- | --- |
@@ -89,7 +91,10 @@ A made-up school of 1,500 students and 900 tests is planned in about a second. A
 | `src/read-dates.js` | Reads dates in the many ways people write them |
 | `src/links.js` | Packs a question, an answer, a request or a calendar into a link, and checks what comes back |
 | `src/asks.js` | Keeps track of questions to teachers, and decides what to do with the answers |
-| `src/requests.js` | Counts what students ask for and vote for |
+| `src/requests.js` | Counts what students ask for, vote for and suggest |
+| `src/weeks.js` | The weekly limit |
+| `src/jobs.js`, `src/worker.js` | The slow sums, and the worker that runs them for a big school |
+| `src/words.js` | Wording that many places share |
 | `src/sample.js` | The made-up sample school, with made-up votes |
 | `src/holidays.js` | US holidays, to ask about while loading |
 | `src/my-days.js` | The sums on a student's own device |
@@ -107,7 +112,7 @@ The question is written into the link itself, after the `#`. Browsers never send
 
 ## What already exists
 
-Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. [EvenWeek](https://devpost.com/software/evenweek), another entry in this hackathon, ranks dates by student load, replans tests that are already set, and has a student view. [SchoolMind](https://schoolmind.zendesk.com/hc/en-us/articles/360025378511-Calendar-balancing-when-adding-a-new-homework-assignment-or-exam) colors busy days and blocks full ones. [Test Tracker](https://workspace.google.com/marketplace/app/test_tracker/1029950481834) is a paid Google Calendar add-on that checks rosters so students aren't overloaded. [Exam Date Vote](https://www.macaly.com/community/exam-date-vote-slaZXrryl1gf7h8) lets students vote on a date for an exam. None of those pages mention two teachers trading dates, votes that change a plan for the whole month, or teachers answering a request. CrunchCast concentrates on that: which change would help, who wants it, and who agrees. It is free, and it works from a pasted spreadsheet.
+Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. [EvenWeek](https://devpost.com/software/evenweek), another entry in this hackathon, ranks dates by student load, replans tests that are already set, and has a student view. [SchoolMind](https://schoolmind.zendesk.com/hc/en-us/articles/360025378511-Calendar-balancing-when-adding-a-new-homework-assignment-or-exam) colors busy days and blocks full ones. [Test Tracker](https://workspace.google.com/marketplace/app/test_tracker/1029950481834) is a paid Google Calendar add-on that checks rosters so students aren't overloaded. [Exam Date Vote](https://www.macaly.com/community/exam-date-vote-slaZXrryl1gf7h8) lets students vote on a date for an exam. Bucknell University has [a tool for its final exams](https://www.insidehighered.com/news/student-success/academic-life/2024/12/18/bucknell-u-students-help-optimize-finals-schedule), where staff drag an exam and see how many students that inconveniences. None of those pages mention two teachers trading dates, votes that change a plan for the whole month, or teachers answering a request. CrunchCast concentrates on that: which change would help, who wants it, and who agrees. It is free, and it works from a pasted spreadsheet.
 
 ## Privacy
 
@@ -122,7 +127,6 @@ The lists you paste or load stay in your browser. CrunchCast has no server and n
 - Nothing stops one person from sending requests from several devices. Treat the count as a hint.
 - Suggestions stay inside the months you load work for, because CrunchCast can't know about work nobody has entered.
 - It assumes a Monday to Friday school week.
-- The rule looks at one or two days. It has no limit for a whole week, which some schools also use.
 - It doesn't know which days a class meets, so check that on a rotating timetable.
 - Holidays are not known until someone marks them.
 - A backup holds your class lists, so keep the file somewhere safe.
