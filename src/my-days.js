@@ -5,7 +5,7 @@ import { addDays, schoolDays } from "./dates.js";
 import { crunchDays } from "./load.js";
 
 /** @typedef {import("./types.js").Settings} Settings */
-/** @typedef {import("./types.js").Work & { test: number }} SharedWork */
+/** @typedef {import("./types.js").Work & { test: number | string }} SharedWork */
 
 const DAYS_LATER = 7;
 
@@ -13,7 +13,7 @@ const DAYS_LATER = 7;
 // own tests, clears says if the day they asked about is fixed, and adds lists new bad days.
 /**
  * @param {SharedWork[]} work
- * @param {{ date: string, moves: { test: number, to: string }[] }} offer
+ * @param {{ date: string, moves: { test: number | string, to: string }[] }} offer
  * @param {Settings} settings
  */
 export function tryOffer(work, offer, settings) {

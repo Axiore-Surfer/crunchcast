@@ -4,28 +4,28 @@
 import {
   addAnswer,
   addAsks,
+  agreedSteps,
+  carryOut,
   askedIds,
-  askSteps,
   carryLinks,
   datesNow,
   expectedSchool,
-  isOutOfDate,
   keepDate,
   makeAsks,
   removeStep,
 } from "./asks.js";
-import { formatDate, isRealDate, isWeekend, monthOf, schoolDays, today } from "./dates.js";
+import { formatDate, isRealDate, monthOf, schoolDays, today } from "./dates.js";
 import { newId, readLinks } from "./links.js";
 import { allStudents, classNames, crunchReport, groupWork } from "./load.js";
 import { planDay, planMonth } from "./plan.js";
-import { addOffers, addRequest, makeOffers, picksFor, removeRequests } from "./requests.js";
-import { applyStep, moveWork } from "./suggest.js";
+import { addOffers, addRequest, countVotes, makeOffers, picksFor, removeRequests, votesForStep } from "./requests.js";
+import { SAMPLE_TODAY } from "./sample.js";
+import { applyStep, dateProblem, moveWork, stepProblem } from "./suggest.js";
 import { clearPreview } from "./ui/calendar.js";
 import { $, describeChange, plural } from "./ui/dom.js";
 import { copyText, tell } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected } from "./ui/page.js";
 
-export const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
 const NOTHING_OPEN = {
   workIds: null,
   scope: null,
@@ -36,7 +36,7 @@ const NOTHING_OPEN = {
   asks: null,
   skipped: false,
 };
-const BIG_SCHOOL = 500; // planning for this many students takes about a second
+const BIG_SCHOOL = 250; // planning for this many students takes about a second
 const todayFor = (school) => (school?.isSample ? SAMPLE_TODAY : today());
 
 // The first month that still has work ahead, or the last one if it is all over.
@@ -111,7 +111,7 @@ export function createApp(store) {
     // Tests a teacher was already asked about are left out, and the plan counts on a yes.
     showPlan(laterOnly = false) {
       app.openPlan({ laterOnly }, (school, skip) =>
-        planMonth(school, { month: app.view.month, today: app.today, skip }),
+        planMonth(school, { month: app.view.month, today: app.today, skip, ...countVotes(school, app.today) }),
       );
     },
     // The same, for one day that is too full or that students asked about.
@@ -122,10 +122,14 @@ export function createApp(store) {
     // A change students voted for. "picks" is how many of them chose it.
     planOffer({ date, step }, picks) {
       app.view.month = monthOf(date);
-      app.drawPlan({ day: date, picks }, () => ({ steps: [step] }));
+      app.drawPlan({ day: date, picks: new Map([[step, picks]]) }, () => ({ steps: [step] }));
     },
     // One trade on its own, so both teachers can be asked about it.
-    planTrade: (swap) => app.drawPlan({ isTrade: true }, () => ({ steps: [swap.step], swap })),
+    planTrade(swap) {
+      const votes = votesForStep(app.school, swap.step, app.today);
+      const picks = new Map(votes > 0 ? [[swap.step, votes]] : []);
+      app.drawPlan({ isTrade: true, picks }, () => ({ steps: [swap.step], swap }));
+    },
     openPlan(options, plan) {
       return app.takeTime(() => app.drawPlan(options, plan));
     },
@@ -139,7 +143,10 @@ export function createApp(store) {
       }
       return work();
     },
-    drawPlan({ laterOnly = false, day = null, picks = 0, isTrade = false }, plan) {
+    drawPlan(
+      { laterOnly = false, day = null, picks = countVotes(app.school, app.today).picks, isTrade = false },
+      plan,
+    ) {
       const expected = expectedSchool(app.school);
       const school = laterOnly ? { ...expected, settings: { ...expected.settings, maxEarlier: 0 } } : expected;
       const { steps, swap = null } = plan(school, askedIds(app.school));
@@ -178,8 +185,10 @@ export function createApp(store) {
     },
     applyPlan() {
       const picked = app.pickedSteps();
+      const problem = picked.map((step) => stepProblem(app.school, step, app.today)).find(Boolean);
+      if (problem) return tell(problem);
       app.forgetOpen();
-      app.changeAndTell(picked.reduce(applyStep, app.school), `Made ${plural(picked.flat().length, "move")}`);
+      return app.changeAndTell(picked.reduce(applyStep, app.school), `Made ${plural(picked.flat().length, "move")}`);
     },
 
     // ---- Asking teachers ----
@@ -191,7 +200,7 @@ export function createApp(store) {
       const { laterOnly, picks } = app.openedPlan;
       const { settings } = app.school;
       const school = laterOnly ? { ...app.school, settings: { ...settings, maxEarlier: 0 } } : app.school; // so no earlier day is offered
-      const asks = makeAsks(school, app.pickedSteps(), app.today, describe, picks);
+      const asks = makeAsks(school, app.pickedSteps(), app.today, describe, (step) => picks.get(step) ?? 0);
       app.view = { ...app.view, ...NOTHING_OPEN, asks: { qr: null } };
       store.keep({ ...addAsks(app.school, asks), told: app.school.told ?? datesNow(app.school) });
     },
@@ -227,24 +236,19 @@ export function createApp(store) {
     },
     // Carries out a step, on the days the teachers agreed to.
     acceptStep(number, step) {
-      const problem = step.map((move) => app.dateProblem(move.to)).find(Boolean);
+      const problem = stepProblem(app.school, step, app.today);
       if (problem) return tell(problem);
       const { title } = app.school.work.find((item) => step[0].ids.includes(item.id));
       return app.changeAndTell(
-        removeStep(applyStep(app.school, step), number),
+        carryOut(app.school, number, step),
         step.length > 1 ? "Dates traded" : `${title} moved to ${formatDate(step[0].to)}`,
       );
     },
-    // Steps every teacher said yes to, on dates that can still be used.
-    agreedSteps: () =>
-      askSteps(app.school).filter((asks) =>
-        asks.every((ask) => ask.reply === "yes" && !isOutOfDate(app.school, ask) && !app.dateProblem(ask.to)),
-      ),
+    agreedSteps: () => agreedSteps(app.school, app.today),
     acceptAll() {
       const steps = app.agreedSteps();
-      const moved = steps.reduce(applyStep, app.school);
       app.changeAndTell(
-        steps.reduce((school, asks) => removeStep(school, asks[0].step), moved),
+        steps.reduce((school, asks) => carryOut(school, asks[0].step, asks), app.school),
         `Made ${plural(steps.flat().length, "move")}`,
       );
     },
@@ -269,20 +273,17 @@ export function createApp(store) {
 
     // ---- Changing work ----
     // Why work can't go on this date, or null if it can.
-    dateProblem(date) {
-      if (!isRealDate(date)) return "Choose a date.";
-      if (date < app.today) return "That date has already passed.";
-      if (isWeekend(date)) return "That date is on a weekend.";
-      if (app.school.closedDays.includes(date)) return "There is no school on that date.";
-      return null;
-    },
+    dateProblem: (date) => dateProblem(app.school, date, app.today),
     move(ids, date) {
       const items = app.school.work.filter((item) => ids.includes(item.id));
       const problem = app.dateProblem(date);
       if (problem) return tell(problem);
       if (items.length === 0 || items.some((item) => item.fixed) || items[0].date === date) return clearPreview();
       app.view = { ...app.view, ...NOTHING_OPEN, month: monthOf(date) };
-      return app.changeAndTell(moveWork(app.school, ids, date), `${items[0].title} moved to ${formatDate(date)}`);
+      const moved = moveWork(app.school, ids, date);
+      // Somebody chose a new date by hand, so the old agreement is over.
+      const work = moved.work.map((item) => (ids.includes(item.id) ? { ...item, agreed: false } : item));
+      return app.changeAndTell({ ...moved, work }, `${items[0].title} moved to ${formatDate(date)}`);
     },
 
     startDrag(ids) {

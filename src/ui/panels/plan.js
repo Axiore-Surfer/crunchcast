@@ -5,7 +5,7 @@ import { formatDate, monthOf } from "../../dates.js";
 import { crunchReport } from "../../load.js";
 import { followPlan } from "../../plan.js";
 import { applyStep } from "../../suggest.js";
-import { describeEffect, h, heading, whoIsAffected } from "../dom.js";
+import { describeEffect, h, heading, plural, whoIsAffected } from "../dom.js";
 import { describeAlone, describeShift, nameOf } from "./parts.js";
 
 function nothingHelps({ counted, planDay }) {
@@ -78,7 +78,18 @@ function planLine(app, step, index, effect) {
         checked: plan.chosen.has(step),
         onchange: () => app.togglePlanned(step),
       }),
-      h("span", {}, moves, effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`)),
+      h(
+        "span",
+        {},
+        moves,
+        effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`),
+        plan.picks.has(step) &&
+          h(
+            "small",
+            { class: "voted" },
+            `${plural(plan.picks.get(step), "student")} picked this${plan.steps.length > 1 ? ", so it comes first" : ""}`,
+          ),
+      ),
     ),
   );
 }

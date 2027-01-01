@@ -1,0 +1,56 @@
+// The made-up sample school. Its students are made up too, and so are their votes: each one
+// picks the first change that would clear their day, worked out the way a real student's phone
+// does it.
+
+import { parseTable } from "./csv.js";
+import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
+import { newId } from "./links.js";
+import { crunchReport, DEFAULT_SETTINGS } from "./load.js";
+import { tryOffer } from "./my-days.js";
+import { addOffers, addRequest, makeOffers } from "./requests.js";
+
+/** @typedef {import("./types.js").School} School */
+
+export const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
+const ASKED_ABOUT = "2027-02-11";
+const VOTERS = 14;
+
+// Turns the two sample tables into a school.
+/**
+ * @param {string} lists
+ * @param {string} work
+ * @returns {School}
+ */
+export function readSample(lists, work) {
+  const [listRows, workRows] = [lists, work].map(parseTable);
+  const { courses } = importClassLists(listRows, guessLayout(listRows, CLASS_LIST_FIELDS));
+  const imported = importWork(workRows, guessLayout(workRows, WORK_FIELDS), courses, { now: SAMPLE_TODAY });
+  return { courses, work: imported.work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS, isSample: true };
+}
+
+// Lets some overloaded students vote on how to make one day lighter.
+/**
+ * @param {School} school
+ * @returns {School}
+ */
+export function addSampleVotes(school) {
+  const offers = makeOffers(school, { today: SAMPLE_TODAY });
+  const share = newId();
+  const overloaded = crunchReport(school).studentsByDay.get(ASKED_ABOUT) ?? [];
+  const choices = offers.filter((offer) => offer.date === ASKED_ABOUT);
+  let voted = addOffers({ ...school, shareId: share }, offers);
+  for (const student of overloaded.slice(0, VOTERS)) {
+    // On a student's page every test has a number. Here the id of each piece of work does the job.
+    const mine = school.work
+      .filter((item) => school.courses[item.course].includes(student))
+      .map((item) => ({ ...item, test: item.id }));
+    const results = choices.map((offer) => {
+      const moves = offer.step.flatMap(({ ids, to }) => ids.map((test) => ({ test, to })));
+      return { id: offer.id, ...tryOffer(mine, { date: offer.date, moves }, school.settings) };
+    });
+    const pick = results.find(({ clears, adds }) => clears && adds.length === 0)?.id ?? "";
+    const harms = results.filter(({ adds }) => adds.length > 0).map(({ id }) => id);
+    voted = addRequest(voted, { id: newId(), share, date: ASKED_ABOUT, pick, harms }) ?? voted;
+  }
+  return voted;
+}

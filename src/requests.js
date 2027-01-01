@@ -8,7 +8,8 @@
 import { addDays } from "./dates.js";
 import { newId } from "./links.js";
 import { allStudents, crunchReport } from "./load.js";
-import { dayOptions } from "./plan.js";
+import { dayOptions, moveKey } from "./plan.js";
+import { stepProblem } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */
@@ -90,19 +91,17 @@ export function requestedDays(school) {
 }
 
 // How students voted on the offers for a day, most support first: [{ offer, picks, harms }].
-// Offers whose tests have moved since are left out.
+// Offers that can't be done any more are left out.
 /**
  * @param {School} school
  * @param {string} date
+ * @param {string} [today]
  * @returns {{ offer: Offer, picks: number, harms: number }[]}
  */
-export function votesFor(school, date) {
+export function votesFor(school, date, today = "") {
   const requests = (school.requests ?? []).filter((request) => request.date === date);
-  const dates = new Map(school.work.map((item) => [item.id, item.date]));
   return (school.offers ?? [])
-    .filter(
-      (offer) => offer.date === date && offer.step.every((move) => move.ids.every((id) => dates.get(id) === move.from)),
-    )
+    .filter((offer) => offer.date === date && !stepProblem(school, offer.step, today))
     .map((offer) => ({
       offer,
       picks: picksFor(school, offer),
@@ -130,4 +129,42 @@ export function requestsAbout(school, date) {
  */
 export function removeRequests(school, date) {
   return { ...school, requests: (school.requests ?? []).filter((request) => request.date !== date) };
+}
+
+// What the votes mean for a plan: { voted, unwanted, picks }. "voted" lists the steps more
+// students want than not, most votes first, "unwanted" names single moves that more students
+// would be hurt by, and "picks" says how many picked each voted step.
+/**
+ * @param {School} school
+ * @param {string} today
+ */
+export function countVotes(school, today) {
+  const votes = requestedDays(school).flatMap(({ date }) => votesFor(school, date, today));
+  const score = ({ picks, harms }) => picks - harms;
+  const wanted = votes.filter((vote) => score(vote) > 0).sort((a, b) => score(b) - score(a));
+  return {
+    voted: wanted.map(({ offer }) => offer.step),
+    picks: new Map(wanted.map(({ offer, picks }) => [offer.step, picks])),
+    unwanted: new Set(
+      votes
+        .filter((vote) => score(vote) < 0 && vote.offer.step.length === 1)
+        .map(({ offer: { step } }) => moveKey(step[0].ids, step[0].to)),
+    ),
+  };
+}
+
+// How many students voted for this very change, wherever it was found.
+/**
+ * @param {School} school
+ * @param {import("./types.js").Step} step
+ * @param {string} today
+ * @returns {number}
+ */
+export function votesForStep(school, step, today) {
+  const keyOf = (moves) =>
+    moves
+      .map(({ ids, to }) => moveKey(ids, to))
+      .sort()
+      .join();
+  return [...countVotes(school, today).picks].find(([voted]) => keyOf(voted) === keyOf(step))?.[1] ?? 0;
 }

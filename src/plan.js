@@ -15,12 +15,16 @@ import {
   rateStep,
   SEARCH_DAYS,
   shift,
+  tallyOf,
 } from "./suggest.js";
 
 /** @typedef {import("./types.js").Effect} Effect */
 /** @typedef {import("./types.js").Move} Move */
 /** @typedef {import("./types.js").School} School */
 /** @typedef {import("./types.js").Step} Step */
+/** @typedef {import("./types.js").Tally} Tally */
+/** A trade, and the best each half could do on its own.
+ * @typedef {{ step: Step, change: number, alone: number[] }} Swap */
 /** @typedef {{ items: import("./types.js").Work[], urgent: boolean, change: number, above: number, to: string, shift: number }} BestMove */
 
 // ---- Single moves ----
@@ -32,10 +36,10 @@ import {
 // Work in "skip" is left alone, such as tests a teacher has already been asked about.
 /**
  * @param {School} school
- * @param {{ month: string, today: string, maxMoves?: number, skip?: string[] }} options
+ * @param {{ month: string, today: string, maxMoves?: number, skip?: string[], unwanted?: Set<string> }} options
  * @returns {Move[]}
  */
-export function planMoves(school, { month, today, maxMoves = 5, skip = [] }) {
+export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwanted }) {
   const moves = [];
   const movable = new Set(
     groupWork(school.work, school.courses).filter(
@@ -53,7 +57,7 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [] }) {
     /** @type {BestMove | null} */
     let best = null;
     for (const items of movable) {
-      if (!found.has(items)) found.set(items, bestMove(plan, items, { month, today, everyone }));
+      if (!found.has(items)) found.set(items, bestMove(plan, items, { month, today, everyone, unwanted }));
       const move = found.get(items);
       if (move && (!best || isBetterMove(move, best))) best = move;
     }
@@ -74,33 +78,63 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [] }) {
 }
 
 // The best move for one test, or null if moving it doesn't help.
-function bestMove(school, items, { month, today, everyone }) {
+/**
+ * @param {School} school
+ * @param {import("./types.js").Work[]} items
+ * @param {{ month: string, today: string, everyone: Map<string, Tally>, unwanted?: Set<string> }} options
+ * @returns {BestMove | null}
+ */
+function bestMove(school, items, { month, today, everyone, unwanted = new Set() }) {
   const from = items[0].date;
   const urgent = mustMove(school, items);
   const option = rankDates(school, items, today, everyone).find(
-    (choice) => choice.date.startsWith(month) && (urgent || isBetter(choice)),
+    (choice) =>
+      choice.date.startsWith(month) &&
+      (urgent || isBetter(choice)) &&
+      !unwanted.has(
+        moveKey(
+          items.map((item) => item.id),
+          choice.date,
+        ),
+      ),
   );
   return option
     ? { items, urgent, change: option.change, above: option.above, to: option.date, shift: shift(from, option) }
     : null;
 }
 
+// Names a move, to look it up in a list of moves that students voted against.
+export const moveKey = (/** @type {string[]} */ ids, /** @type {string} */ to) => JSON.stringify([[...ids].sort(), to]);
+
 // Moves these points in everyone's totals. Returns the students it changed.
+/**
+ * @param {Map<string, Tally>} everyone
+ * @param {School} school
+ * @param {import("./types.js").Work[]} items
+ * @param {string} to
+ */
 function shiftPoints(everyone, { courses, settings }, items, to) {
   const changed = new Set();
   for (const item of items) {
     for (const student of courses[item.course] ?? []) {
-      const { points } = everyone.get(student);
-      points.set(item.date, points.get(item.date) - settings.points[item.type]);
+      const { points } = tallyOf(everyone, student);
+      points.set(item.date, (points.get(item.date) ?? 0) - settings.points[item.type]);
       points.set(to, (points.get(to) ?? 0) + settings.points[item.type]);
       changed.add(student);
     }
   }
-  for (const student of changed) everyone.get(student).crunches = countCrunches(everyone.get(student).points, settings);
+  for (const student of changed) {
+    const tally = tallyOf(everyone, student);
+    tally.crunches = countCrunches(tally.points, settings);
+  }
   return changed;
 }
 
 // Work on no-school days first, then the biggest drop, then the shortest move.
+/**
+ * @param {BestMove} a
+ * @param {BestMove} b
+ */
 export function isBetterMove(a, b) {
   if (a.urgent !== b.urgent) return a.urgent;
   return (a.change - b.change || a.above - b.above || a.shift - b.shift) < 0;
@@ -123,7 +157,7 @@ const SWAP_STARTS = 20; // a swap must fix a bad day, so start from the work wit
 export function findSwap(school, { month, today, ids = null, skip = [] }) {
   const everyone = pointsByStudent(school);
   const { studentsByDay } = crunchReport(school);
-  const overloaded = (items) => {
+  const overloaded = (/** @type {import("./types.js").Work[]} */ items) => {
     const students = new Set(items.flatMap((item) => school.courses[item.course] ?? []));
     return (studentsByDay.get(items[0].date) ?? []).filter((student) => students.has(student)).length;
   };
@@ -174,34 +208,67 @@ export function findSwap(school, { month, today, ids = null, skip = [] }) {
 const MOST_TESTS = 7; // every test that moves means asking a teacher
 const SMALL = 500; // students. Above this, going over a plan again would take several seconds
 
-// A plan for the month. It makes one plan with single moves only, and one that starts with
-// the best swap, each moving up to seven tests. It keeps the one that leaves fewer crunch days.
+// A plan for the month, up to seven tests. What students voted for goes in first, as long as it
+// still helps. The rest is planned around it, twice: with single moves only, and starting with
+// the best swap. The plan that leaves fewer crunch days wins.
+// "voted" lists the steps students picked, most votes first. "unwanted" names moves that more
+// students voted against than for, so those are left out.
 /**
  * @param {School} school
- * @param {{ month: string, today: string, skip?: string[] }} options
+ * @param {{ month: string, today: string, skip?: string[], voted?: Step[], unwanted?: Set<string> }} options
  * @returns {{ swap: { step: Step, change: number, alone: number[] } | null, steps: Step[] }}
  */
-export function planMonth(school, { month, today, skip = [] }) {
-  const planFrom = (swap) => {
+export function planMonth(school, { month, today, skip = [], voted = [], unwanted = new Set() }) {
+  const picks = stepsToKeep(school, voted, { month, skip });
+  const start = picks.reduce(applyStep, school);
+  const left = MOST_TESTS - picks.flat().length;
+  const taken = [...skip, ...idsOf(picks.flat())];
+  const planFrom = (/** @type {Swap | null} */ swap) => {
     const first = swap?.step ?? [];
-    const start = applyStep(school, first);
-    const options = { month, today, skip: [...skip, ...idsOf(first)] };
-    const greedy = planMoves(start, { ...options, maxMoves: MOST_TESTS - first.length });
-    const moves = allStudents(school).length <= SMALL ? improve(start, greedy, options) : greedy;
-    return {
-      swap,
-      steps: [...(swap ? [first] : []), ...moves.map((move) => [move])],
-      left: crunchReport(applyStep(start, moves)).total,
-    };
+    const begun = applyStep(start, first);
+    const options = { month, today, unwanted, skip: [...taken, ...idsOf(first)] };
+    const greedy = planMoves(begun, { ...options, maxMoves: left - first.length });
+    const moves = allStudents(school).length <= SMALL ? improve(begun, greedy, options) : greedy;
+    const steps = [...(swap ? [first] : []), ...moves.map((move) => [move])];
+    return { swap, steps, left: crunchReport(applyStep(begun, moves)).total };
   };
-  const swap = findSwap(school, { month, today, skip });
-  const plans = [planFrom(null), ...(swap ? [planFrom(swap)] : [])];
-  const tests = (plan) => plan.steps.flat().length;
+  const swap = left < 2 ? null : findSwap(start, { month, today, skip: taken });
+  const isWanted = swap && !swap.step.some(({ ids, to }) => unwanted.has(moveKey(ids, to)));
+  const plans = [planFrom(null), ...(isWanted ? [planFrom(swap)] : [])];
+  const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
-  return { swap: best.swap, steps: allStudents(school).length <= SMALL ? bestFirst(school, best.steps) : best.steps };
+  const rest = allStudents(school).length <= SMALL ? bestFirst(start, best.steps) : best.steps;
+  // A test on a no-school day has to move whatever happens, so it comes before everything.
+  const mustGo = (/** @type {Step} */ step) => step.some((move) => school.closedDays.includes(move.from));
+  const steps = [...picks, ...rest];
+  return { swap: best.swap, steps: [...steps.filter(mustGo), ...steps.filter((step) => !mustGo(step))] };
+}
+
+// The voted steps that still help, one after the other, and never the same test twice.
+/**
+ * @param {School} school
+ * @param {Step[]} voted
+ * @param {{ month: string, skip: string[] }} options
+ */
+function stepsToKeep(school, voted, { month, skip }) {
+  /** @type {Step[]} */
+  const kept = [];
+  let plan = school;
+  for (const step of voted) {
+    const busy = new Set([...skip, ...idsOf(kept.flat())]);
+    if (kept.flat().length + step.length > MOST_TESTS || idsOf(step).some((id) => busy.has(id))) continue;
+    if (!step.some((move) => move.from.startsWith(month)) || !isBetter(rateStep(plan, step))) continue;
+    kept.push(step);
+    plan = applyStep(plan, step);
+  }
+  return kept;
 }
 
 // Puts the steps that do the most at the front, so a planner can stop after any of them.
+/**
+ * @param {School} school
+ * @param {Step[]} steps
+ */
 function bestFirst(school, steps) {
   const waiting = [...steps];
   const sorted = [];
@@ -218,11 +285,16 @@ function bestFirst(school, steps) {
   return sorted;
 }
 
-const idsOf = (step) => step.flatMap((move) => move.ids);
+const idsOf = (/** @type {Step} */ step) => step.flatMap((move) => move.ids);
 
 // Goes over a finished plan again. It takes each move out and looks for a better one to put
 // in its place, now that the others are known, until nothing gets better.
-function improve(school, moves, { month, today, skip }) {
+/**
+ * @param {School} school
+ * @param {Move[]} moves
+ * @param {{ month: string, today: string, skip: string[], unwanted: Set<string> }} options
+ */
+function improve(school, moves, { month, today, skip, unwanted }) {
   let plan = moves;
   let left = crunchReport(applyStep(school, plan)).total;
   for (let changed = true; changed;) {
@@ -230,7 +302,7 @@ function improve(school, moves, { month, today, skip }) {
     for (const move of plan) {
       const others = plan.filter((other) => other !== move);
       const without = applyStep(school, others);
-      const [better] = planMoves(without, { month, today, maxMoves: 1, skip: [...skip, ...idsOf(others)] });
+      const [better] = planMoves(without, { month, today, maxMoves: 1, unwanted, skip: [...skip, ...idsOf(others)] });
       const total = better ? crunchReport(applyStep(without, [better])).total : Infinity;
       if (total >= left) continue;
       plan = [...others, better];
@@ -251,7 +323,8 @@ function improve(school, moves, { month, today, skip }) {
  * @returns {(Effect & { step: Step })[]}
  */
 export function dayOptions(school, date, { today, skip = [], count = 3, withSwap = true }) {
-  const counts = (item) => item.date === date || (school.settings.countDayBefore && item.date === addDays(date, -1));
+  const counts = (/** @type {import("./types.js").Work} */ item) =>
+    item.date === date || (school.settings.countDayBefore && item.date === addDays(date, -1));
   const groups = groupWork(school.work.filter(counts), school.courses).filter(
     (items) => items[0].date > today && !items.some((item) => item.fixed || skip.includes(item.id)),
   );
@@ -277,7 +350,8 @@ export function dayOptions(school, date, { today, skip = [], count = 3, withSwap
   return useful;
 }
 
-const overloadedOn = (school, date) => crunchReport(school).studentsByDay.get(date)?.length ?? 0;
+const overloadedOn = (/** @type {School} */ school, /** @type {string} */ date) =>
+  crunchReport(school).studentsByDay.get(date)?.length ?? 0;
 
 // Several steps that make one day lighter together, each on top of the ones before it.
 /**

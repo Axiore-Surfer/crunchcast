@@ -203,7 +203,7 @@ function requestLine({ date, count }, app) {
     h(
       "ul",
       { class: "options" },
-      votesFor(app.school, date).map((vote) => voteButton(vote, app)),
+      votesFor(app.school, date, app.today).map((vote) => voteButton(vote, app)),
     ),
     h(
       "div",
@@ -212,7 +212,7 @@ function requestLine({ date, count }, app) {
         h(
           "button",
           { id: `lighten-${date}`, onclick: () => app.lightenDay(date) },
-          votesFor(app.school, date).length ? "Plan the whole day" : "Find a fix",
+          votesFor(app.school, date, app.today).length ? "Plan the whole day" : "Find a fix",
         ),
       h(
         "button",
@@ -258,7 +258,11 @@ export function asksPanel(app) {
     ),
     newsSection(app),
     requests.length > 0 && [
-      h("h3", {}, "Students asked for a lighter day"),
+      h(
+        "h3",
+        {},
+        app.school.isSample ? "Students asked for a lighter day (made up)" : "Students asked for a lighter day",
+      ),
       h(
         "ul",
         { class: "requests" },

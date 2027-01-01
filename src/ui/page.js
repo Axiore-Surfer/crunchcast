@@ -4,6 +4,7 @@ import { askedIds, askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport } from "../load.js";
 import { findSwap } from "../plan.js";
+import { votesForStep } from "../requests.js";
 import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, describeChange, h, plural } from "./dom.js";
@@ -78,6 +79,7 @@ function drawHeadline(app, report) {
       .filter(Boolean)
       .flatMap((part) => [part, " "]),
   );
+  const wanted = swap ? votesForStep(app.school, swap.step, app.today) : 0;
   $("#trade").hidden = !swap;
   if (swap) {
     const [first, second] = swap.step
@@ -86,6 +88,7 @@ function drawHeadline(app, report) {
     $("#trade").replaceChildren(
       h("span", {}, `If ${first} and ${second} trade dates: `),
       h("strong", {}, describeChange(swap.change)),
+      wanted > 0 ? `. ${plural(wanted, "student")} picked this.` : "",
     );
     $("#trade").onclick = () => app.planTrade(swap);
   }

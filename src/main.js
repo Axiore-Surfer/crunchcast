@@ -1,11 +1,10 @@
 // Starts CrunchCast: opens the saved school or the sample, and connects the buttons.
 
-import { createApp, SAMPLE_TODAY } from "./app.js";
-import { parseTable } from "./csv.js";
+import { createApp } from "./app.js";
 import { addMonths } from "./dates.js";
-import { CLASS_LIST_FIELDS, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
+import { exportWork } from "./importer.js";
 import { readCalendar, readLinks } from "./links.js";
-import { DEFAULT_SETTINGS } from "./load.js";
+import { addSampleVotes, readSample } from "./sample.js";
 import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
 import { $, $$, h, plural } from "./ui/dom.js";
@@ -26,26 +25,15 @@ const app = createApp(store);
 
 // ---- Opening a school ----
 
-async function readSample() {
+async function useSample() {
   const [lists, work] = await Promise.all(
     ["class-lists", "work"].map(async (name) => {
       const response = await fetch(`data/sample/${name}.csv`);
       if (!response.ok) throw new Error(`Could not load the sample ${name}.`);
-      return parseTable(await response.text());
+      return response.text();
     }),
   );
-  const { courses } = importClassLists(lists, guessLayout(lists, CLASS_LIST_FIELDS));
-  return {
-    courses,
-    work: importWork(work, guessLayout(work, WORK_FIELDS), courses, { now: SAMPLE_TODAY }).work,
-    closedDays: ["2027-02-15"],
-    settings: DEFAULT_SETTINGS,
-    isSample: true,
-  };
-}
-
-async function useSample() {
-  app.openSchool(await readSample());
+  app.openSchool(addSampleVotes(readSample(lists, work)));
 }
 
 function useLoaded(loaded) {
@@ -56,11 +44,12 @@ function useLoaded(loaded) {
   );
 }
 
-function addLoaded({ school, added, repeats, dropped }) {
+function addLoaded({ school, added, moved, repeats, dropped }) {
   app.openSchool(school);
   tell(
     [
       `Added ${plural(added, "deadline")}.`,
+      moved && `${plural(moved, "deadline")} moved to a new date.`,
       repeats && `${repeats} already there.`,
       dropped && `${plural(dropped, "deadline")} removed, because the class is gone.`,
       school.skipped?.length && `${plural(school.skipped.length, "row")} skipped.`,

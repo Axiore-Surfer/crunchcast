@@ -252,13 +252,13 @@ try {
     assert.match(await student.locator("h1:visible").innerText(), /You have 1 overloaded day/);
 
     await page.goto(request.match(/http\S+/)[0]);
-    assert.match(await page.locator(".requests .option").first().innerText(), /1 picked this/);
+    assert.match(await page.locator(".requests .option").first().innerText(), /14 picked this/);
     await page.locator(".requests .option").first().click();
     const [now, after] = (await page.locator(".before-after").innerText()).match(/\d+/g).map(Number);
     assert.ok(after < now);
     await page.click("#ask-teachers");
     const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
-    assert.ok(asks.every((ask) => ask.picked === 1));
+    assert.ok(asks.every((ask) => ask.picked === 14));
 
     // The school makes the change and shares the calendar again, and the student is told.
     await page.locator(".requests .option").first().click();
