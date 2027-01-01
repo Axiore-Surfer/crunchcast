@@ -8,15 +8,19 @@ import { decodeFile, parseTable } from "../csv.js";
 import { formatDate } from "../dates.js";
 import {
   addToSchool,
+  ALL_SECTIONS,
+  changedDates,
   CLASS_LIST_FIELDS,
   columnsInOrder,
   dateOrder,
   guessLayout,
   importClassLists,
   importWork,
+  sectionsOf,
   unstackClasses,
   WORK_FIELDS,
 } from "../importer.js";
+import { holidaysBetween } from "../holidays.js";
 import { newId } from "../links.js";
 import { EVERYONE, withEveryone } from "../load.js";
 import { importDays } from "../read-dates.js";
@@ -52,6 +56,8 @@ let result = null; // what the current step understood
 /** @type {any} */
 let current = null; // the school that is loaded now, unless it is the sample
 let keepLists = false; // use its class lists
+let updateDates = true; // move a test that is loaded already, if the new table has another date
+let holidays = new Set(); // the holidays that were ticked
 let keepWork = false; // add to its dates instead of replacing them
 
 const listedCourses = () => (keepLists ? current.courses : importClassLists(inputs[0].rows, inputs[0].layout).courses);
@@ -194,12 +200,12 @@ function typePicker(name, choices) {
 }
 
 function classPicker(name, choices) {
-  return picker(`"${name}" is the class`, name, choices, [
-    EVERYONE,
-    ...Object.keys(listedCourses())
-      .filter((course) => course !== EVERYONE)
-      .sort(),
-  ]);
+  const courses = Object.keys(listedCourses())
+    .filter((course) => course !== EVERYONE)
+    .sort();
+  const sections = sectionsOf(name, courses);
+  const all = sections.length > 1 ? [[ALL_SECTIONS, `All ${sections.length}: ${sections.join(", ")}`]] : [];
+  return picker(`"${name}" is the class`, name, choices, [...all, EVERYONE, ...courses]);
 }
 
 function picker(label, name, choices, options) {
@@ -216,9 +222,39 @@ function picker(label, name, choices, options) {
         },
       },
       h("option", { value: "" }, "Skip it"),
-      options.map((option) => h("option", { value: option, selected: choices[name] === option }, option)),
+      options.map((option) => {
+        const [value, text] = Array.isArray(option) ? option : [option, option];
+        return h("option", { value, selected: choices[name] === value }, text);
+      }),
     ),
   );
+}
+
+// Two things worth asking before the tests are loaded: is a holiday a day off, and did a test
+// that is already here get a new date?
+function questions() {
+  if (step === 0 || result.work.length === 0) return [];
+  const dates = result.work.map((item) => item.date).sort();
+  const days = holidaysBetween(`${dates[0].slice(0, 7)}-01`, `${dates.at(-1).slice(0, 7)}-31`);
+  const changed = keepWork ? changedDates(current, result.work).size : 0;
+  return [
+    changed > 0 &&
+      tick(
+        "update-dates",
+        `${plural(changed, "deadline")} already loaded on another date. Move ${changed === 1 ? "it" : "them"} to the new one`,
+        updateDates,
+        (checked) => {
+          updateDates = checked;
+        },
+      ),
+    days.length > 0 && h("p", { class: "soft" }, "Is there no school on any of these?"),
+    ...days.map(({ date, name }) =>
+      tick(`holiday-${date}`, `${name}, ${formatDate(date)}`, holidays.has(date), (checked) => {
+        if (checked) holidays.add(date);
+        else holidays.delete(date);
+      }),
+    ),
+  ];
 }
 
 // Says what was understood, using the first good row as an example.
@@ -273,6 +309,7 @@ function drawResult() {
       summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
       noSchoolDays.days.length > 0 &&
         h("p", { class: "good-news" }, `No school on ${noSchoolDays.days.map((day) => formatDate(day)).join("; ")}.`),
+      ...questions(),
       noSchoolDays.problems.length > 0 && h("p", { class: "bad-news" }, noSchoolDays.problems.join(" ")),
       unknownTypes.length + unknownClasses.length > 0 &&
         h(
@@ -339,6 +376,8 @@ export function openLoader(school) {
   keepWork = false;
   inputs = STEPS.map(() => ({ text: "", rows: [], layout: null, order: undefined, types: {}, classes: {} }));
   noSchool = "";
+  updateDates = true;
+  holidays = new Set();
   $("#load-dialog").showModal();
   showStep(0);
 }
@@ -382,7 +421,8 @@ export function setUpLoader({ onLoad, onAdd, onBackup, onSample }) {
       ? { courses: current.courses, problems: [] }
       : importClassLists(inputs[0].rows, inputs[0].layout);
     const { rows, layout, order } = inputs[1];
-    const closedDays = rows.length > 0 ? importDays(noSchool, order ?? dateOrder(rows, layout)).days : [];
+    const closedDays =
+      rows.length > 0 ? [...importDays(noSchool, order ?? dateOrder(rows, layout)).days, ...holidays] : [];
     $("#load-dialog").close();
     const loaded = {
       courses: withEveryone(lists.courses, result.work),
@@ -393,7 +433,7 @@ export function setUpLoader({ onLoad, onAdd, onBackup, onSample }) {
         ...result.problems.map((text) => `Tests. ${text}`),
       ],
     };
-    return keepWork ? onAdd(addToSchool(current, loaded, newId())) : onLoad(loaded);
+    return keepWork ? onAdd(addToSchool(current, loaded, newId(), { updateDates })) : onLoad(loaded);
   };
   $("#use-sample").onclick = async () => {
     await onSample();

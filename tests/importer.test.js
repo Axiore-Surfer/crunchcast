@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, withEveryone } from "../src/load.js";
 import { decodeFile, parseTable, toCsv } from "../src/csv.js";
 import {
   addToSchool,
+  ALL_SECTIONS,
   CLASS_LIST_FIELDS,
   dateOrder,
   exportWork,
@@ -11,6 +12,7 @@ import {
   guessLayout,
   importClassLists,
   importWork,
+  sectionsOf,
   unstackClasses,
   WORK_FIELDS,
 } from "../src/importer.js";
@@ -409,4 +411,58 @@ test("a new month is added to a loaded school, and nothing else is lost", () => 
   );
   assert.deepEqual(school.closedDays, ["2027-02-15", "2027-03-01"]);
   assert.deepEqual([school.courses.Art, school.shareId], [["S1", "S2"], "abc"]);
+});
+
+const load = (text) => {
+  const rows = parseTable(text);
+  return importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses;
+};
+
+test("a period column splits a course, unless it is only when the class meets", () => {
+  const split = load("ID,Course,Period\nS1,Math 7,1\nS2,Math 7,2\nS3,Art,4");
+  assert.deepEqual(split, { "Math 7 1": ["S1"], "Math 7 2": ["S2"], Art: ["S3"] });
+  assert.deepEqual(load("ID,Course,Period\nS1,Math 7A,1\nS2,Math 7B,2"), { "Math 7A": ["S1"], "Math 7B": ["S2"] });
+  // S1 is in Math twice, so the periods are only times.
+  assert.deepEqual(load("ID,Course,Period\nS1,Math,1\nS1,Math,3\nS2,Math,1"), { Math: ["S1", "S2"] });
+});
+
+test("a test can name its period, every section, or a course without sections", () => {
+  const found = load("ID,Course,Period\nS1,Math 7,1\nS2,Math 7,2\nS3,Art,4");
+  const rows = parseTable(
+    "Title,Course,Period,Type,Date\nA,Math 7,2,test,2027-02-11\nB,Math 7,all,test,2027-02-12\nC,All Math 7,,test,2027-02-16\nD,Math 7,,test,2027-02-17",
+  );
+  const read = (classes) => importWork(rows, guessLayout(rows, WORK_FIELDS), found, { now: NOW, classes });
+  const classesOf = (result, title) => result.work.filter((item) => item.title === title).map((item) => item.course);
+  assert.deepEqual(classesOf(read({}), "A"), ["Math 7 2"]);
+  for (const title of ["B", "C"]) assert.deepEqual(classesOf(read({}), title), ["Math 7 1", "Math 7 2"]);
+  assert.deepEqual(read({}).unknownClasses, ["math 7"]); // asked about, never guessed
+  assert.deepEqual(classesOf(read({ "math 7": ALL_SECTIONS }), "D"), ["Math 7 1", "Math 7 2"]);
+  assert.deepEqual(sectionsOf("Math 7", ["Math 7 - Jones", "Math 70", "Math 7B"]), ["Math 7 - Jones", "Math 7B"]);
+});
+
+test("a test that got a new date is moved, not added twice", () => {
+  const item = (id, title, date) => ({ id, title, course: "Art", type: /** @type {const} */ ("test"), date });
+  const old = {
+    courses: { Art: ["S1"] },
+    work: [item("w1", "Unit 3", "2027-02-11"), item("w2", "Weekly", "2027-02-04"), item("w3", "Weekly", "2027-02-12")],
+    closedDays: [],
+    settings: DEFAULT_SETTINGS,
+  };
+  const loaded = {
+    courses: old.courses,
+    work: [item("w1", "Unit 3", "2027-02-16"), item("w2", "Weekly", "2027-02-19")],
+    closedDays: [],
+  };
+  const { school, added, moved } = addToSchool(old, loaded, "new", { updateDates: true });
+  assert.deepEqual([added, moved], [1, 1]); // "Weekly" is there twice, so it is a new one
+  assert.deepEqual(
+    school.work.map(({ id, date }) => [id, date]),
+    [
+      ["w1", "2027-02-16"],
+      ["w2", "2027-02-04"],
+      ["w3", "2027-02-12"],
+      ["new-w2", "2027-02-19"],
+    ],
+  );
+  assert.equal(addToSchool(old, loaded, "new").added, 2);
 });

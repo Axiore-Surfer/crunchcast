@@ -6,7 +6,7 @@
 // Rows and columns count from 0. headerRow is -1 if there are no headings.
 // With wide: true, classes fill the course column and every column after it, or only
 // the ones listed in classColumns.
-// With a section column, "Math 8" and "A" are read as the class "Math 8 A".
+// With a section or period column, "Math 8" and "A" are read as the class "Math 8 A".
 // That suits lists with one row per student. guessLayout makes a layout, and
 // the person can correct it on screen.
 
@@ -60,6 +60,7 @@ const TYPE_WORDS = [
   ["project", /\b(project|essay|presentation|lab|report|paper|performance task)s?\b/g],
   ["test", /\b(test|exam|examination|midterm|final|assessment|benchmark)s?\b/g],
 ];
+const SECTION_HEADINGS = ["section", "class section", "sec", "period", "class period", "per", "block", "hour", "group"];
 const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
 
 const OTHER_HEADINGS = [
@@ -106,7 +107,7 @@ function readHeadings(headerRow, row, fields) {
     // two students can share a last name
     return { headerRow, lastName: last, columns: { ...columns, student: first } };
   }
-  const section = cells.findIndex((cell) => ["section", "class section", "sec"].includes(cell));
+  const section = cells.findIndex((cell) => SECTION_HEADINGS.includes(cell));
   return section === -1 || columns.course === -1 || section === columns.course
     ? { headerRow, columns }
     : { headerRow, section, columns };
@@ -176,6 +177,38 @@ function nameKey(name) {
     .replace(/[\s-]+(?!\d)|(?<!\d)[\s-]+/g, "");
 }
 
+// Every section of a course: "Math 7" gives "Math 7 - Jones" and "Math 7 - Park", but not "Math 70".
+/**
+ * @param {string} name
+ * @param {string[]} courses
+ * @returns {string[]}
+ */
+export function sectionsOf(name, courses) {
+  const key = nameKey(name);
+  return courses.filter((course) => {
+    const rest = nameKey(course).slice(key.length);
+    return key !== "" && nameKey(course).startsWith(key) && rest !== "" && !(/\d$/.test(key) && /^\d/.test(rest));
+  });
+}
+
+export const ALL_SECTIONS = "all sections"; // what the person can choose for a name like "Math 7"
+
+// The courses that need their section or period in the name, because they have more than one.
+// If a student is in two of them, a period is only the time a class meets, so none do.
+function coursesWithSections(rows, layout) {
+  const periods = new Map(); // course -> its periods
+  const taken = new Map(); // student and course -> period
+  for (const { cells } of dataRows(rows, layout)) {
+    const course = nameKey(cells[layout.columns.course] ?? "");
+    const period = cells[layout.section] ?? "";
+    const student = `${nameKey(cells[layout.columns.student] ?? "")} ${course}`;
+    if (taken.has(student) && taken.get(student) !== period) return new Set();
+    taken.set(student, period);
+    periods.set(course, new Set([...(periods.get(course) ?? []), period]));
+  }
+  return new Set([...periods.keys()].filter((course) => periods.get(course).size > 1));
+}
+
 // Finds the classes a cell names: "Math 7A", or "Math 7A, 7B". Returns [] if any is unknown.
 function findCourses(text, courseNames) {
   const whole = courseNames.get(nameKey(text));
@@ -191,11 +224,30 @@ function findCourses(text, courseNames) {
   return found.every(Boolean) ? [...new Set(found)] : [];
 }
 
+// The classes one row of work is for. It tries the course with its section, then the course
+// alone, because a class list doesn't always have sections. "Math 7" with "all" is every section.
+function findClasses(cells, layout, courseNames) {
+  const course = (cells[layout.columns.course] ?? "").toLowerCase();
+  const section = (cells[layout.section] ?? "").toLowerCase();
+  const isAll = /^(all|all (sections|periods|classes))$/;
+  const all = isAll.test(section)
+    ? course
+    : course
+        .match(/^all (.+)$|^(.+?),? all( sections| periods)?$/)
+        ?.slice(1, 3)
+        .find(Boolean);
+  const sections = all ? sectionsOf(all, [...courseNames.values()]) : [];
+  if (sections.length > 0) return sections;
+  const joined = findCourses(courseIn(cells, layout).toLowerCase(), courseNames);
+  return joined.length > 0 ? joined : findCourses(course, courseNames);
+}
+
 export function importClassLists(rows, layout) {
   const { student: studentColumn, course: courseColumn } = layout.columns;
   const isClassColumn = (column) =>
     column === courseColumn ||
     (layout.wide && (layout.classColumns ? layout.classColumns.includes(column) : column > courseColumn));
+  const split = layout.section === undefined ? new Set() : coursesWithSections(rows, layout);
   const problems = [];
   const studentNames = new Map(); // student key -> the first spelling
   const lists = new Map(); // class key -> { name, students }, keeping the first spelling
@@ -207,10 +259,9 @@ export function importClassLists(rows, layout) {
         if (!studentNames.has(nameKey(code))) studentNames.set(nameKey(code), code);
         return studentNames.get(nameKey(code));
       });
-    const courses =
-      layout.section === undefined
-        ? cells.filter((cell, column) => cell !== "" && isClassColumn(column))
-        : [courseIn(cells, layout)].filter(Boolean);
+    const courses = split.has(nameKey(cells[courseColumn] ?? ""))
+      ? [courseIn(cells, layout)]
+      : cells.filter((cell, column) => cell !== "" && isClassColumn(column));
     if (students.length === 0 || courses.length === 0) {
       problems.push(`Row ${row}: needs both a student and a class.`);
       continue;
@@ -270,9 +321,10 @@ export function importWork(
     const cell = (field) => cells[layout.columns[field]] ?? "";
     const title = cell("title");
     const className = courseIn(cells, layout).toLowerCase();
-    const known = findCourses(className, courseNames);
+    const known = findClasses(cells, layout, courseNames);
     const chosen = Object.hasOwn(classes, className) ? classes[className] : null;
-    const found = known.length > 0 ? known : [chosen].filter(Boolean);
+    const picked = chosen === ALL_SECTIONS ? sectionsOf(className, Object.keys(courses)) : [chosen].filter(Boolean);
+    const found = known.length > 0 ? known : picked;
     if (className && known.length === 0) unknownClasses.add(className);
     const typeName = cell("type").toLowerCase();
     // With no type given, the title often says it: "Ratios test".
@@ -317,18 +369,28 @@ export function importWork(
 // Puts new dates, and new class lists if there are any, into a school that is already loaded.
 // Everything else stays: other months, no-school days, and questions to teachers. "stamp"
 // goes in front of the new ids, so they can't clash with old ones.
-// Returns { school, added, repeats, dropped }, where dropped counts work whose class is gone.
+// With "updateDates", a test that is loaded already moves to its new date, instead of being
+// added a second time. See changedDates.
+// Returns { school, added, moved, repeats, dropped }, where dropped counts work whose class is gone.
 /**
  * @param {import("./types.js").School} old
  * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[] }} loaded
  * @param {string} stamp
+ * @param {{ updateDates?: boolean }} [options]
  */
-export function addToSchool(old, { courses, work, closedDays, skipped }, stamp) {
+export function addToSchool(old, { courses, work, closedDays, skipped }, stamp, { updateDates = false } = {}) {
   const keyOf = (item) => JSON.stringify([item.title.toLowerCase(), item.course, item.type, item.date]);
   const kept = old.work.filter((item) => item.course === EVERYONE || Object.hasOwn(courses, item.course));
   const known = new Set(kept.map(keyOf));
-  const added = work.filter((item) => !known.has(keyOf(item))).map((item) => ({ ...item, id: `${stamp}-${item.id}` }));
-  const all = [...kept, ...added];
+  const changed = updateDates ? changedDates(old, work) : new Map();
+  const replaced = new Set(changed.values());
+  const added = work
+    .filter((item) => !known.has(keyOf(item)) && !replaced.has(item))
+    .map((item) => ({ ...item, id: `${stamp}-${item.id}` }));
+  const updated = kept.map((item) =>
+    changed.has(item.id) ? { ...item, date: changed.get(item.id).date, agreed: false } : item,
+  );
+  const all = [...updated, ...added];
   const school = {
     ...old,
     courses: withEveryone(courses, all),
@@ -336,7 +398,29 @@ export function addToSchool(old, { courses, work, closedDays, skipped }, stamp) 
     closedDays: [...new Set([...old.closedDays, ...closedDays])],
     skipped,
   };
-  return { school, added: added.length, repeats: work.length - added.length, dropped: old.work.length - kept.length };
+  const moved = changed.size;
+  const repeats = work.length - added.length - moved;
+  return { school, added: added.length, moved, repeats, dropped: old.work.length - kept.length };
+}
+
+// Tests in a new table that are loaded already, but on another date: a map of the old id to the
+// new work. Only clear cases count, where a title is there once before and once now.
+/**
+ * @param {import("./types.js").School} old
+ * @param {import("./types.js").Work[]} work
+ * @returns {Map<string, import("./types.js").Work>}
+ */
+export function changedDates(old, work) {
+  const keyOf = (item) => JSON.stringify([item.title.toLowerCase(), item.course, item.type]);
+  const byKey = (list) => {
+    const groups = new Map();
+    for (const item of list) groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item]);
+    return groups;
+  };
+  const before = byKey(old.work);
+  const pairs = [...byKey(work)].map(([key, now]) => [before.get(key) ?? [], now]);
+  const clear = pairs.filter(([then, now]) => then.length === 1 && now.length === 1 && then[0].date !== now[0].date);
+  return new Map(clear.map(([[then], [now]]) => [then.id, now]));
 }
 
 export function exportWork(work) {
