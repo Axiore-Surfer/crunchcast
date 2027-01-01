@@ -40,31 +40,31 @@ export function h(tag, options = {}, ...children) {
   return element;
 }
 
-// Five ticks, Monday to Friday. onChange gets the days that are ticked, as numbers.
+const MONDAY_TO_FRIDAY = Object.entries(WEEKDAYS).map(([number, day]) => ({ day: Number(number), label: day }));
+
+// A row of ticks, Monday to Friday or other days. onChange gets the days that are ticked, as numbers.
 /**
  * @param {string} name
  * @param {number[]} days
  * @param {(days: number[]) => void} onChange
+ * @param {{ day: number, label: string }[]} [choices]
  */
-export function weekdayTicks(name, days, onChange) {
+export function dayTicks(name, days, onChange, choices = MONDAY_TO_FRIDAY) {
   return h(
     "div",
     { class: "weekday-ticks" },
-    Object.entries(WEEKDAYS).map(([number, day]) =>
+    choices.map(({ day, label }) =>
       h(
         "label",
         { class: "tick" },
         h("input", {
           type: "checkbox",
-          id: `${name}-${number}`,
-          "aria-label": day,
-          checked: days.includes(Number(number)),
-          onchange: (event) =>
-            onChange(
-              event.target.checked ? [...days, Number(number)] : days.filter((other) => other !== Number(number)),
-            ),
+          id: `${name}-${day}`,
+          "aria-label": label,
+          checked: days.includes(day),
+          onchange: (event) => onChange(event.target.checked ? [...days, day] : days.filter((other) => other !== day)),
         }),
-        day.slice(0, 3),
+        label.slice(0, 3),
       ),
     ),
   );

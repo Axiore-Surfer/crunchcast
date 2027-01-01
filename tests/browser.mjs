@@ -71,6 +71,7 @@ try {
     assert.ok(after < now / 2);
     await page.click("#apply-plan");
     await page.click("#find-moves");
+    await page.waitForSelector("#move-0");
     await page.keyboard.press("Control+z");
     assert.ok(await page.locator("#panel").isHidden());
     assert.match(await headline(page), /106 of 120/);
@@ -175,7 +176,7 @@ try {
     await page.locator("[id^=accept-]").first().click();
     await page.locator("#panel [id^=choice-]").first().click();
     await page.locator("[id^=replan-]").click();
-    assert.match(await page.locator("#panel h2").innerText(), /Better dates/);
+    await page.waitForSelector("#panel h2:text('Better dates')"); // plans are made in the background
   });
 
   await check(
@@ -208,7 +209,7 @@ try {
       for (const text of await page.locator("#panel .ask .option").allInnerTexts())
         assert.doesNotMatch(text, /more overloaded/);
       await page.click(`#replan-${swap[0].step}`);
-      assert.match(await page.locator("#panel h2").innerText(), /Better dates/);
+      await page.waitForSelector("#panel h2:text('Better dates')"); // plans are made in the background
     },
   );
 
@@ -230,6 +231,7 @@ try {
   await check("a student sees their own days and asks for a lighter one, without saying who they are", async (page) => {
     await page.click("#tab-students");
     await page.click("#share-students");
+    await page.waitForSelector("#share-dialog[open]");
     const link = await page.locator("#open-student").getAttribute("href");
     await page.keyboard.press("Escape");
 
@@ -280,6 +282,7 @@ try {
   await check("a student with no bad days can object to a change that would give them one", async (page) => {
     await page.click("#tab-students");
     await page.click("#share-students");
+    await page.waitForSelector("#share-dialog[open]");
     const link = await page.locator("#open-student").getAttribute("href");
     await page.keyboard.press("Escape");
     const student = await page.context().newPage();
@@ -295,12 +298,14 @@ try {
     await student.goto("about:blank");
     await page.goto(text.match(/http\S+/)[0]);
     await page.click("#find-moves");
+    await page.waitForSelector("#move-0");
     assert.match(await page.locator("#panel").innerText(), /10 students objected to Ancient Rome test/);
     const problem = page.locator("#panel .bad-news", { hasText: "still overloads" });
     assert.equal(await problem.count(), 0);
     await page.locator("#panel .moves label", { hasText: "Poetry reading" }).locator("input").uncheck();
     assert.equal(await problem.count(), 1); // that move took the problem away
     await page.click("#ignore-votes");
+    await page.waitForSelector("#ignore-votes[aria-pressed=true]");
     assert.match(await page.locator(".choices").innerText(), /9 ignored/);
   });
 
@@ -551,6 +556,52 @@ try {
     },
     { reducedMotion: "no-preference" },
   );
+
+  await check(
+    "A and B days, a strange period heading and merged cells load, and a holiday is asked about",
+    async (page) => {
+      await page.click("#use-own");
+      const rows = ["S1\tAlgebra\tRed\tA", "\tArt\tBlue\tB", "S2\tAlgebra\tRed\tA", "\tArt\tBlue\tB"];
+      const more = ["S3\tAlgebra\tBlue\tA", "\tArt\tBlue\tB", "S4\tAlgebra\tBlue\tA", "\tArt\tBlue\tB"];
+      await paste(page, ["Student\tCourse\tTrack\tMeets", ...rows, ...more].join("\n"));
+      assert.ok(await page.isChecked("#fill-blanks"));
+      await page.click("#use-section");
+      assert.match(await page.locator("#load-result").innerText(), /4 students in 3 classes/);
+      assert.ok(await page.isDisabled("#load-next")); // nobody knows yet when the A days are
+      await page.fill("#first-a-day", "2027-02-01");
+      await page.locator("#first-a-day").dispatchEvent("change");
+      await page.click("#load-next");
+      await paste(page, "Title\tClass\tType\tDate\nCells\tAlgebra Red\ttest\t2027-02-11\nVase\tArt\ttest\t2027-02-12");
+      assert.match(await page.locator("#load-result").innerText(), /2 deadlines/);
+      await page.click("#load-next");
+      assert.match(await page.locator("#day-2027-02-02").innerText(), /B/);
+      await page.click("#find-moves");
+      await page.waitForSelector("#move-0");
+      assert.match(await page.locator("#panel").innerText(), /Is there school on Mon, Feb 15, Presidents' Day/);
+      await page.click("#closed-2027-02-15");
+      await page.waitForFunction(() => !/Is there school/.test(document.querySelector("#panel").innerText));
+      assert.match(await page.locator('[data-date="2027-02-15"]').innerText(), /No school/);
+    },
+  );
+
+  await check("one failed job in the background doesn't stop the next one", async (page) => {
+    let workers = 0;
+    page.on("worker", () => (workers += 1));
+    const answers = await page.evaluate(async () => {
+      const { runInBackground } = await import("/src/ui/background.js");
+      const school = {
+        courses: {},
+        work: [],
+        closedDays: [],
+        settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 } },
+      };
+      const day = { day: "2027-02-01", today: "2027-01-20", skip: [] };
+      const failed = await runInBackground("planDay", /** @type {any} */ (null), day).catch(() => "failed");
+      return [failed, await runInBackground("planDay", /** @type {any} */ (school), day)];
+    });
+    assert.deepEqual(answers, ["failed", { steps: [] }]);
+    assert.equal(workers, 1); // the same worker did both
+  });
 
   await check("the rule can count one day at a time", async (page) => {
     await openMenu(page, "#open-settings");

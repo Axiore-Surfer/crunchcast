@@ -10,12 +10,14 @@ import { drawQr } from "./qr.js";
 
 const MOST_IN_A_QR_CODE = 1800; // letters. More than this and a phone can't scan it from a screen
 
-// A big school's calendar doesn't fit in a QR code, but its next few weeks may.
+// A big school's calendar doesn't fit in a QR code, but the first few weeks with tests may.
 async function shortLink(/** @type {App} */ app, /** @type {string} */ full) {
   if (full.length <= MOST_IN_A_QR_CODE) return null;
-  for (const days of [28, 21, 14, 7]) {
-    const last = addDays(app.today, days);
-    const work = app.school.work.filter((item) => item.date >= app.today && item.date <= last);
+  const ahead = app.school.work.filter((item) => item.date >= app.today);
+  const first = ahead.map((item) => item.date).sort()[0] ?? app.today; // next month, if this one is empty
+  for (const days of [28, 21, 14, 7, 4]) {
+    const last = addDays(first, days);
+    const work = ahead.filter((item) => item.date <= last);
     const link = await calendarLink(thisPage(), { ...app.school, work });
     if (work.length > 0 && link.length <= MOST_IN_A_QR_CODE) return { link, last };
   }

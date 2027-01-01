@@ -3,6 +3,7 @@
 
 import { formatDate, monthOf, monthRows } from "../dates.js";
 import { classNames, groupWork } from "../load.js";
+import { letterDayOf, letterName } from "../timetable.js";
 import { $, $$, h } from "./dom.js";
 import { describeChange, plural } from "../words.js";
 
@@ -66,6 +67,7 @@ function dayCell(
 ) {
   const { school, view } = app;
   const closed = school.closedDays.includes(date);
+  const letter = letterDayOf(school, date);
   const students = (report.studentsByDay.get(date) ?? []).filter(
     (student) => !view.student || student === view.student,
   );
@@ -121,13 +123,14 @@ function dayCell(
         class: "day-head",
         id: `day-${date}`,
         onclick: () => app.selectDay(date),
-        "aria-label": `${formatDate(date)}. ${spoken}`,
+        "aria-label": `${formatDate(date)}${letter === null ? "" : `, ${letterName(letter)} day`}. ${spoken}`,
       },
       h(
         "span",
         { class: "number" },
         h("span", { class: "weekday" }, formatDate(date, { weekday: "short" }) + " "),
         String(Number(date.slice(8))),
+        letter !== null && h("small", {}, ` ${letterName(letter)}`),
       ),
       h("span", { class: "count" }, label),
     ),

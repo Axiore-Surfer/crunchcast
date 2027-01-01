@@ -735,6 +735,11 @@ small {
 #panel h2:focus {
   outline: none;
 }
+div.reason {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+}
 .reason ul,
 #load-result ul {
   padding-left: 18px;

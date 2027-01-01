@@ -4,7 +4,7 @@ import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
-import { objectionsOnly, requestedDays, timeToStudy, votesFor } from "../requests.js";
+import { datesCounted, objectionsOnly, requestedDays, timeToStudy, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading } from "./dom.js";
 import { describeEffect, plural, whoIsAffected } from "../words.js";
@@ -162,13 +162,15 @@ function describeMove(/** @type {Move} */ move, /** @type {School} */ school) {
 function voteButton(
   /** @type {{ offer: Offer, picks: number, harms: number }} */ { offer, picks, harms },
   /** @type {App} */ app,
+  needTime = 0, // students who need the time to study, if this brings their test forward
 ) {
   const votes = [
     picks > 0 && `${picks} picked this`,
     harms > 0 && `${picks > 0 ? "it" : "It"} would overload ${plural(harms, "student")} on another day`,
   ]
     .filter(Boolean)
-    .join(", but ");
+    .join(", but ")
+    .concat(needTime > 0 ? `. It is earlier, and ${plural(needTime, "student")} need the time to study` : "");
   const names = offer.step.map((move) => h("strong", {}, describeMove(move, app.school)));
   // Asking again would throw away the answer a teacher may be writing now.
   if (app.isAsked(offer.step)) {
@@ -232,12 +234,17 @@ function requestLine(
     h(
       "small",
       {},
-      `${plural(count, "student")} asked.${needTime > 0 ? ` ${needTime} of them need the time to study, so nothing due then will move earlier.` : ""} ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`,
+      `${plural(count, "student")} asked.${needTime > 0 ? ` ${needTime} of them need the time to study, so plans won't move those tests earlier.` : ""} ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`,
     ),
     h(
       "ul",
       { class: "options" },
-      votesFor(app.school, date, app.today).map((vote) => voteButton(vote, app)),
+      votesFor(app.school, date, app.today).map((vote) => {
+        const isEarlier = vote.offer.step.some(
+          (move) => move.to < move.from && datesCounted(app.school, date).includes(move.from),
+        );
+        return voteButton(vote, app, isEarlier ? needTime : 0);
+      }),
     ),
     h(
       "div",

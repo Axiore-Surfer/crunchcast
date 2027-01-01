@@ -6,7 +6,7 @@ import { newlyOverWeek } from "../../weeks.js";
 import { rankDates, tryDates } from "../../suggest.js";
 import { $, h, heading } from "../dom.js";
 import { plural } from "../../words.js";
-import { dateButtons, typeOptions } from "./parts.js";
+import { dateButtons, holidayQuestions, typeOptions } from "./parts.js";
 
 /** @typedef {import("../../types.js").App} App */
 /** @typedef {import("../dom.js").PageEvent} PageEvent */
@@ -150,9 +150,7 @@ export function drawDraftResult(/** @type {App} */ app) {
           ),
         ]
       : []),
-    ...(app.school.closedDays.length === 0
-      ? [h("p", { class: "soft" }, "No holidays are marked, so check this is a school day.")]
-      : []),
+    ...holidayQuestions([draft.date], app.school, app.confirmDay),
     ...(better.length
       ? [h("h3", {}, "Better dates within a week"), dateButtons(better, (date) => app.updateDraft({ date }))]
       : []),

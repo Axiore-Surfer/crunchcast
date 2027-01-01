@@ -1,7 +1,7 @@
 // What a student sees after opening the shared calendar. They pick their own classes, which
 // stay on their device, and the same rule the school uses finds their overloaded days.
 
-import { formatDate, monthOf, today, LONG_DATE } from "../dates.js";
+import { formatDate, monthOf, schoolDaysBetween, today, LONG_DATE } from "../dates.js";
 import { describeCount, newId, requestLink } from "../links.js";
 import { crunchDays, EVERYONE } from "../load.js";
 import { OBJECTION, requestId } from "../requests.js";
@@ -154,6 +154,19 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
     return moves.length > 0 ? "Makes this day lighter for you" : "Doesn't change your days";
   }
 
+  // A trade can clear this day and still bring another of their own tests forward.
+  function earlierNote(/** @type {SharedOffer} */ offer) {
+    const sooner = offer.moves.flatMap(({ test, to }) =>
+      myWork()
+        .filter((item) => item.test === test && to < item.date)
+        .map((item) => {
+          const days = schoolDaysBetween(to, item.date, shared.closedDays);
+          return `Your ${item.title} moves ${plural(days, "school day")} earlier, so you get less time for it`;
+        }),
+    );
+    return sooner.length > 0 && h("small", {}, sooner.join(". "));
+  }
+
   // What helps this student comes first, and what would hurt them last.
   const rank = (/** @type {Result} */ { moves, clears, adds }) =>
     adds.length > 0 ? 3 : clears ? 0 : moves.length > 0 ? 1 : 2;
@@ -178,6 +191,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
         {},
         names,
         h("small", {}, describeOffer(result)),
+        earlierNote(offer),
         h(
           "small",
           {},
@@ -242,7 +256,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
             later = event.target.checked;
           },
         }),
-        "I need the time to study, so don't move my tests earlier",
+        `I need the time to study, so don't move what is due ${settings.countDayBefore ? "then or the day before" : "that day"} any earlier`,
       ),
       h(
         "p",

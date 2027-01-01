@@ -3,6 +3,7 @@
 import { formatDate, LONG_DATE } from "../../dates.js";
 import { classNames, groupWork } from "../../load.js";
 import { requestedDays } from "../../requests.js";
+import { holidayQuestions } from "./parts.js";
 import { h, heading } from "../dom.js";
 import { plural } from "../../words.js";
 
@@ -37,6 +38,7 @@ export function dayPanel(/** @type {App} */ app, /** @type {Report} */ report) {
         { class: "actions" },
         h("button", { id: "lighten-day", class: "main", onclick: () => app.lightenDay(day) }, "Make this day lighter"),
       ),
+    holidayQuestions([day], app.school, app.confirmDay),
     stranded.length > 0 &&
       h(
         "section",

@@ -199,6 +199,20 @@
           <input type="number" id="week-limit" min="0" max="20" required
         /></label>
         <label class="tick"><input type="checkbox" id="count-day-before" /> Count work due the day before too</label>
+        <label class="field"
+          >Timetable
+          <select id="rotation-days">
+            <option value="0">The same every week</option>
+            <option value="2">A and B days</option>
+            <option value="3">A to C days</option>
+            <option value="4">A to D days</option>
+            <option value="5">A to E days</option>
+            <option value="6">A to F days</option>
+          </select></label
+        >
+        <label class="field" id="rotation-field"
+          >A date that is an A day <input type="date" id="rotation-first"
+        /></label>
         <p id="settings-result" class="good-news" aria-live="polite"></p>
         <button type="button" class="link soft" id="two-tests">Use "at most two tests a day"</button>
         <div class="actions">

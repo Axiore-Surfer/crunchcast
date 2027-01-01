@@ -5,7 +5,8 @@ import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.j
 import { findSwap } from "../../plan.js";
 import { weekChange } from "../../weeks.js";
 import { planProblem, suggestDates, tryDates } from "../../suggest.js";
-import { $, h, heading, weekdayTicks } from "../dom.js";
+import { letterDays, letterName } from "../../timetable.js";
+import { $, h, heading, dayTicks } from "../dom.js";
 import { describeChange, describeEffect, plural } from "../../words.js";
 import { dateButtons, describeShift, swapButton, typeOptions } from "./parts.js";
 import { classNames } from "../../load.js";
@@ -28,8 +29,8 @@ function furtherNote(/** @type {App} */ app, /** @type {Work[]} */ items, /** @t
   if (tooMany > 0)
     return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${plural(tooMany, "student")} would go over ${app.school.settings.weekLimit} tests and projects that week.`;
   const away = planProblem(app.school, [{ ids: items.map((item) => item.id), from, to: best.date }], app.today);
-  if (away?.includes("doesn't meet"))
-    return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${away}`;
+  if (away && /doesn't meet|may be a day off/.test(away))
+    return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${away.replace(/^That/, "that")}`;
   const days = plural(schoolDaysBetween(from, best.date, app.school.closedDays), "school day");
   const { maxEarlier } = app.school.settings;
   return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but it is ${days} ${best.date < from ? `earlier. Your school's limit is ${maxEarlier}` : "later. Suggestions stay within a week"}.`;
@@ -39,12 +40,25 @@ function furtherNote(/** @type {App} */ app, /** @type {Work[]} */ items, /** @t
 function meetingDays(/** @type {App} */ app, /** @type {Work[]} */ items) {
   const courses = items.map((item) => item.course);
   const { meets = {} } = app.school;
-  const known = courses.map((course) => meets[course]).find(Boolean);
+  const known = courses.map((course) => meets[course]).find(Boolean) ?? [];
+  // Nothing saved means every day.
+  const ticked = (/** @type {number[]} */ all) => {
+    const days = known.filter((day) => all.includes(day));
+    return days.length > 0 ? days : all;
+  };
+  const letters = letterDays(app.school.rotation);
   return h(
     "fieldset",
     {},
     h("legend", {}, courses.length === 1 ? `${courses[0]} meets on` : "These classes meet on"),
-    weekdayTicks("meets", known ?? [1, 2, 3, 4, 5], (days) => app.setMeetingDays(courses, days)),
+    dayTicks("meets", ticked([1, 2, 3, 4, 5]), (days) => app.setMeetingDays(courses, days, "weekdays")),
+    letters.length > 0 &&
+      dayTicks(
+        "meets",
+        ticked(letters),
+        (days) => app.setMeetingDays(courses, days, "letters"),
+        letters.map((day) => ({ day, label: letterName(day) })),
+      ),
   );
 }
 
@@ -113,7 +127,7 @@ export function workPanel(/** @type {App} */ app) {
       {
         class: "more",
         open:
-          $("#more-options")?.parentElement.open && /^(toggle-fixed|meets-\d)$/.test(document.activeElement?.id ?? ""),
+          $("#more-options")?.parentElement.open && /^(toggle-fixed|meets-\d+)$/.test(document.activeElement?.id ?? ""),
       },
       h("summary", { id: "more-options" }, "More options"),
       !isFixed &&

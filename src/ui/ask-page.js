@@ -3,7 +3,7 @@
 
 import { answerLink, describeCount } from "../links.js";
 import { daysBetween, formatDate, isRealDate, isWeekend, today, weekdayOf, LONG_DATE, WEEKDAYS } from "../dates.js";
-import { $, h, weekdayTicks } from "./dom.js";
+import { $, h, dayTicks } from "./dom.js";
 import { thisPage } from "./asks.js";
 
 /** @typedef {import("../types.js").App} App */
@@ -176,7 +176,7 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
             { class: "soft" },
             "Tick the days it meets. Your answer carries them, so you won't be asked about other days.",
           ),
-          weekdayTicks("lesson", meets, (list) => {
+          dayTicks("lesson", meets, (list) => {
             meets = list;
             draw();
           }),

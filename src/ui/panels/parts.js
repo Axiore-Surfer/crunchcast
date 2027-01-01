@@ -1,6 +1,7 @@
 // Pieces that several panels share.
 
 import { daysBetween, formatDate, schoolDaysBetween } from "../../dates.js";
+import { holidayOn, isUnsure } from "../../holidays.js";
 import { classNames, groupWork } from "../../load.js";
 import { h } from "../dom.js";
 import { describeChange, plural, whoIsAffected } from "../../words.js";
@@ -20,6 +21,34 @@ export function describeShift(
   const count = schoolDaysBetween(from, to, closedDays);
   const days = count > 0 ? plural(count, "school day") : plural(Math.abs(daysBetween(from, to)), "day"); // leaving a no-school day
   return to < from ? `${days} earlier, so less time to prepare` : `${days} later`;
+}
+
+// Asks about holidays nobody has said anything about yet, because no test is suggested there
+// until somebody does.
+export function holidayQuestions(
+  /** @type {string[]} */ days,
+  /** @type {School} */ school,
+  /** @type {(day: string, isOpen: boolean) => void} */ onAnswer,
+) {
+  return days
+    .filter((day) => isUnsure(school, day))
+    .map((day) =>
+      h(
+        "div",
+        { class: "reason" },
+        h(
+          "p",
+          {},
+          `Is there school on ${formatDate(day)}, ${holidayOn(day)}? No test is suggested then until you say.`,
+        ),
+        h(
+          "div",
+          { class: "actions" },
+          h("button", { id: `closed-${day}`, onclick: () => onAnswer(day, false) }, "No school"),
+          h("button", { id: `open-${day}`, onclick: () => onAnswer(day, true) }, "School is open"),
+        ),
+      ),
+    );
 }
 
 export function dateButtons(/** @type {DateChoice[]} */ options, /** @type {(date: string) => void} */ onPick) {

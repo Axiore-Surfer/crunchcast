@@ -1,15 +1,15 @@
 // A plan: the moves and trades to ask for, each with a tick.
 
 import { expectedSchool } from "../../asks.js";
-import { formatDate, monthOf } from "../../dates.js";
-import { crunchReport } from "../../load.js";
+import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
+import { crunchReport, TWO_TESTS } from "../../load.js";
 import { followPlan, stepKey } from "../../plan.js";
 import { objectionsIn, timeToStudy } from "../../requests.js";
 import { applyStep } from "../../suggest.js";
 import { weekChange } from "../../weeks.js";
 import { h, heading } from "../dom.js";
 import { describeEffect, plural, whoIsAffected } from "../../words.js";
-import { describeAlone, describeShift, nameOf } from "./parts.js";
+import { describeAlone, describeShift, holidayQuestions, nameOf } from "./parts.js";
 
 /** @typedef {import("../../types.js").Effect} Effect */
 /** @typedef {import("../../types.js").PlanResult} PlanResult */
@@ -34,6 +34,18 @@ function countFor(/** @type {School} */ school, /** @type {Scope} */ { planDay, 
     if (planDay ? date === planDay : monthOf(date) === month) total += students.length;
   }
   return String(total);
+}
+
+// Many schools only forbid more than two tests in a day. Shows what the plan does to that rule too.
+function underTwoTests(/** @type {School} */ before, /** @type {School} */ after, /** @type {Scope} */ scope) {
+  if (!before.settings.countDayBefore) return null;
+  const [now, then] = [before, after].map((school) =>
+    countFor({ ...school, settings: { ...school.settings, ...TWO_TESTS } }, scope),
+  );
+  return (
+    now !== "0" &&
+    h("p", { class: "soft" }, `Counting only days with more than two tests' worth: ${now} now, ${then} after.`)
+  );
 }
 
 // One bar for each step: the crunch days left if you stop there. Pick one to ask only that far.
@@ -150,16 +162,46 @@ function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choice
   );
 }
 
+// The clearest thing the votes did: a test that would have come forward, and now doesn't.
+function savedNotes(
+  /** @type {App} */ app,
+  /** @type {NonNullable<Plan["choices"]>} */ { following, ignoring, saved },
+) {
+  if (!app.openedPlan().withVotes || saved.length === 0) return null;
+  const { school } = app;
+  const price = following.left - ignoring.left;
+  return h(
+    "div",
+    { class: "reason", id: "votes-changed" },
+    h("h3", {}, "Students changed this plan"),
+    saved.map(({ ids, from, instead, to, count }) =>
+      h(
+        "p",
+        {},
+        `Without them, ${nameOf({ ids, from, to: instead }, school)}, would move ${plural(schoolDaysBetween(from, instead, school.closedDays), "school day")} earlier, to ${formatDate(instead)}. ${plural(count, "student")} said they need the time to study, so it ${to ? `moves later, to ${formatDate(to)}` : "stays where it is"}.`,
+      ),
+    ),
+    h(
+      "p",
+      { class: "soft" },
+      price > 0
+        ? `That leaves ${plural(price, "more overloaded day")}.`
+        : "The plan clears just as many overloaded days.",
+    ),
+  );
+}
+
 const nameStep = (/** @type {Step} */ step, /** @type {App} */ app) =>
   step.map((move) => `${nameOf(move, app.school)} to ${formatDate(move.to)}`).join(" and ");
 
 // What the votes did to this plan, in words.
 function votesNotes(/** @type {App} */ app) {
-  const { steps } = app.openedPlan();
+  const { steps, choices } = app.openedPlan();
+  const wishes = choices?.saved.length ? [] : timeToStudy(app.school, app.today); // savedNotes says it already
   const used = new Set(steps.map(stepKey));
   const left = app.refusedOffers().filter(({ offer }) => !used.has(stepKey(offer.step)));
   return [
-    ...timeToStudy(app.school, app.today).map(
+    ...wishes.map(
       ({ date, count }) =>
         `${plural(count, "student")} need the time to study for ${formatDate(date)}, so nothing due then moves earlier.`,
     ),
@@ -211,8 +253,19 @@ export function planPanel(/** @type {App} */ app) {
       }),
       "Only move tests later",
     );
-  const votes = choices && votesChoice(app, choices);
-  if (steps.length === 0) return [title, later, votes, h("p", {}, nothingHelps(plan))];
+  const votes = choices && [savedNotes(app, choices), votesChoice(app, choices)];
+  const holidays = holidayQuestions(
+    monthRows(month)
+      .flat()
+      .filter((day) => day > app.today),
+    app.school,
+    (day, isOpen) => {
+      app.confirmDay(day, isOpen);
+      if (planDay) app.lightenDay(planDay);
+      else if (!isTrade) app.showPlan({ laterOnly, withVotes });
+    },
+  );
+  if (steps.length === 0) return [title, holidays, later, votes, h("p", {}, nothingHelps(plan))];
 
   const picked = steps.filter((step) => chosen.has(step));
   const { school: after, effects } = followPlan(expectedSchool(app.school), picked);
@@ -226,12 +279,7 @@ export function planPanel(/** @type {App} */ app) {
   const scope = { planDay, month };
   return [
     title,
-    app.school.closedDays.length === 0 &&
-      h(
-        "p",
-        { class: "bad-news" },
-        "No holidays are marked yet. Select a day on the calendar to mark it as no school.",
-      ),
+    holidays,
     h(
       "p",
       { class: "before-after" },
@@ -240,6 +288,7 @@ export function planPanel(/** @type {App} */ app) {
       h("strong", {}, countFor(after, scope)),
       " after",
     ),
+    !planDay && !isTrade && underTwoTests(app.school, after, scope),
     votes,
     warnings(app, picked).map((text) => h("p", { class: "bad-news", role: "status" }, text)),
     later,
