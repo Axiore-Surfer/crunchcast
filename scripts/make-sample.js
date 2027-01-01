@@ -5,7 +5,8 @@ import { writeFileSync } from "node:fs";
 import { toCsv } from "../src/csv.js";
 
 let seed = 62;
-function random() { // a small, repeatable random number generator
+function random() {
+  // a small, repeatable random number generator
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 }
@@ -14,14 +15,20 @@ const pick = (list) => list[Math.floor(random() * list.length)];
 // Every student takes one class from each row.
 const TIMETABLE = {
   7: [
-    ["Math 7A", "Math 7B", "Math 7C"], ["Science 7A", "Science 7B", "Science 7C"],
-    ["English 7A", "English 7B", "English 7C"], ["History 7A", "History 7B"],
-    ["Spanish 7", "French 7"], ["Art 7", "Music 7", "Coding 7"],
+    ["Math 7A", "Math 7B", "Math 7C"],
+    ["Science 7A", "Science 7B", "Science 7C"],
+    ["English 7A", "English 7B", "English 7C"],
+    ["History 7A", "History 7B"],
+    ["Spanish 7", "French 7"],
+    ["Art 7", "Music 7", "Coding 7"],
   ],
   8: [
-    ["Math 8A", "Math 8B", "Algebra 1"], ["Science 8A", "Science 8B", "Science 8C"],
-    ["English 8A", "English 8B", "English 8C"], ["History 8A", "History 8B"],
-    ["Spanish 8", "French 8"], ["Art 8", "Music 8", "Coding 8"],
+    ["Math 8A", "Math 8B", "Algebra 1"],
+    ["Science 8A", "Science 8B", "Science 8C"],
+    ["English 8A", "English 8B", "English 8C"],
+    ["History 8A", "History 8B"],
+    ["Spanish 8", "French 8"],
+    ["Art 8", "Music 8", "Coding 8"],
   ],
 };
 
@@ -37,7 +44,7 @@ const WORK = [
   ["Ratios test", "test", "02-11", "Math 7A", "Math 7B"],
   ["Ratios test", "test", "02-17", "Math 7C"],
   ["Cells quiz", "quiz", "02-04", "Science 7A", "Science 7B", "Science 7C"],
-  ["Cells test", "test", "02-11", "Science 7A"],
+  ["Cells test", "test", "02-11", "Science 7A"], // its lab is booked, so it can't move
   ["Cells test", "test", "02-16", "Science 7B", "Science 7C"],
   ["Novel essay", "project", "02-05", "English 7A", "English 7B", "English 7C"],
   ["Poetry reading", "project", "02-23", "English 7A", "English 7B", "English 7C"],
@@ -65,7 +72,14 @@ const WORK = [
 
 const work = [["title", "course", "type", "date", "fixed"]];
 for (const [title, type, date, ...courses] of WORK) {
-  for (const course of courses) work.push([title, course, type, "2027-" + date, title === "Recital" ? "yes" : ""]);
+  for (const course of courses)
+    work.push([
+      title,
+      course,
+      type,
+      "2027-" + date,
+      title === "Recital" || (title === "Cells test" && course === "Science 7A") ? "yes" : "",
+    ]);
 }
 
 const folder = new URL("../data/sample/", import.meta.url);

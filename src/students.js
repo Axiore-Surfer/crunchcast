@@ -35,7 +35,7 @@ const VALUES = {
 export function sortStudents(list, { by, descending }) {
   const byCode = (a, b) => a.student.localeCompare(b.student, undefined, { numeric: true }); // S2 before S10
   const direction = descending ? -1 : 1;
-  return [...list].sort((a, b) => (by === "student"
-    ? direction * byCode(a, b)
-    : direction * (VALUES[by](a) - VALUES[by](b)) || byCode(a, b)));
+  return [...list].sort((a, b) =>
+    by === "student" ? direction * byCode(a, b) : direction * (VALUES[by](a) - VALUES[by](b)) || byCode(a, b),
+  );
 }

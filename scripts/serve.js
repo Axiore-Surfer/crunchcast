@@ -11,7 +11,7 @@ const port = Number(process.env.PORT ?? 5173);
 
 createServer(async (request, response) => {
   try {
-    const { pathname } = new URL(request.url, "http://localhost");
+    const { pathname } = new URL(request.url ?? "/", "http://localhost");
     const file = resolve(root, "." + (pathname === "/" ? "/index.html" : decodeURIComponent(pathname)));
     if (!file.startsWith(root + sep)) throw new Error("outside the project");
     const body = await readFile(file);

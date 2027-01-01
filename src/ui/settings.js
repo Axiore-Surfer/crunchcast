@@ -25,8 +25,11 @@ function fillIn({ limit, points, countDayBefore, maxEarlier }) {
 // Shows what the rule would mean before it is saved.
 function showResult(app) {
   const { studentsByDay } = crunchReport({ ...app.school, settings: typedSettings() });
-  const students = new Set([...studentsByDay].filter(([date]) => monthOf(date) === app.view.month).flatMap(([, list]) => list));
-  $("#settings-result").textContent = `With this rule, ${students.size} of ${app.studentCount} students are overloaded in ${formatDate(app.view.month + "-01", { month: "long" })}.`;
+  const students = new Set(
+    [...studentsByDay].filter(([date]) => monthOf(date) === app.view.month).flatMap(([, list]) => list),
+  );
+  $("#settings-result").textContent =
+    `With this rule, ${students.size} of ${app.studentCount} students are overloaded in ${formatDate(app.view.month + "-01", { month: "long" })}.`;
 }
 
 export function setUpSettings(app) {
@@ -37,7 +40,8 @@ export function setUpSettings(app) {
   };
   $("#settings-form").oninput = () => showResult(app);
   $("#settings-form").onsubmit = () => app.changeSettings(typedSettings());
-  $("#two-tests").onclick = () => { // any mix heavier than two tests goes over 6
+  $("#two-tests").onclick = () => {
+    // any mix heavier than two tests goes over 6
     fillIn({ ...typedSettings(), limit: 6, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: false });
     showResult(app);
   };

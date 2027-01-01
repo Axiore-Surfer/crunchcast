@@ -18,6 +18,7 @@ export function drawQr(text, label) {
   canvas.width = (count + 2 * MARGIN) * SQUARE;
   canvas.height = canvas.width;
   const pen = canvas.getContext("2d");
+  if (!pen) return canvas;
   pen.fillStyle = "white";
   pen.fillRect(0, 0, canvas.width, canvas.height);
   pen.fillStyle = "black";

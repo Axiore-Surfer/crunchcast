@@ -2,21 +2,14 @@
   "compilerOptions": {
     "checkJs": true,
     "noEmit": true,
-    "strict": false,
+    "strict": true,
     "target": "es2022",
     "module": "es2022",
-    "lib": [
-      "es2023",
-      "dom",
-      "dom.iterable"
-    ],
-    "types": [],
-    "maxNodeModuleJsDepth": 0
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"],
+    "maxNodeModuleJsDepth": 0,
+    "noImplicitAny": false
   },
-  "include": [
-    "src"
-  ],
-  "exclude": [
-    "vendor"
-  ]
+  "include": ["src", "scripts"],
+  "exclude": ["vendor"]
 }

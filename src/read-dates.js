@@ -3,7 +3,20 @@
 
 import { addDays, daysBetween, isRealDate, isWeekend, today } from "./dates.js";
 
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTHS = [
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+];
 
 // Splits 2/3/2027, 2-3-27 or 2.3 into numbers. The year is undefined if it isn't written.
 export function numberDate(text) {
@@ -52,7 +65,8 @@ export function readDate(text, order, now) {
     [month, day] = order === "day" ? [numbers.second, numbers.first] : [numbers.first, numbers.second];
   } else {
     // 14 Feb 2027, 14-Feb-27, Feb 14th, or February 14, 2027
-    const words = text.toLowerCase()
+    const words = text
+      .toLowerCase()
       .replace(/(\d)(st|nd|rd|th)\b/, "$1")
       .replace(" of ", " ");
     const dayFirst = words.match(/^(\d{1,2})[\s-]+([a-z]{3,})\.?(?:,?[\s-]+(\d{4}|\d{2}))?$/);
@@ -71,16 +85,25 @@ export function readDate(text, order, now) {
 export function importDays(text, order, now = today()) {
   const days = [];
   const problems = [];
-  const read = (part) => (numberDate(part) && order !== "day" && order !== "month" ? null : readDate(cleanDate(part), order, now));
+  const read = (part) =>
+    numberDate(part) && order !== "day" && order !== "month" ? null : readDate(cleanDate(part), order, now);
   // Split at commas, but not the one inside "Jan 18, 2027".
-  for (const typed of text.split(/[;\n]|,(?!\s*\d{4}(?!-))/).map((piece) => piece.trim()).filter(Boolean)) {
+  for (const typed of text
+    .split(/[;\n]|,(?!\s*\d{4}(?!-))/)
+    .map((piece) => piece.trim())
+    .filter(Boolean)) {
     // "Feb 15-19" and "Feb 15 to Feb 19" are the first day and the last day.
     // Names in front are fine: "Spring break Mar 22-26".
-    const part = typed.replace(/^[a-z' ]*? (?=(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d|\d)/i, (words) => (MONTHS.some((month) => month.startsWith(words.trim().toLowerCase())) ? words : ""));
+    const part = typed.replace(
+      /^[a-z' ]*? (?=(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d|\d)/i,
+      (words) => (MONTHS.some((month) => month.startsWith(words.trim().toLowerCase())) ? words : ""),
+    );
     const short = part.match(/^([a-z]+)\.? (\d{1,2}) ?[-–] ?(\d{1,2})(,? \d{4})?$/i);
     const [first, last] = short
       ? [`${short[1]} ${short[2]}${short[4] ?? ""}`, `${short[1]} ${short[3]}${short[4] ?? ""}`].map(read)
-      : part.split(/ (?:to|-|–) | ?– ?|(?<=^\d+\/\d+(?:\/\d+)?)-(?=\d+\/\d+(?:\/\d+)?$)|(?<=\d)-(?=[a-z]{3,}\.? \d)/i).map(read);
+      : part
+          .split(/ (?:to|-|–) | ?– ?|(?<=^\d+\/\d+(?:\/\d+)?)-(?=\d+\/\d+(?:\/\d+)?$)|(?<=\d)-(?=[a-z]{3,}\.? \d)/i)
+          .map(read);
     const end = last === undefined ? first : last;
     if (!first || !end || end < first) problems.push(`Can't read "${part}". Write it like Feb 15, or Feb 15-19.`);
     else if (daysBetween(first, end) > 100) problems.push(`"${part}" is longer than 100 days.`);

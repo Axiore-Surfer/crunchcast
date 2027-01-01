@@ -15,7 +15,8 @@ export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
     tell("Copied. Paste it into a message.");
-  } catch { // some browsers and embedded pages only allow the older way
+  } catch {
+    // some browsers and embedded pages only allow the older way
     const box = h("textarea", { value: text });
     document.body.append(box);
     box.select();

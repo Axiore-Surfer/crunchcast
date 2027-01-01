@@ -13,11 +13,12 @@ export function repair(saved) {
   const { courses, work, settings } = saved ?? {};
   if (!courses || typeof courses !== "object" || !Array.isArray(work) || !settings?.points) return null;
   let lost = 0;
-  const keep = (list, isGood) => (Array.isArray(list) ? list : []).filter((item) => {
-    const good = Boolean(item) && isGood(item);
-    if (!good) lost += 1;
-    return good;
-  });
+  const keep = (list, isGood) =>
+    (Array.isArray(list) ? list : []).filter((item) => {
+      const good = Boolean(item) && isGood(item);
+      if (!good) lost += 1;
+      return good;
+    });
   const isNumber = (value) => Number.isFinite(value) && value >= 0;
   const types = Object.keys(DEFAULT_SETTINGS.points);
   const isText = (value) => typeof value === "string";
@@ -29,22 +30,49 @@ export function repair(saved) {
   const school = {
     ...saved,
     courses: Object.fromEntries(Object.entries(courses).map(([name, students]) => [name, keep(students, isText)])),
-    work: keep(work, (item) => [item.id, item.title].every(isText) && Object.hasOwn(courses, item.course) && types.includes(item.type) && isDate(item.date) && isNew(item)),
+    work: keep(
+      work,
+      (item) =>
+        [item.id, item.title].every(isText) &&
+        Object.hasOwn(courses, item.course) &&
+        types.includes(item.type) &&
+        isDate(item.date) &&
+        isNew(item),
+    ),
     closedDays: keep(saved.closedDays, isDate),
     settings: {
       limit: isNumber(settings.limit) ? settings.limit : DEFAULT_SETTINGS.limit,
       maxEarlier: isNumber(settings.maxEarlier) ? settings.maxEarlier : DEFAULT_SETTINGS.maxEarlier,
       countDayBefore: settings.countDayBefore ?? DEFAULT_SETTINGS.countDayBefore,
-      points: Object.fromEntries(types.map((type) => [type, isNumber(settings.points[type]) ? settings.points[type] : DEFAULT_SETTINGS.points[type]])),
+      points: Object.fromEntries(
+        types.map((type) => [
+          type,
+          isNumber(settings.points[type]) ? settings.points[type] : DEFAULT_SETTINGS.points[type],
+        ]),
+      ),
     },
   };
   if (saved.asks) {
-    school.asks = keep(saved.asks, (ask) => [ask.id, ask.step, ask.title, ask.classes].every(isText) && Array.isArray(ask.ids) && ask.ids.every(isText) && Array.isArray(ask.replyDates) && Array.isArray(ask.dates)
-      && [ask.from, ask.to, ...ask.replyDates, ...ask.dates].every(isDate) && [ask.helped, ask.hurt].every(isCount) && [null, "yes", "no", "days"].includes(ask.reply));
+    school.asks = keep(
+      saved.asks,
+      (ask) =>
+        [ask.id, ask.step, ask.title, ask.classes].every(isText) &&
+        Array.isArray(ask.ids) &&
+        ask.ids.every(isText) &&
+        Array.isArray(ask.replyDates) &&
+        Array.isArray(ask.dates) &&
+        [ask.from, ask.to, ...ask.replyDates, ...ask.dates].every(isDate) &&
+        [ask.helped, ask.hurt].every(isCount) &&
+        [null, "yes", "no", "days"].includes(ask.reply),
+    );
   }
   if (saved.requests) school.requests = keep(saved.requests, (request) => isText(request.id) && isDate(request.date));
   const isMove = (move) => Array.isArray(move.ids) && move.ids.every(isText) && [move.from, move.to].every(isDate);
-  if (saved.offers) school.offers = keep(saved.offers, (offer) => isText(offer.id) && isDate(offer.date) && Array.isArray(offer.step) && offer.step.every(isMove));
+  if (saved.offers)
+    school.offers = keep(
+      saved.offers,
+      (offer) => isText(offer.id) && isDate(offer.date) && Array.isArray(offer.step) && offer.step.every(isMove),
+    );
   if (saved.skipped) school.skipped = keep(saved.skipped, isText);
   if (saved.told && typeof saved.told !== "object") delete school.told;
   return { school, lost };
@@ -58,7 +86,8 @@ function hasSameCalendar(a, b) {
 
 // onSaveFailed is called once if the browser won't keep changes, so nobody finds out after closing it.
 export function createStore(onChange, onSaveFailed = () => {}) {
-  let school = null;
+  /** @type {any} */
+  let school = null; // a School, once one is opened
   const past = [];
   let warned = false;
 
@@ -79,16 +108,20 @@ export function createStore(onChange, onSaveFailed = () => {}) {
   }
 
   return {
-    get school() { return school; },
-    get canUndo() { return past.length > 0; },
+    get school() {
+      return school;
+    },
+    get canUndo() {
+      return past.length > 0;
+    },
 
     // Reads what was saved last time. Returns "ok", "repaired" (bad pieces were left out),
     // "damaged" (nothing usable, so a copy is kept to the side) or "nothing".
     restore() {
-      let text = null;
+      let text = "";
       try {
-        text = localStorage.getItem(KEY);
-        if (text === null) return "nothing";
+        text = localStorage.getItem(KEY) ?? "";
+        if (text === "") return "nothing";
         const repaired = repair(JSON.parse(text));
         if (repaired) {
           if (school && !hasSameCalendar(school, repaired.school)) remember(school); // another tab's change can be undone too
@@ -96,7 +129,7 @@ export function createStore(onChange, onSaveFailed = () => {}) {
           return repaired.lost > 0 ? "repaired" : "ok";
         }
       } catch {
-        if (text === null) return "nothing"; // storage is blocked
+        if (text === "") return "nothing"; // storage is blocked
       }
       try {
         localStorage.setItem(`${KEY}-damaged`, text);

@@ -46,6 +46,10 @@ export function whoIsAffected({ helped, hurt }) {
 
 // The title of the side panel, with its Close button.
 export function heading(text, app) {
-  return h("div", { class: "panel-head" }, h("h2", { tabindex: "-1" }, text),
-    h("button", { id: "close-panel", onclick: () => app.closePanel() }, "Close"));
+  return h(
+    "div",
+    { class: "panel-head" },
+    h("h2", { tabindex: "-1" }, text),
+    h("button", { id: "close-panel", onclick: () => app.closePanel() }, "Close"),
+  );
 }
