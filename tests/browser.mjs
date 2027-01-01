@@ -2,6 +2,7 @@
 // It needs Playwright, so it is separate from npm test. See .github/workflows/test.yml.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
 
@@ -11,7 +12,11 @@ await new Promise((resolve) => server.stdout.once("data", resolve));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }); // unset means the one Playwright installed
 
 async function check(name, run, options = {}) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options }); // motion has its own check below
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    reducedMotion: "reduce",
+    ...options,
+  }); // motion has its own check below
   const page = await context.newPage();
   const errors = [];
   page.setDefaultTimeout(5000);
@@ -75,7 +80,10 @@ try {
     await openMenu(page, "#open-load");
     await paste(page, "Spring roster\nStudent\tPeriod 1\tPeriod 2\nS1\tBio\tArt\nS2\tbio\tArt");
     await page.click("#load-next");
-    await paste(page, "Title\tClass\tType\tDate\nCells\tBIO\tUnit Test\t2-Mar\nPoster\tArt\tMidterm\tMar 2nd\nPage 9\tBio\tHomework\t3-Mar\nTrip\tBio\ttest\tsoon");
+    await paste(
+      page,
+      "Title\tClass\tType\tDate\nCells\tBIO\tUnit Test\t2-Mar\nPoster\tArt\tMidterm\tMar 2nd\nPage 9\tBio\tHomework\t3-Mar\nTrip\tBio\ttest\tsoon",
+    );
     await page.fill("#no-school", "Mar 5");
     await page.click("#load-next");
     assert.match(await headline(page), /2 of 2 students/);
@@ -89,7 +97,10 @@ try {
     await openMenu(page, "#open-load");
     await paste(page, "Student\tClass\nS1\tBio\nS1\tArt");
     await page.click("#load-next");
-    await paste(page, ["Bio", "Art"].map((name) => `Midterm\t${name}\ttest\t${date.toISOString().slice(0, 10)}`).join("\n"));
+    await paste(
+      page,
+      ["Bio", "Art"].map((name) => `Midterm\t${name}\ttest\t${date.toISOString().slice(0, 10)}`).join("\n"),
+    );
     await page.click("#load-next");
     assert.match(await headline(page), /1 of 1 students/);
   });
@@ -131,7 +142,10 @@ try {
       await page.locator(".ask [id^=copy-]").nth(index).click();
       const text = await clipboard();
       assert.doesNotMatch(text, /S\d{3}/);
-      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
+      const phone = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        permissions: ["clipboard-read", "clipboard-write"],
+      });
       const teacher = await phone.newPage();
       await teacher.goto(text.match(/http\S+/)[0]);
       assert.equal(await teacher.locator("#calendar-page").isVisible(), false);
@@ -142,7 +156,13 @@ try {
       await phone.close();
       return back;
     };
-    const answers = [await answer(0, "yes"), await answer(1, "yes"), await answer(2, "yes"), await answer(3, "no"), await answer(4, "days", true)];
+    const answers = [
+      await answer(0, "yes"),
+      await answer(1, "yes"),
+      await answer(2, "yes"),
+      await answer(3, "no"),
+      await answer(4, "days", true),
+    ];
     for (const text of answers) {
       await page.fill("#paste-answer", text);
       await page.click("#add-answer");
@@ -156,38 +176,48 @@ try {
     assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
   });
 
-  await check("a refused move keeps the other answers, and mixed swap answers never make things worse", async (page) => {
-    await page.click("#trade");
-    await page.click("#ask-teachers");
-    await page.click("#find-moves");
-    await page.click("#ask-teachers");
-    const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
-    const swap = asks.filter((ask) => ask.swap);
-    const reply = async (ask, value, dates = []) => {
-      await page.fill("#paste-answer", `http://localhost/#answer=${Buffer.from(JSON.stringify([ask.id, value, dates])).toString("base64url")}`);
-      await page.click("#add-answer");
-    };
-    const [first, second] = asks.filter((ask) => !ask.swap);
-    await reply(first, "yes");
-    await reply(second, "no");
-    await page.click(`#replan-${second.step}`);
-    await page.click("#ask-teachers");
-    const after = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
-    assert.equal(after.find((ask) => ask.id === first.id).reply, "yes");
-    assert.ok(!after.some((ask) => ask.ids[0] === second.ids[0]));
+  await check(
+    "a refused move keeps the other answers, and mixed swap answers never make things worse",
+    async (page) => {
+      await page.click("#trade");
+      await page.click("#ask-teachers");
+      await page.click("#find-moves");
+      await page.click("#ask-teachers");
+      const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
+      const swap = asks.filter((ask) => ask.swap);
+      const reply = async (ask, value, dates = []) => {
+        await page.fill(
+          "#paste-answer",
+          `http://localhost/#answer=${Buffer.from(JSON.stringify([ask.id, value, dates])).toString("base64url")}`,
+        );
+        await page.click("#add-answer");
+      };
+      const [first, second] = asks.filter((ask) => !ask.swap);
+      await reply(first, "yes");
+      await reply(second, "no");
+      await page.click(`#replan-${second.step}`);
+      await page.click("#ask-teachers");
+      const after = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
+      assert.equal(after.find((ask) => ask.id === first.id).reply, "yes");
+      assert.ok(!after.some((ask) => ask.ids[0] === second.ids[0]));
 
-    await reply(swap[0], "yes");
-    await reply(swap[1], "days", ["2027-02-10", "2027-02-17", "2027-02-22"]);
-    for (const text of await page.locator("#panel .ask .option").allInnerTexts()) assert.doesNotMatch(text, /more crunch/);
-    await page.click(`#replan-${swap[0].step}`);
-    assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
-  });
+      await reply(swap[0], "yes");
+      await reply(swap[1], "days", ["2027-02-10", "2027-02-17", "2027-02-22"]);
+      for (const text of await page.locator("#panel .ask .option").allInnerTexts())
+        assert.doesNotMatch(text, /more crunch/);
+      await page.click(`#replan-${swap[0].step}`);
+      assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
+    },
+  );
 
   await check("an answer opened as a link is added, and a strange one is refused", async (page) => {
     await page.click("#find-moves");
     await page.click("#ask-teachers");
-    const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks.find((ask) => !ask.swap).id);
-    const link = (value) => `http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
+    const id = await page.evaluate(
+      () => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks.find((ask) => !ask.swap).id,
+    );
+    const link = (value) =>
+      `http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
     await page.goto(link([id, "yes", []]));
     await page.waitForSelector("[id^=accept-]");
     assert.equal(new URL(page.url()).hash, "");
@@ -201,11 +231,15 @@ try {
     const link = await page.locator("#open-student").getAttribute("href");
     await page.keyboard.press("Escape");
 
-    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
     const student = await phone.newPage();
     await student.goto(link);
     assert.equal(await student.locator("#calendar-page").isVisible(), false);
-    for (const name of ["Math 7A", "Science 7A", "Spanish 7"]) await student.locator(".class-picker label", { hasText: name }).click();
+    for (const name of ["Math 7A", "Science 7A", "Spanish 7"])
+      await student.locator(".class-picker label", { hasText: name }).click();
     await student.click("#show-mine");
     assert.match(await student.locator("h1:visible").innerText(), /You have 1 overloaded day/);
     await student.click("#ask-2027-02-11");
@@ -247,12 +281,16 @@ try {
     const errors = [];
     teacher.on("pageerror", (error) => errors.push(error.message));
     const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks[0].id);
-    await teacher.goto(`http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify([id, "yes", []])).toString("base64url")}`);
+    await teacher.goto(
+      `http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify([id, "yes", []])).toString("base64url")}`,
+    );
     await page.waitForFunction(() => /1 of/.test(document.querySelector("#open-asks").textContent));
     assert.ok(await page.locator("#panel").isVisible());
     await page.click("#undo"); // undoes the move, and keeps the answer
     assert.match(await page.locator("#open-asks").innerText(), /1 of/);
-    const ask = Buffer.from(JSON.stringify(["a", "Cells", "Bio", "2027-02-11", "2027-02-12", 9, 0, "", []])).toString("base64url");
+    const ask = Buffer.from(JSON.stringify(["a", "Cells", "Bio", "2027-02-11", "2027-02-12", 9, 0, "", []])).toString(
+      "base64url",
+    );
     await teacher.goto(`http://localhost:${PORT}/?teacher#ask=${ask}`);
     await teacher.waitForSelector("#reply-yes");
     await page.click("#find-moves");
@@ -265,7 +303,8 @@ try {
     await openMenu(page, "#open-load");
     await paste(page, "Student\tClass\nS1\tBio\nS1\tArt");
     await page.click("#load-next");
-    const table = (extra) => `Title\tClass\tType\tDate\nCells\tBio\ttest\t2027-02-11\nVases\tArt\ttest\t2027-02-11${extra}`;
+    const table = (extra) =>
+      `Title\tClass\tType\tDate\nCells\tBio\ttest\t2027-02-11\nVases\tArt\ttest\t2027-02-11${extra}`;
     await paste(page, table(""));
     await page.click("#load-next");
     await page.click("#find-moves");
@@ -283,8 +322,71 @@ try {
     assert.match(await headline(page), /Nobody is overloaded/);
   });
 
+  await check("the next month is added without loading the class lists again", async (page) => {
+    await openMenu(page, "#open-load");
+    assert.ok(await page.locator("#keep-lists").isHidden()); // the sample's classes are nobody's
+    await paste(page, "Student\tClass\tSection\nS1\tMath\tA\nS2\tMath\tB");
+    await page.click("#load-next");
+    await paste(page, "Title\tClass\tType\tDate\nRatios\tMath A\ttest\t2027-02-11");
+    await page.click("#load-next");
+    await openMenu(page, "#open-load");
+    await page.click("#keep-lists");
+    await paste(page, "Title\tClass\tType\tDate\nState exam\tAll\ttest\t2027-03-11");
+    await page.click("#load-next");
+    const { work, courses } = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")));
+    assert.deepEqual(
+      work.map((item) => item.date),
+      ["2027-02-11", "2027-03-11"],
+    );
+    assert.deepEqual(courses.Everyone, ["S1", "S2"]);
+  });
+
+  await check("a backup brings a whole school back", async (page) => {
+    await page.click("#menu summary");
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save-backup")]);
+    await page.click("#find-moves");
+    await page.click("#apply-plan");
+    assert.match(await headline(page), /^(?!106)/);
+    await openMenu(page, "#open-load");
+    await page.setInputFiles("#load-file", {
+      name: "crunchcast-backup.json",
+      mimeType: "application/json",
+      buffer: await readFile(await file.path()),
+    });
+    await page.waitForFunction(() => document.querySelector("#headline").textContent.startsWith("106"));
+  });
+
+  await check("opening the share window tells nobody, and a yes that needs other moves says so", async (page) => {
+    await page.locator("#find-moves").click();
+    await page.click("#stop-1");
+    assert.equal(await page.locator(".moves input:checked").count(), 2);
+    await page.click("#stop-5");
+    await page.click("#ask-teachers");
+    const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
+    const yes = asks
+      .map(({ id }) => `#answer=${Buffer.from(JSON.stringify([id, "yes", []])).toString("base64url")}`)
+      .join(" ");
+    await page.fill("#paste-answer", yes);
+    await page.click("#add-answer");
+    assert.doesNotMatch(await page.locator("#panel").innerText(), /calendar has changed/);
+    await page.click("#accept-all");
+    await page.waitForSelector("#copy-news");
+    await openMenu(page, "#open-share");
+    await page.waitForSelector("#share-dialog[open]");
+    await page.click("#share-dialog .close-dialog");
+    assert.ok(await page.locator("#copy-news").isVisible());
+    await openMenu(page, "#open-share");
+    await page.waitForSelector("#share-dialog[open]");
+    await page.click("#show-share-qr");
+    await page.click("#share-dialog .close-dialog");
+    assert.ok(await page.locator("#copy-news").isHidden());
+  });
+
   await check("a link that was cut short says so, and shows nobody else's calendar", async (page) => {
-    for (const [hash, place] of [["#ask=abc", "#ask-page"], ["#calendar=abc", "#student-page"]]) {
+    for (const [hash, place] of [
+      ["#ask=abc", "#ask-page"],
+      ["#calendar=abc", "#student-page"],
+    ]) {
       await page.goto("about:blank");
       await page.goto(`http://localhost:${PORT}/${hash}`);
       await page.waitForSelector(`${place} h1`);
@@ -308,21 +410,27 @@ try {
     assert.match(await page.locator("#panel").innerText(), /Row 3/);
   });
 
-  await check("with motion on, fast clicks still end in the right place", async (page) => {
-    const before = await visibleCounts(page);
-    await page.locator(".work", { hasText: "Still life" }).first().click();
-    await page.locator("#panel .option").first().click();
-    await page.waitForFunction(() => /Still life moved/.test(document.querySelector("#toast").textContent));
-    await page.click("#undo");
-    await page.click("#tab-students");
-    await page.click("#tab-calendar");
-    await page.click("#find-moves");
-    await page.click("#ask-teachers");
-    await page.waitForSelector("[id^=copy-]");
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(() => document.querySelector("#panel").hidden && !document.querySelector(".work[style*=transition]"));
-    assert.deepEqual(await visibleCounts(page), before);
-  }, { reducedMotion: "no-preference" });
+  await check(
+    "with motion on, fast clicks still end in the right place",
+    async (page) => {
+      const before = await visibleCounts(page);
+      await page.locator(".work", { hasText: "Still life" }).first().click();
+      await page.locator("#panel .option").first().click();
+      await page.waitForFunction(() => /Still life moved/.test(document.querySelector("#toast").textContent));
+      await page.click("#undo");
+      await page.click("#tab-students");
+      await page.click("#tab-calendar");
+      await page.click("#find-moves");
+      await page.click("#ask-teachers");
+      await page.waitForSelector("[id^=copy-]");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(
+        () => document.querySelector("#panel").hidden && !document.querySelector(".work[style*=transition]"),
+      );
+      assert.deepEqual(await visibleCounts(page), before);
+    },
+    { reducedMotion: "no-preference" },
+  );
 
   await check("the rule can count one day at a time", async (page) => {
     await openMenu(page, "#open-settings");
@@ -331,10 +439,14 @@ try {
     assert.match(await page.locator("#rule").innerText(), /due that day\./);
   });
 
-  await check("a phone never scrolls sideways", async (page) => {
-    await page.locator(".work", { hasText: "Still life" }).first().click();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-  }, { viewport: { width: 390, height: 844 } });
+  await check(
+    "a phone never scrolls sideways",
+    async (page) => {
+      await page.locator(".work", { hasText: "Still life" }).first().click();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    },
+    { viewport: { width: 390, height: 844 } },
+  );
 } finally {
   await browser.close();
   server.kill();

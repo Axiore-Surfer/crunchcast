@@ -14,7 +14,10 @@ const list = listStudents({
 const codes = (entries) => entries.map((entry) => entry.student);
 
 test("each student has their classes and overloaded days", () => {
-  assert.deepEqual(list.find((entry) => entry.student === "S2"), { student: "S2", classes: ["Art 7", "History 7A", "Math 7A"], overloaded: 1 });
+  assert.deepEqual(
+    list.find((entry) => entry.student === "S2"),
+    { student: "S2", classes: ["Art 7", "History 7A", "Math 7A"], overloaded: 1 },
+  );
 });
 
 test("search finds students by code or by class, ignoring capitals", () => {

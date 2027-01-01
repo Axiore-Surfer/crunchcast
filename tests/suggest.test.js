@@ -58,7 +58,10 @@ test("the plan fixes one clash with one move and leaves fixed work alone", () =>
   const school = clash();
   school.work[0].fixed = true;
   const moves = planMoves(school, { month: "2027-02", today: TODAY });
-  assert.deepEqual(moves.map((move) => move.ids), [["h"]]);
+  assert.deepEqual(
+    moves.map((move) => move.ids),
+    [["h"]],
+  );
 });
 
 test("the plan makes no moves when nothing is wrong", () => {
@@ -104,20 +107,35 @@ test("work on a no-school day is moved first, even if nobody is overloaded", () 
 // The quick method only looks at four days. This checks it against counting everything again.
 test("every date in a random school matches a full recount", () => {
   let seed = 7;
-  const random = (size) => { seed = (seed * 16807) % 2147483647; return seed % size; };
+  const random = (size) => {
+    seed = (seed * 16807) % 2147483647;
+    return seed % size;
+  };
   const days = schoolDays("2027-02-01", "2027-02-26");
   const names = ["A", "B", "C", "D", "E", "F"];
   for (const countDayBefore of [true, false]) {
     const school = {
-      courses: Object.fromEntries(names.map((name) => [name, Array.from({ length: 12 }, (_, i) => `S${i}`).filter(() => random(2))])),
-      work: Array.from({ length: 30 }, (_, i) => ({ id: `${i}`, title: `${i}`, course: names[random(6)], type: ["quiz", "project", "test"][random(3)], date: days[random(days.length)] })),
+      courses: Object.fromEntries(
+        names.map((name) => [name, Array.from({ length: 12 }, (_, i) => `S${i}`).filter(() => random(2))]),
+      ),
+      work: Array.from({ length: 30 }, (_, i) => ({
+        id: `${i}`,
+        title: `${i}`,
+        course: names[random(6)],
+        type: ["quiz", "project", "test"][random(3)],
+        date: days[random(days.length)],
+      })),
       closedDays: [],
       settings: { ...DEFAULT_SETTINGS, countDayBefore },
     };
     const { total } = crunchReport(school);
-    for (let i = 0; i + 1 < school.work.length; i += 1) { // two moves at once
+    for (let i = 0; i + 1 < school.work.length; i += 1) {
+      // two moves at once
       const [a, b] = school.work.slice(i, i + 2);
-      const step = [{ ids: [a.id], from: a.date, to: b.date }, { ids: [b.id], from: b.date, to: a.date }];
+      const step = [
+        { ids: [a.id], from: a.date, to: b.date },
+        { ids: [b.id], from: b.date, to: a.date },
+      ];
       assert.equal(rateStep(school, step).change, crunchReport(applyStep(school, step)).total - total);
     }
     for (const item of school.work) {
@@ -131,8 +149,15 @@ test("every date in a random school matches a full recount", () => {
 test("a plan for 1,500 students and 900 tests takes seconds at most", () => {
   const days = schoolDays("2027-02-01", "2027-02-26");
   const courses = Object.fromEntries(Array.from({ length: 300 }, (_, c) => [`C${c}`, []]));
-  for (let s = 0; s < 1500; s += 1) for (let k = 0; k < 6; k += 1) courses[`C${k * 50 + ((s * (k + 3)) % 50)}`].push(`S${s}`);
-  const work = Array.from({ length: 900 }, (_, i) => ({ id: `${i}`, title: `T${i}`, course: `C${i % 300}`, type: ["quiz", "project", "test"][i % 3], date: days[(i * 7) % days.length] }));
+  for (let s = 0; s < 1500; s += 1)
+    for (let k = 0; k < 6; k += 1) courses[`C${k * 50 + ((s * (k + 3)) % 50)}`].push(`S${s}`);
+  const work = Array.from({ length: 900 }, (_, i) => ({
+    id: `${i}`,
+    title: `T${i}`,
+    course: `C${i % 300}`,
+    type: ["quiz", "project", "test"][i % 3],
+    date: days[(i * 7) % days.length],
+  }));
   const start = performance.now();
   const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS };
   planMoves(school, { month: "2027-02", today: TODAY });
@@ -164,7 +189,12 @@ test("when dates tie, the student who has it worst is protected", () => {
   const work = (id, course, date) => ({ id, title: id, course, type: "test", date });
   const school = clash({
     courses: { New: ["S1", "S2"], One: ["S1"], OneToo: ["S1"], Two: ["S2"] },
-    work: [work("a", "One", "2027-02-03"), work("b", "OneToo", "2027-02-03"), work("c", "One", "2027-02-17"), work("d", "Two", "2027-02-19")],
+    work: [
+      work("a", "One", "2027-02-03"),
+      work("b", "OneToo", "2027-02-03"),
+      work("c", "One", "2027-02-17"),
+      work("d", "Two", "2027-02-19"),
+    ],
   });
   const draft = work("new", "New", "2027-02-18");
   const [onOne, onTwo] = tryDates(school, [draft], ["2027-02-17", "2027-02-19"]);
@@ -174,7 +204,10 @@ test("when dates tie, the student who has it worst is protected", () => {
 
 test("a suggestion never brings a test forward further than the school allows", () => {
   const school = moveWork(moveWork(clash(), ["m"], "2027-02-26"), ["h"], "2027-02-26");
-  const earliest = (maxEarlier) => rankDates({ ...school, settings: { ...school.settings, maxEarlier } }, [school.work[0]], TODAY).map(({ date }) => date).sort()[0];
+  const earliest = (maxEarlier) =>
+    rankDates({ ...school, settings: { ...school.settings, maxEarlier } }, [school.work[0]], TODAY)
+      .map(({ date }) => date)
+      .sort()[0];
   assert.equal(earliest(3), "2027-02-23");
   assert.equal(earliest(1), "2027-02-25");
   assert.equal(earliest(0), "2027-02-26");
@@ -184,13 +217,24 @@ test("a suggestion never brings a test forward further than the school allows", 
 });
 
 test("a test never moves to a day that is almost here", () => {
-  const dates = rankDates(clash(), [clash().work[0]], "2027-02-05").map(({ date }) => date).sort();
+  const dates = rankDates(clash(), [clash().work[0]], "2027-02-05")
+    .map(({ date }) => date)
+    .sort();
   assert.equal(dates[0], "2027-02-10"); // the 8th and 9th are less than three school days away
 });
 
 test("the same exam title in two grades is two exams", () => {
-  const work = ["English 7", "English 8", "Math 7A", "Math 7B", "Algebra 1", "Algebra 2"].map((course) => ({ id: course, title: "Final", course, type: "test", date: "2027-02-11" }));
-  assert.deepEqual(groupWork(work, {}).map((items) => items.map((item) => item.course)), [["English 7"], ["English 8"], ["Math 7A", "Math 7B"], ["Algebra 1"], ["Algebra 2"]]);
+  const work = ["English 7", "English 8", "Math 7A", "Math 7B", "Algebra 1", "Algebra 2"].map((course) => ({
+    id: course,
+    title: "Final",
+    course,
+    type: "test",
+    date: "2027-02-11",
+  }));
+  assert.deepEqual(
+    groupWork(work, {}).map((items) => items.map((item) => item.course)),
+    [["English 7"], ["English 8"], ["Math 7A", "Math 7B"], ["Algebra 1"], ["Algebra 2"]],
+  );
 });
 
 // Each rule for breaking ties, alone. Only the named number differs between two dates.
@@ -218,7 +262,10 @@ test("if one class is fixed, the same test for the others stays too", () => {
   const school = clash({ courses: { "Maths A": ["S1"], "Maths B": ["S2"], History: ["S1", "S2"], Art: ["S9"] } });
   Object.assign(school.work[0], { course: "Maths A", fixed: true });
   school.work.push({ ...school.work[0], id: "m2", course: "Maths B", fixed: false });
-  assert.deepEqual(planMoves(school, { month: "2027-02", today: TODAY }).map((move) => move.ids), [["h"]]);
+  assert.deepEqual(
+    planMoves(school, { month: "2027-02", today: TODAY }).map((move) => move.ids),
+    [["h"]],
+  );
 });
 
 // The real sample school, to prove the swap is worth having.
@@ -226,7 +273,12 @@ function sample() {
   const read = (name) => parseTable(readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8"));
   const [lists, work] = [read("class-lists"), read("work")];
   const { courses } = importClassLists(lists, guessLayout(lists, CLASS_LIST_FIELDS));
-  return { courses, work: importWork(work, guessLayout(work, WORK_FIELDS), courses, { now: TODAY }).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS };
+  return {
+    courses,
+    work: importWork(work, guessLayout(work, WORK_FIELDS), courses, { now: TODAY }).work,
+    closedDays: ["2027-02-15"],
+    settings: DEFAULT_SETTINGS,
+  };
 }
 
 test("a swap does what neither test could do alone", () => {
@@ -245,10 +297,15 @@ test("a swap does what neither test could do alone", () => {
 test("swaps leave fixed work, past work and no-school days alone", () => {
   const school = sample();
   const { step } = findSwap(school, { month: "2027-02", today: TODAY });
-  const search = (change, today = TODAY) => findSwap({ ...school, ...change }, { month: "2027-02", today, ids: step[0].ids });
+  const search = (change, today = TODAY) =>
+    findSwap({ ...school, ...change }, { month: "2027-02", today, ids: step[0].ids });
   const same = (found) => found?.step[1].ids.join() === step[1].ids.join();
   assert.ok(same(search({})));
-  assert.ok(!same(search({ work: school.work.map((item) => (step[1].ids.includes(item.id) ? { ...item, fixed: true } : item)) })));
+  assert.ok(
+    !same(
+      search({ work: school.work.map((item) => (step[1].ids.includes(item.id) ? { ...item, fixed: true } : item)) }),
+    ),
+  );
   assert.ok(!same(search({ closedDays: [step[1].from] })));
   assert.equal(search({}, "2027-02-25"), null);
 });
@@ -258,21 +315,49 @@ test("a swap can cross the edge of a month", () => {
   // Each test clashes on its own day. Trading their dates clears both days.
   const courses = { Art: people(0), Bio: people(0), Coding: people(10), Dance: people(10) };
   const item = (course, date, fixed) => ({ id: course, title: course, course, type: "test", date, fixed });
-  const work = [item("Art", "2027-02-25"), item("Bio", "2027-02-25", true), item("Coding", "2027-03-02"), item("Dance", "2027-03-02", true)];
-  const school = { courses, work, closedDays: ["2027-02-23", "2027-02-24", "2027-02-26", "2027-03-01", "2027-03-03", "2027-03-04"], settings: DEFAULT_SETTINGS };
+  const work = [
+    item("Art", "2027-02-25"),
+    item("Bio", "2027-02-25", true),
+    item("Coding", "2027-03-02"),
+    item("Dance", "2027-03-02", true),
+  ];
+  const school = {
+    courses,
+    work,
+    closedDays: ["2027-02-23", "2027-02-24", "2027-02-26", "2027-03-01", "2027-03-03", "2027-03-04"],
+    settings: DEFAULT_SETTINGS,
+  };
   const { step } = findSwap(school, { month: "2027-02", today: TODAY });
-  assert.deepEqual(step.map(({ from, to }) => [from, to]), [["2027-02-25", "2027-03-02"], ["2027-03-02", "2027-02-25"]]);
+  assert.deepEqual(
+    step.map(({ from, to }) => [from, to]),
+    [
+      ["2027-02-25", "2027-03-02"],
+      ["2027-03-02", "2027-02-25"],
+    ],
+  );
 });
 
 test("the sample breaks the looser two-tests-a-day rule too", () => {
   const settings = { ...DEFAULT_SETTINGS, limit: 6, countDayBefore: false };
   const { studentsByDay } = crunchReport({ ...sample(), settings });
-  assert.deepEqual([...studentsByDay].map(([date, students]) => [date, students.length]), [["2027-02-11", 6]]);
+  assert.deepEqual(
+    [...studentsByDay].map(([date, students]) => [date, students.length]),
+    [["2027-02-11", 6]],
+  );
 });
 
 test("three tests on one day are spread out, even though the first move clears nothing", () => {
   const courses = { Algebra: ["S1", "S2"], Biology: ["S1", "S2"], History: ["S1", "S2"] };
-  const school = clash({ courses, work: Object.keys(courses).map((course) => ({ id: course, title: course, course, type: "test", date: "2027-02-11" })) });
+  const school = clash({
+    courses,
+    work: Object.keys(courses).map((course) => ({
+      id: course,
+      title: course,
+      course,
+      type: "test",
+      date: "2027-02-11",
+    })),
+  });
   const [option] = suggestDates(school, [school.work[0]], TODAY);
   assert.equal(option.change, 0);
   assert.equal(option.eased, 2);
@@ -283,30 +368,61 @@ test("three tests on one day are spread out, even though the first move clears n
 
 test("the plan leaves skipped work alone", () => {
   const moves = planMoves(clash(), { month: "2027-02", today: TODAY, skip: ["m"] });
-  assert.deepEqual(moves.map((move) => move.ids), [["h"]]);
+  assert.deepEqual(
+    moves.map((move) => move.ids),
+    [["h"]],
+  );
 });
 
-test("in the sample, seven moves take 189 crunch days to 32", () => {
+test("in the sample, six steps take 189 crunch days to 36, and one is a trade", () => {
   const school = sample();
   const { steps } = planMonth(school, { month: "2027-02", today: "2027-01-29" });
   assert.equal(steps.flat().length, 7);
-  assert.deepEqual([crunchReport(school).total, crunchReport(steps.reduce(applyStep, school)).total], [189, 32]);
+  assert.equal(steps.filter((step) => step.length === 2).length, 1);
+  assert.deepEqual([crunchReport(school).total, crunchReport(steps.reduce(applyStep, school)).total], [189, 36]);
+});
+
+test("the steps that do the most come first, so a planner can stop early", () => {
+  const school = sample();
+  const { steps } = planMonth(school, { month: "2027-02", today: "2027-01-29" });
+  let plan = school;
+  for (const [index, step] of steps.entries()) {
+    const { change } = rateStep(plan, step);
+    for (const later of steps.slice(index + 1)) assert.ok(change <= rateStep(plan, later).change);
+    plan = applyStep(plan, step);
+  }
 });
 
 test("a plan is never worse than single moves alone, or than starting with the best swap", () => {
   const options = { month: "2027-02", today: "2027-01-29" };
   const days = schoolDays("2027-02-01", "2027-02-26", ["2027-02-15"]);
   let seed = 11;
-  const random = (size) => { seed = (seed * 16807) % 2147483647; return seed % size; };
+  const random = (size) => {
+    seed = (seed * 16807) % 2147483647;
+    return seed % size;
+  };
   const left = (school, steps) => crunchReport(steps.reduce(applyStep, school)).total;
-  for (let round = 0; round < 6; round += 1) { // the sample school, with its tests on random days
+  for (let round = 0; round < 6; round += 1) {
+    // the sample school, with its tests on random days
     const start = sample();
-    const school = groupWork(start.work, start.courses).reduce((result, items) => moveWork(result, items.map((item) => item.id), days[random(days.length)]), start);
+    const school = groupWork(start.work, start.courses).reduce(
+      (result, items) =>
+        moveWork(
+          result,
+          items.map((item) => item.id),
+          days[random(days.length)],
+        ),
+      start,
+    );
     const total = left(school, planMonth(school, options).steps);
     assert.ok(total <= left(school, [planMoves(school, { ...options, maxMoves: 7 })]));
     const swap = findSwap(school, options);
     if (!swap) continue;
-    const rest = planMoves(applyStep(school, swap.step), { ...options, maxMoves: 5, skip: swap.step.flatMap((move) => move.ids) });
+    const rest = planMoves(applyStep(school, swap.step), {
+      ...options,
+      maxMoves: 5,
+      skip: swap.step.flatMap((move) => move.ids),
+    });
     assert.ok(total <= left(school, [swap.step, rest]));
   }
 });

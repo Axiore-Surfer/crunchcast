@@ -6,7 +6,7 @@ import { addMonths } from "./dates.js";
 import { CLASS_LIST_FIELDS, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
 import { readCalendar, readLinks } from "./links.js";
 import { DEFAULT_SETTINGS } from "./load.js";
-import { createStore, KEY } from "./store.js";
+import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
 import { $, $$, h, plural } from "./ui/dom.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
@@ -17,19 +17,31 @@ import { setUpShare } from "./ui/share.js";
 import { drawStudentPage } from "./ui/student-page.js";
 import { setUpStudents } from "./ui/students.js";
 
-const store = createStore(() => drawSmoothly(app), () => tell("This browser won't save changes, so they will be gone when you close this page. Download your dates to keep them."));
+const store = createStore(
+  () => drawSmoothly(app),
+  () =>
+    tell("This browser won't save changes, so they will be gone when you close this page. Save a backup to keep them."),
+);
 const app = createApp(store);
 
 // ---- Opening a school ----
 
 async function readSample() {
-  const [lists, work] = await Promise.all(["class-lists", "work"].map(async (name) => {
-    const response = await fetch(`data/sample/${name}.csv`);
-    if (!response.ok) throw new Error(`Could not load the sample ${name}.`);
-    return parseTable(await response.text());
-  }));
+  const [lists, work] = await Promise.all(
+    ["class-lists", "work"].map(async (name) => {
+      const response = await fetch(`data/sample/${name}.csv`);
+      if (!response.ok) throw new Error(`Could not load the sample ${name}.`);
+      return parseTable(await response.text());
+    }),
+  );
   const { courses } = importClassLists(lists, guessLayout(lists, CLASS_LIST_FIELDS));
-  return { courses, work: importWork(work, guessLayout(work, WORK_FIELDS), courses, { now: SAMPLE_TODAY }).work, closedDays: ["2027-02-15"], settings: DEFAULT_SETTINGS, isSample: true };
+  return {
+    courses,
+    work: importWork(work, guessLayout(work, WORK_FIELDS), courses, { now: SAMPLE_TODAY }).work,
+    closedDays: ["2027-02-15"],
+    settings: DEFAULT_SETTINGS,
+    isSample: true,
+  };
 }
 
 async function useSample() {
@@ -39,11 +51,41 @@ async function useSample() {
 function useLoaded(loaded) {
   const lost = app.replaceSchool({ ...loaded, settings: app.school.settings });
   const skipped = loaded.skipped.length ? ` ${plural(loaded.skipped.length, "row")} skipped.` : "";
-  tell(`Loaded ${plural(app.studentCount, "student")} and ${plural(loaded.work.length, "deadline")}.${skipped}${lost ? ` ${plural(lost, "question")} to teachers no longer fit and were removed.` : ""}`);
+  tell(
+    `Loaded ${plural(app.studentCount, "student")} and ${plural(loaded.work.length, "deadline")}.${skipped}${lost ? ` ${plural(lost, "question")} to teachers no longer fit and were removed.` : ""}`,
+  );
 }
 
-function download() {
-  const link = h("a", { href: URL.createObjectURL(new Blob([exportWork(app.school.work)], { type: "text/csv" })), download: "crunchcast-work.csv" });
+function addLoaded({ school, added, repeats, dropped }) {
+  app.openSchool(school);
+  tell(
+    [
+      `Added ${plural(added, "deadline")}.`,
+      repeats && `${repeats} already there.`,
+      dropped && `${plural(dropped, "deadline")} removed, because the class is gone.`,
+      school.skipped?.length && `${plural(school.skipped.length, "row")} skipped.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
+
+// Returns false if the text isn't a backup.
+function openBackup(text) {
+  let backup;
+  try {
+    backup = repair(JSON.parse(text));
+  } catch {
+    return false;
+  }
+  if (!backup) return false;
+  app.openSchool(backup.school);
+  tell(`Backup opened.${backup.lost ? ` ${plural(backup.lost, "piece")} could not be read.` : ""}`);
+  return true;
+}
+
+function download(name, type, text) {
+  const link = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -58,21 +100,34 @@ $("#tab-students").onclick = () => app.showPage("students");
 $("#open-asks").onclick = () => app.showAsks();
 $("#find-moves").onclick = () => app.showPlan();
 $("#new-test").onclick = () => app.startDraft();
-$("#export").onclick = download;
-$("#open-load").onclick = openLoader;
+$("#export").onclick = () => download("crunchcast-work.csv", "text/csv", exportWork(app.school.work));
+$("#save-backup").onclick = () => download("crunchcast-backup.json", "application/json", JSON.stringify(app.school));
+$("#open-load").onclick = () => openLoader(app.school);
 setUpStudents(app);
 setUpSettings(app);
 setUpShare(app);
-setUpLoader({ onLoad: useLoaded, onSample: useSample });
-$$(".close-dialog").forEach((button) => { button.onclick = () => button.closest("dialog").close(); });
+setUpLoader({ onLoad: useLoaded, onAdd: addLoaded, onBackup: openBackup, onSample: useSample });
+$$(".close-dialog").forEach((button) => {
+  button.onclick = () => button.closest("dialog").close();
+});
 
-$("#menu").onclick = (event) => { if (event.target.closest("button")) $("#menu").open = false; };
-document.addEventListener("click", (event) => { if (!$("#menu").contains(event.target)) $("#menu").open = false; });
+$("#menu").onclick = (event) => {
+  if (event.target.closest("button")) $("#menu").open = false;
+};
+document.addEventListener("click", (event) => {
+  if (!$("#menu").contains(event.target)) $("#menu").open = false;
+});
 document.addEventListener("keydown", (event) => {
   const isIn = (selector) => event.target instanceof Element && event.target.closest(selector) !== null;
   const typing = isIn("input, select, textarea, dialog");
-  if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); app.undo(); }
-  if (event.key === "Escape" && !isIn("dialog")) { $("#menu").open = false; app.closePanel(); }
+  if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+    event.preventDefault();
+    app.undo();
+  }
+  if (event.key === "Escape" && !isIn("dialog")) {
+    $("#menu").open = false;
+    app.closePanel();
+  }
 });
 
 // Another tab changed the school, so show the same thing here.
@@ -92,8 +147,15 @@ async function start() {
   $("#student-page").hidden = kind !== "calendar";
   if (kind) {
     const message = kind === "ask" ? readLinks(location.hash)[0] : await readCalendar(location.hash);
-    if (!message) return $(kind === "ask" ? "#ask-page" : "#student-page").replaceChildren(h("h1", {}, "This link is incomplete"),
-      h("p", {}, "Part of it got lost on the way. Ask the person who sent it to copy it again, and open the whole link."));
+    if (!message)
+      return $(kind === "ask" ? "#ask-page" : "#student-page").replaceChildren(
+        h("h1", {}, "This link is incomplete"),
+        h(
+          "p",
+          {},
+          "Part of it got lost on the way. Ask the person who sent it to copy it again, and open the whole link.",
+        ),
+      );
     return kind === "ask" ? drawAskPage(message, app) : drawStudentPage(message, app);
   }
 
@@ -101,7 +163,8 @@ async function start() {
     const saved = store.restore();
     if (app.school) app.showBusyMonth();
     else await useSample();
-    if (saved === "damaged") tell("Your saved school could not be read, so this is the sample. A copy of the damaged save was kept.");
+    if (saved === "damaged")
+      tell("Your saved school could not be read, so this is the sample. A copy of the damaged save was kept.");
     if (saved === "repaired") tell("Part of your saved school could not be read, and was left out.");
   }
   draw(app);
@@ -117,5 +180,5 @@ try {
   await start();
 } catch (error) {
   $("#headline").textContent = "CrunchCast could not start";
-  $("#subline").textContent = error.message;
+  $("#subline").textContent = String(error);
 }

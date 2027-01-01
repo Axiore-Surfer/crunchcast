@@ -4,9 +4,19 @@ import { createStore, repair } from "../src/store.js";
 
 // A stand-in for the browser's storage.
 function fakeStorage(saved = {}) {
-  globalThis.localStorage = { getItem: (key) => saved[key] ?? null, setItem: (key, value) => { saved[key] = value; } };
+  globalThis.localStorage = {
+    getItem: (key) => saved[key] ?? null,
+    setItem: (key, value) => {
+      saved[key] = value;
+    },
+  };
 }
-const school = (title) => ({ courses: { Maths: ["S1"] }, work: [{ id: "1", title, course: "Maths", type: "test", date: "2027-02-11" }], closedDays: [], settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3 } });
+const school = (title) => ({
+  courses: { Maths: ["S1"] },
+  work: [{ id: "1", title, course: "Maths", type: "test", date: "2027-02-11" }],
+  closedDays: [],
+  settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3 },
+});
 
 test("undo goes back one change at a time", () => {
   fakeStorage();
@@ -45,11 +55,18 @@ test("damaged saves are refused, and older saves get the missing parts", () => {
 
 test("one damaged piece is left out, and the rest of the school still opens", () => {
   const good = school("A");
-  const { school: repaired, lost } = repair({ ...good, asks: 5, work: [...good.work, { ...good.work[0], id: "2", date: "2027-02-31" }, { ...good.work[0], id: "3", type: "party" }] });
+  const { school: repaired, lost } = repair({
+    ...good,
+    asks: 5,
+    work: [...good.work, { ...good.work[0], id: "2", date: "2027-02-31" }, { ...good.work[0], id: "3", type: "party" }],
+  });
   assert.deepEqual(repaired.work, good.work);
   assert.deepEqual(repaired.asks, []);
   assert.equal(lost, 2);
-  assert.equal(repair({ ...good, courses: { ...good.courses, Art: "S1" }, work: [...good.work, ...good.work] }).lost, 2); // not a list, and the same id twice
+  assert.equal(
+    repair({ ...good, courses: { ...good.courses, Art: "S1" }, work: [...good.work, ...good.work] }).lost,
+    2,
+  ); // not a list, and the same id twice
   assert.equal(repair({ work: [] }), null);
 });
 
@@ -74,9 +91,21 @@ test("a change from another tab can be undone like any other", () => {
 });
 
 test("the app still works when the browser blocks storage", () => {
-  globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+  globalThis.localStorage = {
+    getItem() {
+      throw new Error("blocked");
+    },
+    setItem() {
+      throw new Error("blocked");
+    },
+  };
   let warnings = 0;
-  const store = createStore(() => {}, () => { warnings += 1; });
+  const store = createStore(
+    () => {},
+    () => {
+      warnings += 1;
+    },
+  );
   assert.equal(store.restore(), "nothing");
   store.change(school("A"));
   store.change(school("A"));

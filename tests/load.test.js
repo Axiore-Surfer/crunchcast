@@ -46,5 +46,12 @@ test("a school can stop counting the day before", () => {
 });
 
 test("a subject is the class name without its section", () => {
-  assert.deepEqual(["Math 7A", "Math-7B", "Art 8", "Biology B", "AP Biology", "PE"].map(subjectOf), ["Math", "Math", "Art", "Biology", "AP Biology", "PE"]);
+  assert.deepEqual(["Math 7A", "Math-7B", "Art 8", "Biology B", "AP Biology", "PE"].map(subjectOf), [
+    "Math",
+    "Math",
+    "Art",
+    "Biology",
+    "AP Biology",
+    "PE",
+  ]);
 });
