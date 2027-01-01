@@ -76,7 +76,7 @@ test("a class nobody has is kept as written, so the page can ask", () => {
 });
 
 test("lines with a date in front are read, and other tables are left alone", () => {
-  assert.deepEqual(readLines(parseTable("Feb 11 - Biology test\n2/12: Ratios quiz (Math 7A)"), COURSES, NOW).slice(1), [
+  assert.deepEqual(readLines(parseTable("Feb 11 - Biology test\n2/12: Ratios quiz (Math 7A)"), COURSES).slice(1), [
     ["Biology test", "Biology", "", "Feb 11"],
     ["Ratios quiz", "Math 7A", "", "2/12"],
   ]);
@@ -84,7 +84,7 @@ test("lines with a date in front are read, and other tables are left alone", () 
     ["Title", "Class"],
     ["Exam", "Art"],
   ];
-  assert.equal(readLines(table, COURSES, NOW), table);
+  assert.equal(readLines(table, COURSES), table);
 });
 
 test("short class names are recognised, and doubtful ones are not", () => {
@@ -108,4 +108,45 @@ test("short class names are recognised, and doubtful ones are not", () => {
   ])
     assert.ok(!isShortFor(name, course), `${name} ${course}`);
   assert.deepEqual(sectionsOf("eng 9", ["English 9A", "English 9B", "English 10A"]), ["English 9A", "English 9B"]);
+});
+
+test("a dated line is read however it is written, and none goes missing", () => {
+  const lines = [
+    "2/11 Biology test",
+    "Biology test - Feb 11",
+    "- Feb 11 - Biology test",
+    "Feb 11-Biology test",
+    "Thursday, February 11 - Biology test",
+    "Feb 11, 2027 - Biology test",
+    "Biology test (due 2/11)",
+  ];
+  for (const line of lines) {
+    const [, [title, course, , date], ...others] = readLines(parseTable(line), COURSES);
+    assert.deepEqual([title, course, others.length], ["Biology test", "Biology", 0], line);
+    assert.match(date, /11/, line);
+  }
+  const mixed = readLines(
+    parseTable("Feb 11 - Biology test\nFeb 30 - Art quiz\nArt poster, sometime\nFeb 12: Art quiz, Biology test"),
+    COURSES,
+  );
+  assert.deepEqual(
+    mixed.slice(1).map((row) => [row[1], row[3]]),
+    [
+      ["Biology", "Feb 11"],
+      ["Art", "Feb 30"],
+      ["Art", ""],
+      ["Art", "Feb 12"],
+      ["Biology", "Feb 12"],
+    ],
+  );
+  const plain = parseTable("Feb 9,Biology,test\nFeb 10,Art,quiz");
+  assert.equal(readLines(plain, COURSES), plain); // a table without headings
+});
+
+test("a class and its test on two lines of a cell are one, and weekend work is kept", () => {
+  const text = `February 2027\nSun\tMon\tTue\tWed\tThu\tFri\tSat\n\t1\t2\t3\t4\t5\t6\n\t"Biology\nCh 5 test"\t\t\t\t\tArt project\n7\t8\t9\t10\t11\t12\t13`;
+  assert.deepEqual(read(text)?.rows.slice(1), [
+    ["Ch 5 test", "Biology", "", "2027-02-01"],
+    ["Art project", "Art", "", "2027-02-06"],
+  ]);
 });

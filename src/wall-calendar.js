@@ -5,14 +5,14 @@
 import { findCourses, nameKey, sectionsOf } from "./class-names.js";
 import { addDays, daysBetween, today, weekdayOf } from "./dates.js";
 import { findType } from "./layout.js";
-import { cleanDate, MONTHS, readDate } from "./read-dates.js";
+import { MONTHS } from "./read-dates.js";
 
 /** Where a week starts to be read: each weekday's column and the day of the month there.
  * @typedef {{ marks: { weekday: number, day: number, month: number }[], cells: { weekday: number, text: string }[] }} Week */
 
 const HEADINGS = ["title", "class", "type", "date"];
 const WEEKDAY = /^(mon|tue|wed|thu|fri)[a-z]*\.?$/i;
-const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri"];
+const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat"];
 const DAY_OFF =
   /^(no (school|classes)\b.*|school closed|holiday|day off|thanksgiving|(labor|memorial|mlk|martin luther king|presidents|veterans|columbus|indigenous peoples)\b.*|.*\b(break|holiday))$/i;
 const WEEKS_BACK = 15;
@@ -22,12 +22,21 @@ const isWeekdayRow = (/** @type {string[]} */ row) => row.filter((cell) => WEEKD
 const findMonth = (/** @type {string} */ name) =>
   name.length < 3 ? 0 : MONTHS.findIndex((month) => month.startsWith(name.toLowerCase().replace(".", ""))) + 1;
 
+function classFinder(/** @type {string[]} */ courses) {
+  const names = new Map(courses.map((course) => [nameKey(course), course]));
+  return (/** @type {string} */ part) =>
+    part.trim() !== "" && (findCourses(part.toLowerCase(), names).length > 0 || sectionsOf(part, courses).length > 0);
+}
+
+// Does it name one of the school's classes anywhere?
+function knowsClass(/** @type {string} */ text, /** @type {string[]} */ courses) {
+  return classFinder(courses)(splitEntry(text, courses)[1]);
+}
+
 // "Biology: Cells test", "Cells test (Biology)" and "Bio test" all say which class it is. What stands
 // before the type is the best guess when no class fits, and then the page asks.
 function splitEntry(/** @type {string} */ text, /** @type {string[]} */ courses) {
-  const names = new Map(courses.map((course) => [nameKey(course), course]));
-  const isClass = (/** @type {string} */ part) =>
-    part.trim() !== "" && (findCourses(part.toLowerCase(), names).length > 0 || sectionsOf(part, courses).length > 0);
+  const isClass = classFinder(courses);
   const inBrackets = text.match(/^(.+?)\s*\(([^()]+)\)$/);
   if (inBrackets && isClass(inBrackets[2])) return [inBrackets[1], inBrackets[2]];
   for (const { index, 0: mark } of text.matchAll(/\s*:\s+|\s+[-–—]\s+/g)) {
@@ -45,6 +54,20 @@ function splitEntry(/** @type {string} */ text, /** @type {string[]} */ courses)
   return [text, words.slice(0, Math.max(type, 1)).join(" ")];
 }
 
+// "Biology" on one line and "Chapter 5 test" on the next are one test.
+function joinClasses(/** @type {string[]} */ entries, /** @type {string[]} */ courses) {
+  const isClass = classFinder(courses);
+  /** @type {string[]} */
+  const joined = [];
+  for (const entry of entries) {
+    const above = joined.at(-1);
+    if (above && isClass(above) && findType(above) === null && !knowsClass(entry, courses))
+      joined[joined.length - 1] = `${above}: ${entry}`;
+    else joined.push(entry);
+  }
+  return joined;
+}
+
 // A cell such as "11", "Feb 11" or "11 Biology test" -> the day, its month if it says so, and the rest.
 function readMark(/** @type {string} */ cell) {
   const [, name, numbers, text] =
@@ -58,9 +81,12 @@ function readMark(/** @type {string} */ cell) {
 // The weeks below one row of weekdays. A line of numbers starts a week, and what stands under it, or
 // in the same cell, is due that day.
 function readWeeks(/** @type {string[]} */ headings, /** @type {string[][]} */ lines) {
+  const monday = headings.findIndex((cell) => /^mon/i.test(cell.trim()));
   const columns = headings.flatMap((cell, column) => {
-    const weekday = WEEKDAYS.indexOf(cell.trim().slice(0, 3).toLowerCase()) + 1;
-    return weekday > 0 && WEEKDAY.test(cell.trim()) ? [{ column, weekday }] : [];
+    const name = cell.trim().slice(0, 3).toLowerCase();
+    if (name === "sun") return [{ column, weekday: column < monday ? 0 : 7 }]; // the day before Monday, or after Saturday
+    const weekday = WEEKDAYS.indexOf(name) + 1;
+    return weekday > 0 ? [{ column, weekday }] : [];
   });
   /** @type {Week[]} */
   const weeks = [];
@@ -138,7 +164,7 @@ export function readWall(rows, courses, now = today()) {
     for (const [week, { cells }] of weeks.entries())
       for (const { weekday, text } of cells) {
         const date = addDays(start, week * 7 + weekday - 1);
-        for (const entry of text.split(/\s*[;\n]\s*/).filter(Boolean)) {
+        for (const entry of joinClasses(text.split(/\s*[;\n]\s*/).filter(Boolean), courses)) {
           const [name, course] = splitEntry(entry, courses);
           if (DAY_OFF.test(entry) && findType(entry) === null) daysOff.push(date);
           else if (!/^[a-z]{3,9}\.? 20\d\d$/i.test(entry)) list.push([name, course, "", date]);
@@ -148,15 +174,52 @@ export function readWall(rows, courses, now = today()) {
   return list.length > 1 ? { rows: list, daysOff: [...new Set(daysOff)], guessed } : null;
 }
 
-// One test on each line, as in an email: "Feb 11 - Biology test" or "2/11: Ratios test (Math 7A)".
-// Any other table is left alone.
-export function readLines(/** @type {string[][]} */ rows, /** @type {string[]} */ courses, now = today()) {
-  const lines = rows.map((row) => row.filter(Boolean).join(", ")).filter(Boolean);
-  const isOneColumn = rows.every((row) => row.slice(1).every((cell) => !cell));
-  const pairs = lines.flatMap((line) => {
-    const [, date, text] = line.match(/^(.*?\d)(?:\s*[:–—]\s+|\s+[-–—]\s+|:\s*)(.+)$/) ?? [];
-    return date && readDate(cleanDate(date), "month", now) ? [{ date, text }] : [];
+// A date in a line of text: "Thu, Feb 11, 2027", "11 February", "2/11" or "2027-02-11".
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+const DATE = `(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\\.?,?\\s+)?(?:${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+20\\d\\d)?|\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}(?:,?\\s+20\\d\\d)?|20\\d\\d-\\d{1,2}-\\d{1,2}|\\d{1,2}[/.]\\d{1,2}(?:[/.]\\d{2,4})?)`;
+const WHOLE_DATE = new RegExp(`^${DATE}$`, "i");
+const DATE_FIRST = new RegExp(`^(${DATE})(?![\\w/])[\\s:,–—-]*(.+)$`, "i");
+const DATE_LAST = new RegExp(`^(.+?)[\\s:,(–—-]+(?:(?:on|due)\\s+)?(${DATE})\\)?$`, "i");
+
+// "Biology test, Chemistry quiz" is two tests, but "Novel essay, part 2" is one.
+function splitTests(/** @type {string} */ text, /** @type {string[]} */ courses) {
+  const parts = text.split(/\s*(?:[;,&]|\band\b)\s*/i).filter(Boolean);
+  const isWhole = (/** @type {string} */ part) => findType(part) !== null && knowsClass(part, courses);
+  return parts.length > 1 && parts.every(isWhole) ? parts : text.split(/\s*;\s*/).filter(Boolean);
+}
+
+// One test on each line, as in an email: "Feb 11 - Biology test", "Ratios test (Math 7A) 2/11". A line
+// that can't be read stays in the list without a date, so the page says that it is left out. Any other
+// table is left alone.
+export function readLines(/** @type {string[][]} */ rows, /** @type {string[]} */ courses) {
+  // A comma can split a line too, but a cell that is a date and nothing else means a table.
+  const isLine = (/** @type {string[]} */ row) => {
+    const cells = row.filter(Boolean);
+    return (
+      cells.length < 2 ||
+      /^(mon|tue|wed|thu|fri)[a-z]*$/i.test(cells[0]) ||
+      /^20\d\d\b/.test(cells[1]) ||
+      !cells.some((cell) => WHOLE_DATE.test(cell))
+    );
+  };
+  const lines = rows.map((row) =>
+    row
+      .filter(Boolean)
+      .join(", ")
+      .replace(/^[-•*–]\s*/, ""),
+  );
+  const read = lines.map((line) => {
+    const [, date, text] = line.match(DATE_FIRST) ?? [];
+    const [, before, last] = date ? [] : (line.match(DATE_LAST) ?? []);
+    return date ? { date, text } : last ? { date: last, text: before } : { date: "", text: line };
   });
-  if (!isOneColumn || pairs.length < 1 || pairs.length < lines.length / 2) return rows;
-  return [HEADINGS, ...pairs.map(({ date, text }) => [...splitEntry(text, courses), "", date])];
+  const dated = read.filter(({ date }) => date).length;
+  if (!rows.every(isLine) || dated === 0 || dated < lines.filter(Boolean).length / 2) return rows;
+  return [
+    HEADINGS,
+    ...read.flatMap(({ date, text }) => {
+      if (!date) return text ? [[text, knowsClass(text, courses) ? splitEntry(text, courses)[1] : "", "", ""]] : [];
+      return splitTests(text, courses).map((entry) => [...splitEntry(entry, courses), "", date]);
+    }),
+  ];
 }

@@ -63,7 +63,7 @@ export function sectionsOf(name, courses) {
     const rest = nameKey(course).slice(key.length);
     return key !== "" && nameKey(course).startsWith(key) && rest !== "" && !(/\d$/.test(key) && /^\d/.test(rest));
   });
-  return found.length > 0 ? found : courses.filter((course) => isShortFor(name, course));
+  return found.length > 0 ? found : courses.filter((course) => isShortFor(name, course) || isShortFor(course, name));
 }
 
 // Finds the classes a cell names: "Math 7A", or "Math 7A, 7B". Returns [] if any is unknown.

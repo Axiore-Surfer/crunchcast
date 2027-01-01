@@ -256,3 +256,13 @@ test("a trade students voted for stays on the table after another test moves", a
   );
   assert.ok(await isThere());
 });
+
+test("removed requests come back with undo, beside the ones that arrived since", () => {
+  const { app } = start();
+  const before = app.school.requests?.map(({ id }) => id).sort();
+  app.removeRequests("2027-02-11");
+  assert.ok((app.school.requests?.length ?? 0) < (before?.length ?? 0));
+  assert.ok(app.canUndo);
+  app.undo();
+  assert.deepEqual(app.school.requests?.map(({ id }) => id).sort(), before);
+});

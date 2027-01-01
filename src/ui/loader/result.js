@@ -62,7 +62,8 @@ function allTypesPicker(/** @type {string[]} */ names, /** @type {Record<string,
 function fillSections(/** @type {string[]} */ names, /** @type {Record<string, string | null>} */ choices) {
   const courses = Object.keys(readLists().courses);
   const isPeriodOf = (/** @type {string} */ course, /** @type {string} */ name) =>
-    / \([^()]*\)$/.test(course) && withoutSection(course).toLowerCase() === name;
+    / \([^()]*\)$/.test(course) &&
+    (withoutSection(course).toLowerCase() === name || isShortFor(name, withoutSection(course)));
   // "Bio" is "Bio - Lee" when no other class starts that way. "Art" is not "Art History".
   const isMoreOf = (/** @type {string} */ course, /** @type {string} */ name) =>
     course.toLowerCase().startsWith(name) && /^\s*[-–—(:,/]/.test(course.slice(name.length));
@@ -73,10 +74,17 @@ function fillSections(/** @type {string[]} */ names, /** @type {Record<string, s
     const sections = sectionsOf(name, courses);
     if (
       sections.length === 1 &&
-      (isMoreOf(sections[0], name) || isSameOf(sections[0], name) || isShortFor(name, sections[0]))
+      (isMoreOf(sections[0], name) ||
+        isSameOf(sections[0], name) ||
+        isShortFor(name, sections[0]) ||
+        isShortFor(sections[0], name))
     )
       [choices[name], found] = [sections[0], true];
-    if (sections.length > 1 && sections.every((course) => isPeriodOf(course, name)))
+    if (
+      sections.length > 1 &&
+      new Set(sections.map(withoutSection)).size === 1 &&
+      sections.every((course) => isPeriodOf(course, name))
+    )
       [choices[name], found] = [ALL_SECTIONS, true];
   }
   return found;

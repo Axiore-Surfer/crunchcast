@@ -210,6 +210,11 @@ export function createStore(/** @type {() => void} */ onChange, onSaveFailed = (
       // Lesson days can also come with a teacher's answer, and that stays. Only if this very change
       // set them, the old ones come back.
       if (before.meets !== after.meets) school = { ...school, meets: before.meets };
+      // Requests are only ever removed by hand, so those come back beside any that arrived since.
+      const gone = (before.requests ?? []).filter((request) => !after.requests?.includes(request));
+      const here = new Set(school.requests?.map(({ id }) => id));
+      if (gone.length > 0)
+        school = { ...school, requests: [...gone.filter(({ id }) => !here.has(id)), ...(school.requests ?? [])] };
       if (before.rotation !== after.rotation) school = { ...school, rotation: before.rotation };
       save();
     },

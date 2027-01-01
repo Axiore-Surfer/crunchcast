@@ -139,7 +139,7 @@ export function askingActions(app, store, page) {
     /** @type {App["setMeetingDays"]} */
     setMeetingDays: (courses, days, kind) => store.change(setMeetingDays(app.school, courses, days, kind)),
 
-    removeRequests: (/** @type {string} */ date) => store.keep(removeRequests(app.school, date)),
+    removeRequests: (/** @type {string} */ date) => store.change(removeRequests(app.school, date)),
 
     // ---- Sharing the calendar with students ----
     // Gets the school ready to share, and returns { offers, moves }: the
