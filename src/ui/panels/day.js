@@ -3,7 +3,8 @@
 import { formatDate, LONG_DATE } from "../../dates.js";
 import { classNames, groupWork } from "../../load.js";
 import { requestedDays } from "../../requests.js";
-import { h, heading, plural } from "../dom.js";
+import { h, heading } from "../dom.js";
+import { plural } from "../../words.js";
 
 export function dayPanel(app, report) {
   const { day } = app.view;

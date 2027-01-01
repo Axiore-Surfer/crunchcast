@@ -15,7 +15,12 @@ export function repair(saved) {
   let lost = 0;
   const keep = (list, isGood) =>
     (Array.isArray(list) ? list : []).filter((item) => {
-      const good = Boolean(item) && isGood(item);
+      let good = false;
+      try {
+        good = Boolean(item) && Boolean(isGood(item));
+      } catch {
+        // Something inside it has the wrong shape altogether.
+      }
       if (!good) lost += 1;
       return good;
     });

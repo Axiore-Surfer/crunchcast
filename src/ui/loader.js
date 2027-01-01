@@ -25,7 +25,8 @@ import { holidaysBetween } from "../holidays.js";
 import { newId } from "../links.js";
 import { EVERYONE, withEveryone } from "../load.js";
 import { importDays } from "../read-dates.js";
-import { $, h, plural } from "./dom.js";
+import { $, h } from "./dom.js";
+import { plural } from "../words.js";
 
 const STEPS = [
   {

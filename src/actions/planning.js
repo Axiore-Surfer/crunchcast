@@ -2,77 +2,88 @@
 
 import { askedIds, expectedSchool } from "../asks.js";
 import { monthOf } from "../dates.js";
-import { crunchReport } from "../load.js";
-import { planDay, planMonth } from "../plan.js";
-import { countVotes, votesForStep } from "../requests.js";
+import { JOBS } from "../jobs.js";
+import { stepKey } from "../plan.js";
+import { countVotes } from "../requests.js";
 import { applyStep, stepProblem } from "../suggest.js";
-import { plural } from "../ui/dom.js";
+import { plural } from "../words.js";
 
-const BIG_SCHOOL = 250; // planning for this many students takes about a second
-const NO_VOTES = { voted: [], picks: new Map(), unwanted: new Set() };
+/** @typedef {import("../types.js").Step} Step */
 
+const BIG_SCHOOL = 250; // planning for this many students takes a while
+
+/**
+ * @param {any} app what createApp returns
+ * @param {import("../app.js").Page} page
+ */
 export function planningActions(app, page) {
   return {
-    // Tests a teacher was already asked about are left out, and the plan counts on a yes.
-    // Student votes steer it unless "withVotes" is off. The panel says what following them costs.
+    // Student votes steer the plan unless "withVotes" is off. The panel says what following them costs.
     showPlan({ laterOnly = false, withVotes = true } = {}) {
-      return app.openPlan({ laterOnly, withVotes }, (school, skip) => {
-        const { month } = app.view;
-        const plan = (votes) => planMonth(school, { month, today: app.today, skip, ...votes });
-        const left = ({ steps }) => crunchReport(steps.reduce(applyStep, school)).total;
-        const votes = countVotes(school, app.today);
-        if (votes.voted.length + votes.unwanted.size === 0) return plan(NO_VOTES);
-        const [mine, other] = withVotes ? [plan(votes), plan(NO_VOTES)] : [plan(NO_VOTES), plan(votes)];
-        return { ...mine, votesCost: (left(mine) - left(other)) * (withVotes ? 1 : -1) };
-      });
+      const expected = expectedSchool(app.school);
+      const school = laterOnly ? { ...expected, settings: { ...expected.settings, maxEarlier: 0 } } : expected;
+      const options = { month: app.view.month, today: app.today, skip: askedIds(app.school), withVotes };
+      return app.compute("planMonth", [school, options], (/** @type {any} */ plan) =>
+        app.openPlan({ ...plan, laterOnly, withVotes }),
+      );
     },
     // Changes that more students objected to than picked.
     refusedOffers: () => countVotes(app.school, app.today).refused,
-    // The same, for one day that is too full or that students asked about.
-    lightenDay(day) {
-      app.view.month = monthOf(day);
-      app.openPlan({ day }, (school, skip) => ({ steps: planDay(school, day, { today: app.today, skip }) }));
+    // A plan for one day that is too full or that students asked about.
+    lightenDay(/** @type {string} */ day) {
+      const options = { today: app.today, skip: askedIds(app.school) };
+      return app.compute("planDay", [expectedSchool(app.school), day, options], (/** @type {any} */ plan) => {
+        app.view.month = monthOf(day);
+        app.openPlan({ ...plan, planDay: day });
+      });
     },
     // A change students voted for. "picks" is how many of them chose it.
-    planOffer({ date, step }, picks) {
+    planOffer(/** @type {import("../types.js").Offer} */ { date, step }, /** @type {number} */ picks) {
+      if (app.isAsked(step)) return page.tell("The teachers were already asked about one of these tests.");
       app.view.month = monthOf(date);
-      app.drawPlan({ day: date, picks: new Map([[step, picks]]) }, () => ({ steps: [step] }));
+      return app.openPlan({ steps: [step], planDay: date, picks: new Map([[stepKey(step), picks]]) });
     },
     // One trade on its own, so both teachers can be asked about it.
-    planTrade(swap) {
-      const votes = votesForStep(app.school, swap.step, app.today);
-      const picks = new Map(votes > 0 ? [[swap.step, votes]] : []);
-      app.drawPlan({ isTrade: true, picks }, () => ({ steps: [swap.step], swap }));
+    planTrade: (/** @type {{ step: Step }} */ swap) => app.openPlan({ steps: [swap.step], swap, isTrade: true }),
+    // In a big school, trades are only looked for when somebody asks.
+    lookForTrade(/** @type {string[]} */ ids) {
+      const item = app.school.work.find((/** @type {{ id: string }} */ { id }) => ids.includes(id));
+      const options = { month: monthOf(item.date), today: app.today, ids, skip: askedIds(app.school) };
+      return app.compute("findSwap", [app.school, options], (/** @type {any} */ swap) =>
+        swap ? app.planTrade(swap) : page.tell("No trade would help more than moving it alone."),
+      );
     },
-    openPlan(options, plan) {
-      return app.takeTime(() => app.drawPlan(options, plan));
+    // Was a teacher already asked about a test in this step, or did they agree to its date?
+    isAsked(/** @type {Step} */ step) {
+      const asked = new Set(askedIds(app.school));
+      return step.some((move) => move.ids.some((id) => asked.has(id)));
     },
-    // In a big school this takes a second, so a message shows first.
-    async takeTime(work) {
-      if (app.studentCount >= BIG_SCHOOL) {
-        page.tell("Trying dates for the whole school.");
-        await new Promise((resolve) => {
-          setTimeout(resolve, 50);
-        });
-      }
-      return work();
+
+    // Works something out, and then uses it. A big school's sums run in the background. If the
+    // calendar changed in the meantime the answer is for an old one, so it is dropped.
+    async compute(/** @type {string} */ name, /** @type {[any, ...any]} */ options, /** @type {Function} */ use) {
+      if (app.studentCount < BIG_SCHOOL) return use(JOBS[name](...options));
+      const { school } = app;
+      page.tell("Trying dates for the whole school.");
+      const result = await page.runInBackground(name, options);
+      return app.school === school ? use(result) : page.tell("The calendar changed, so try that again.");
     },
-    drawPlan({ laterOnly = false, withVotes = true, day = null, picks = null, isTrade = false }, plan) {
+
+    // Every plan counts on a yes from the teachers who were asked.
+    openPlan(/** @type {Partial<import("../types.js").Plan> & { steps: Step[] }} */ plan) {
       const expected = expectedSchool(app.school);
-      const school = laterOnly ? { ...expected, settings: { ...expected.settings, maxEarlier: 0 } } : expected;
-      const { steps, swap = null, votesCost = null } = plan(school, askedIds(app.school));
       app.open({
         plan: {
-          steps,
-          swap,
-          laterOnly,
-          withVotes,
-          votesCost,
-          planDay: day,
-          picks: picks ?? (withVotes ? countVotes(school, app.today).picks : new Map()),
-          isTrade,
-          chosen: new Set(steps),
+          swap: null,
+          laterOnly: false,
+          withVotes: true,
+          votesCost: null,
+          planDay: null,
+          isTrade: false,
+          picks: countVotes(expected, app.today).picks,
+          chosen: new Set(plan.steps),
           counted: expected !== app.school,
+          ...plan,
         },
       });
     },

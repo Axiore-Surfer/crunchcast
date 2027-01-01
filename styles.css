@@ -742,6 +742,11 @@ small {
 .option:hover {
   background: var(--best);
 }
+.asked {
+  display: grid;
+  padding: 10px 14px;
+  line-height: 1.4;
+}
 .option small {
   color: inherit;
 }

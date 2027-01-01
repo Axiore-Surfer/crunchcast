@@ -1,7 +1,8 @@
 // Draws the Students tab: a table to search and sort.
 
 import { listStudents, searchStudents, sortStudents } from "../students.js";
-import { $, $$, h, plural } from "./dom.js";
+import { $, $$, h } from "./dom.js";
+import { plural } from "../words.js";
 
 const MOST_ROWS = 300; // keeps typing quick in a very large school
 let sort = { by: "student", descending: false };

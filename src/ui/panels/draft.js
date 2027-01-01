@@ -3,7 +3,8 @@
 import { formatDate } from "../../dates.js";
 import { withoutSection } from "../../load.js";
 import { rankDates, tryDates } from "../../suggest.js";
-import { $, h, heading, plural } from "../dom.js";
+import { $, h, heading } from "../dom.js";
+import { plural } from "../../words.js";
 import { dateButtons, typeOptions } from "./parts.js";
 
 const SUGGESTIONS = 3;

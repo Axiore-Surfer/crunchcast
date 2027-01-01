@@ -47,7 +47,7 @@
  *   student: string | null, draft: any, plan: Plan | null, asks: { qr: string | null } | null, skipped: boolean }} View */
 
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
- * @typedef {{ steps: Step[], chosen: Set<Step>, swap: any, laterOnly: boolean, withVotes: boolean, votesCost: number | null, planDay: string | null, picks: Map<Step, number>,
+ * @typedef {{ steps: Step[], chosen: Set<Step>, swap: any, laterOnly: boolean, withVotes: boolean, votesCost: number | null, planDay: string | null, picks: Map<string, number>,
  *   isTrade: boolean, counted: boolean, left?: number[] }} Plan */
 
 export {};

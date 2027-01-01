@@ -355,21 +355,7 @@ export function rateStep(school, step, everyone = pointsByStudent(school)) {
  * @returns {Effect}
  */
 export function rateMoves({ courses, settings }, moves, everyone) {
-  const shifts = new Map(); // student -> (date -> points gained or lost)
-  for (const { items, from, to } of moves) {
-    for (const item of items) {
-      const points = settings.points[item.type];
-      for (const student of courses[item.course] ?? []) {
-        if (!shifts.has(student)) shifts.set(student, new Map());
-        const delta = shifts.get(student);
-        delta.set(from, (delta.get(from) ?? 0) - points);
-        delta.set(to, (delta.get(to) ?? 0) + points);
-      }
-    }
-  }
-  // Only these dates can become, or stop being, a crunch day.
-  const dates = new Set(moves.flatMap(({ from, to }) => [from, addDays(from, 1), to, addDays(to, 1)]));
-  const days = [...dates].map(withNeighbours);
+  const { shifts, days } = shiftsOf({ courses, settings }, moves);
   const result = { change: 0, above: 0, helped: 0, hurt: 0, eased: 0 };
   for (const [student, delta] of shifts) {
     const { points } = tallyOf(everyone, student);
@@ -389,4 +375,60 @@ export function rateMoves({ courses, settings }, moves, everyone) {
     if (change > 0) result.hurt += 1;
   }
   return result;
+}
+
+// What moves do to everyone's points: { shifts: student -> (date -> points gained or lost), days },
+// where days are the only dates that can become, or stop being, overloaded.
+/**
+ * @param {Pick<School, "courses" | "settings">} school
+ * @param {{ items: Work[], from: string, to: string }[]} moves
+ */
+function shiftsOf({ courses, settings }, moves) {
+  /** @type {Map<string, Map<string, number>>} */
+  const shifts = new Map();
+  for (const { items, from, to } of moves) {
+    for (const item of items) {
+      const points = settings.points[item.type];
+      for (const student of courses[item.course] ?? []) {
+        const delta = shifts.get(student) ?? new Map();
+        shifts.set(student, delta);
+        delta.set(from, (delta.get(from) ?? 0) - points);
+        delta.set(to, (delta.get(to) ?? 0) + points);
+      }
+    }
+  }
+  const dates = new Set(moves.flatMap(({ from, to }) => [from, addDays(from, 1), to, addDays(to, 1)]));
+  return { shifts, days: [...dates].map(withNeighbours) };
+}
+
+// What a step does to one day: { left, cleared }. "left" says how many more or fewer students are
+// overloaded on it, and "cleared" lists those it clears without giving them another bad day.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {string} date
+ * @param {Map<string, Tally>} everyone
+ * @returns {{ left: number, cleared: string[] }}
+ */
+export function rateOneDay(school, step, date, everyone) {
+  const { settings } = school;
+  const moves = step.map((move) => ({ ...move, items: school.work.filter((item) => move.ids.includes(item.id)) }));
+  const { shifts, days } = shiftsOf(school, moves);
+  let left = 0;
+  const cleared = [];
+  for (const [student, delta] of shifts) {
+    const { points } = tallyOf(everyone, student);
+    const before = (/** @type {string} */ day) => points.get(day) ?? 0;
+    const after = (/** @type {string} */ day) => before(day) + (delta.get(day) ?? 0);
+    const changes = days.map((day) => ({
+      date: day.date,
+      was: isCrunch(before(day.date), before(day.dayBefore), settings),
+      is: isCrunch(after(day.date), after(day.dayBefore), settings),
+    }));
+    const that = changes.find((day) => day.date === date);
+    if (!that || that.was === that.is) continue;
+    left += that.is ? 1 : -1;
+    if (that.was && !changes.some(({ was, is }) => is && !was)) cleared.push(student);
+  }
+  return { left, cleared };
 }

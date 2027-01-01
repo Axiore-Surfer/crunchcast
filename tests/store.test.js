@@ -100,6 +100,15 @@ test("a question with a broken part is left out, because it would stop the page"
     assert.equal(repair({ ...base, asks: [{ ...ask, ...broken }] })?.school.asks.length, 0);
 });
 
+test("whatever is broken inside a save, the rest of the school survives", () => {
+  const base = { ...school("A"), offers: [], requests: [], asks: [], told: {}, skipped: [] };
+  const junk = [null, 5, "x", {}, [], [null], [[null]], { ids: null }, { step: [null] }];
+  for (const key of ["work", "closedDays", "asks", "requests", "offers", "told", "skipped"])
+    for (const piece of junk)
+      for (const value of [piece, [piece], [{ id: "o", date: "2027-02-11", step: piece }]])
+        assert.ok(key === "work" && !Array.isArray(value) ? true : repair({ ...base, [key]: value }), key);
+});
+
 test("an unreadable save is kept to the side before the sample replaces it", () => {
   const saved = { "crunchcast-school-v1": "{broken" };
   fakeStorage(saved);

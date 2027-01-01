@@ -1,11 +1,15 @@
 // One test: better dates for it, a trade, and ways to change it.
 
+import { askedIds } from "../../asks.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { findSwap } from "../../plan.js";
 import { suggestDates, tryDates } from "../../suggest.js";
-import { $, describeChange, describeEffect, h, heading, plural } from "../dom.js";
+import { $, h, heading } from "../dom.js";
+import { describeChange, describeEffect, plural } from "../../words.js";
 import { dateButtons, describeShift, swapButton, typeOptions } from "./parts.js";
 import { classNames } from "../../load.js";
+
+const MANY_STUDENTS = 400; // above this, looking for a trade would slow down every click
 
 // The calendar shows a number on every day, so if one that isn't suggested looks better, say why.
 function furtherNote(app, items, options) {
@@ -36,8 +40,12 @@ export function workPanel(app) {
       }));
   const isFixed = items.some((item) => item.fixed);
   const note = isFixed || app.view.scope || first.date < app.today ? null : furtherNote(app, items, options);
+  const canTrade = !isFixed && !app.view.scope && !app.isAsked([{ ids, from: first.date, to: first.date }]);
+  const isBig = app.studentCount > MANY_STUDENTS;
   const swap =
-    isFixed || app.view.scope ? null : findSwap(school, { month: monthOf(first.date), today: app.today, ids });
+    canTrade && !isBig
+      ? findSwap(school, { month: monthOf(first.date), today: app.today, ids, skip: askedIds(school) })
+      : null;
   const dateInput = h("input", { type: "date", id: "move-date", value: first.date });
   return [
     heading(first.title, app),
@@ -71,6 +79,10 @@ export function workPanel(app) {
               ? "This has already happened, so there is nothing to move."
               : "No date within a week is better, looking only at months with work loaded.",
           ),
+    canTrade &&
+      isBig &&
+      first.date > app.today &&
+      h("button", { id: "look-for-trade", class: "quiet", onclick: () => app.lookForTrade(ids) }, "Look for a trade"),
     note && h("p", { class: "soft small" }, note),
     h(
       "details",

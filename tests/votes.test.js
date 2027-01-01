@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { addAnswer, addAsks, agreedSteps, askedIds, carryOut, keepLinks, makeAsks } from "../src/asks.js";
 import { holidaysBetween } from "../src/holidays.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
-import { moveKey, planMonth } from "../src/plan.js";
+import { moveKey, planMonth, stepKey } from "../src/plan.js";
 import {
   addOffers,
   addRequest,
@@ -33,7 +33,7 @@ test("what students voted for goes into the plan first, and the rest is planned 
   const { steps } = planMonth(sample, { ...options, ...votes });
   assert.equal(steps[0], votes.voted[0]);
   assert.equal(steps[0].length, 2); // a trade
-  assert.ok(votes.picks.get(steps[0]) >= 10);
+  assert.ok((votes.picks.get(stepKey(steps[0])) ?? 0) >= 10);
   assert.ok(steps.flat().length <= 7);
   assert.equal(left(sample, steps), 49); // following them costs 13 overloaded days here
   assert.equal(left(sample, planMonth(sample, options).steps), 36);

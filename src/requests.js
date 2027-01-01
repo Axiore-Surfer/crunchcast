@@ -9,7 +9,7 @@ import { addDays } from "./dates.js";
 import { newId } from "./links.js";
 import { allStudents, crunchReport } from "./load.js";
 import { dayOptions, stepKey } from "./plan.js";
-import { applyStep, planProblem } from "./suggest.js";
+import { planProblem, pointsByStudent, rateOneDay } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */
@@ -31,6 +31,7 @@ const MOST_OFFERS = 100; // old links still name old offers, so keep those for a
  * @returns {Offer[]}
  */
 export function makeOffers(school, { today, skip = [] }) {
+  const everyone = pointsByStudent(school);
   const isBig = allStudents(school).length > 500;
   const worst = [...crunchReport(school).studentsByDay]
     .filter(([date]) => date > today)
@@ -42,7 +43,7 @@ export function makeOffers(school, { today, skip = [] }) {
   return worst.flatMap(([date], index) => {
     const count = isBig ? OFFERS_IN_A_BIG_SCHOOL : ALL_OPTIONS;
     const options = dayOptions(school, date, { today, skip, count, withSwap: index < DAYS_WITH_TRADES });
-    return (isBig ? options : somethingForEveryone(school, date, options)).map(({ step, helped }) => ({
+    return (isBig ? options : somethingForEveryone(school, date, options, everyone)).map(({ step, helped }) => ({
       id: known.get(keyOf({ date, step })) ?? newId().slice(0, 5),
       date,
       step,
@@ -58,20 +59,12 @@ export function makeOffers(school, { today, skip = [] }) {
  * @param {School} school
  * @param {string} date
  * @param {Option[]} options best first
+ * @param {Map<string, import("./types.js").Tally>} everyone
  * @returns {Option[]}
  */
-function somethingForEveryone(school, date, options) {
-  const before = crunchReport(school);
-  const waiting = new Set(before.studentsByDay.get(date));
-  const daysOf = (/** @type {typeof before} */ report, /** @type {string} */ student) =>
-    (report.daysByStudent.get(student) ?? []).map((day) => day.date);
-  const clears = options.map(({ step }) => {
-    const after = crunchReport(applyStep(school, step));
-    return [...waiting].filter((student) => {
-      const [old, now] = [daysOf(before, student), daysOf(after, student)];
-      return !now.includes(date) && now.every((day) => old.includes(day));
-    });
-  });
+function somethingForEveryone(school, date, options, everyone) {
+  const waiting = new Set(crunchReport(school).studentsByDay.get(date));
+  const clears = options.map(({ step }) => rateOneDay(school, step, date, everyone).cleared);
   const chosen = new Set();
   while (chosen.size < Math.min(OFFERS_A_DAY, options.length)) {
     const gain = options.map((_, index) =>
@@ -223,7 +216,7 @@ const offeredDays = (/** @type {School} */ school) => [...new Set((school.offers
 
 // What the votes mean for a plan: { voted, unwanted, picks, refused }. "voted" lists the steps more
 // students want than not, most votes first, "unwanted" names steps that more students
-// would be hurt by, and "picks" says how many picked each voted step. Both need a few votes.
+// would be hurt by, and "picks" says how many picked each voted step, by stepKey. Both need a few votes.
 /**
  * @param {School} school
  * @param {string} today
@@ -237,7 +230,7 @@ export function countVotes(school, today) {
   return {
     refused,
     voted: wanted.map(({ offer }) => offer.step),
-    picks: new Map(wanted.map(({ offer, picks }) => [offer.step, picks])),
+    picks: new Map(wanted.map(({ offer, picks }) => [stepKey(offer.step), picks])),
     unwanted: new Set(refused.map(({ offer }) => stepKey(offer.step))),
   };
 }
@@ -250,5 +243,5 @@ export function countVotes(school, today) {
  * @returns {number}
  */
 export function votesForStep(school, step, today) {
-  return [...countVotes(school, today).picks].find(([voted]) => stepKey(voted) === stepKey(step))?.[1] ?? 0;
+  return countVotes(school, today).picks.get(stepKey(step)) ?? 0;
 }

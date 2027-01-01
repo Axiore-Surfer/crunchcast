@@ -12,6 +12,7 @@ import {
   planProblem,
   pointsByStudent,
   rankDates,
+  rateOneDay,
   rateMoves,
   rateStep,
   SEARCH_DAYS,
@@ -347,14 +348,10 @@ export function dayOptions(school, date, { today, skip = [], count = 3, withSwap
     .map((step) => ({ step, ...rateStep(school, step, everyone) }))
     .filter((option) => option.above < 0)
     .sort((a, b) => a.change - b.change || a.above - b.above);
-  const now = overloadedOn(school, date);
-  const useful = [];
-  for (const option of options) {
-    // counting the whole school again is slow, so stop when there are enough
-    if (useful.length < count && overloadedOn(applyStep(school, option.step), date) < now + Number(option.change < 0))
-      useful.push(option);
-  }
-  return useful;
+  // It has to help this day, or at least leave it alone and help another.
+  const isUseful = (/** @type {Effect & { step: Step }} */ { step, change }) =>
+    rateOneDay(school, step, date, everyone).left < Number(change < 0);
+  return options.filter(isUseful).slice(0, count);
 }
 
 const overloadedOn = (/** @type {School} */ school, /** @type {string} */ date) =>

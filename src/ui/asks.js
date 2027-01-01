@@ -6,7 +6,8 @@ import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
 import { isBetter } from "../suggest.js";
-import { $, describeEffect, h, heading, plural, whoIsAffected } from "./dom.js";
+import { $, h, heading } from "./dom.js";
+import { describeEffect, plural, whoIsAffected } from "../words.js";
 import { drawQr } from "./qr.js";
 
 const REPLIES = { yes: "Said yes", no: "Said no", days: "Suggested other days" };
@@ -158,13 +159,17 @@ function voteButton({ offer, picks, harms }, app) {
   ]
     .filter(Boolean)
     .join(", but ");
+  const names = offer.step.map((move) => h("strong", {}, describeMove(move, app.school)));
+  // Asking again would throw away the answer a teacher may be writing now.
+  if (app.isAsked(offer.step))
+    return h("li", { class: "asked" }, names, h("small", {}, `${votes}. The teachers were already asked.`));
   return h(
     "li",
     {},
     h(
       "button",
       { class: "option", id: `offer-${offer.id}`, onclick: () => app.planOffer(offer, picks) },
-      offer.step.map((move) => h("strong", {}, describeMove(move, app.school))),
+      names,
       h("small", {}, votes),
     ),
   );

@@ -1,7 +1,8 @@
 // One student's month, opened from the Students tab or from a day.
 
 import { formatDate, monthOf } from "../../dates.js";
-import { h, heading, plural } from "../dom.js";
+import { h, heading } from "../dom.js";
+import { plural } from "../../words.js";
 import { groupOf } from "./parts.js";
 
 export function studentPanel(app, report) {

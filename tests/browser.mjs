@@ -263,8 +263,11 @@ try {
     assert.ok(asks.every((ask) => ask.picked === 14));
 
     // The school makes the change and shares the calendar again, and the student is told.
-    await page.locator(".requests .option").first().click();
-    await page.click("#apply-plan");
+    assert.match(await page.locator(".requests .asked").first().innerText(), /already asked/);
+    const yes = asks.map(({ id }) => Buffer.from(JSON.stringify([id, "yes", []])).toString("base64url"));
+    await page.fill("#paste-answer", yes.map((text) => `#answer=${text}`).join(" "));
+    await page.click("#add-answer");
+    await page.locator("[id^=accept-]").first().click();
     await page.click("#open-asks");
     await page.click("#share-again");
     await page.waitForFunction((old) => document.querySelector("#open-student").href !== old, link);

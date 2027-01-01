@@ -8,7 +8,8 @@ import { drawQr } from "./qr.js";
 const MOST_IN_A_QR_CODE = 1800; // letters. More than this and a phone can't scan it from a screen
 
 async function openShare(app) {
-  const offers = await app.takeTime(() => app.prepareShare());
+  const offers = await app.prepareShare();
+  if (!offers) return; // the calendar changed while it was being worked out
   const link = await calendarLink(thisPage(), app.school, offers);
   // Nobody has heard the new dates until the link is used, so opening this window isn't enough.
   $("#copy-share").onclick = () => {

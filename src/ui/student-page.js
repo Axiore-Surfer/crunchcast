@@ -7,7 +7,8 @@ import { crunchDays, EVERYONE } from "../load.js";
 import { OBJECTION, requestId } from "../requests.js";
 import { freeDays, tryOffer, whatHappened } from "../my-days.js";
 import { thisPage } from "./asks.js";
-import { $, h, plural } from "./dom.js";
+import { $, h } from "./dom.js";
+import { plural } from "../words.js";
 
 const KEY = "crunchcast-my-classes";
 const isText = (value) => typeof value === "string";

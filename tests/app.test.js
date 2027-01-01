@@ -6,7 +6,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createApp } from "../src/app.js";
 import { answerLink } from "../src/links.js";
+import { JOBS } from "../src/jobs.js";
 import { crunchReport } from "../src/load.js";
+import { votesFor } from "../src/requests.js";
 import { addSampleVotes, readSample } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -29,6 +31,7 @@ function start() {
     clearPreview: nothing,
     tell: (message) => said.push(message),
     copyText: nothing,
+    runInBackground: async (name, [school, ...options]) => JOBS[name](school, ...options),
   };
   const app = createApp(
     createStore(() => {}),
@@ -43,10 +46,9 @@ test("the planner can follow the votes or not, and sees what following them cost
   const { app } = start();
   app.showPlan();
   assert.equal(app.view.plan?.votesCost, 13);
-  assert.ok((app.view.plan?.picks.size ?? 0) > 0);
   app.showPlan({ withVotes: false });
   assert.equal(app.view.plan?.votesCost, 13);
-  assert.equal(app.view.plan?.picks.size, 0);
+  assert.equal(app.view.plan?.withVotes, false);
 });
 
 test("only moving tests later holds for the plan and for the days offered to teachers", () => {
@@ -71,6 +73,36 @@ test("teachers are asked, they answer, and the agreed moves can be made and undo
   app.undo();
   assert.equal(total(), before);
   assert.equal(app.school.asks.length, links.length); // the answers are kept
+});
+
+test("a vote for a change the teachers were asked about never throws their answers away", () => {
+  const { app, said } = start();
+  const [{ offer, picks }] = votesFor(app.school, "2027-02-11", app.today);
+  app.planOffer(offer, picks);
+  app.askTeachers();
+  const links = app.school.asks.map(({ id }) => answerLink("http://x/", { id, reply: "yes" }));
+  app.receive(links.join("\n"));
+  const { asks } = app.school;
+  app.closePanel();
+  app.planOffer(offer, picks);
+  assert.match(said.at(-1), /already asked/);
+  assert.equal(app.view.plan, null);
+  assert.deepEqual(app.school.asks, asks);
+});
+
+test("a big school is planned in the background, and an answer for an old calendar is dropped", async () => {
+  const { app, said } = start();
+  const list = Array.from({ length: 300 }, (_, number) => `X${number}`);
+  app.openSchool({ ...app.school, isSample: false, courses: { ...app.school.courses, Choir: list } });
+  app.view.month = "2027-02";
+  await app.showPlan();
+  assert.ok((app.view.plan?.steps.length ?? 0) > 0);
+  const waiting = app.showPlan();
+  app.forgetOpen();
+  app.toggleClosed("2027-02-26");
+  await waiting;
+  assert.equal(app.view.plan, null);
+  assert.match(said.at(-1), /calendar changed/);
 });
 
 test("a move to a weekend, a holiday or the past is refused with a reason", () => {

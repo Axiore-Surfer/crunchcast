@@ -7,8 +7,10 @@ import { readCalendar, readLinks } from "./links.js";
 import { addSampleVotes, readSample } from "./sample.js";
 import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
+import { runInBackground } from "./ui/background.js";
 import { clearPreview } from "./ui/calendar.js";
-import { $, $$, h, plural } from "./ui/dom.js";
+import { $, $$, h } from "./ui/dom.js";
+import { plural } from "./words.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
 import { copyText, tell } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected, showPanel } from "./ui/page.js";
@@ -31,6 +33,7 @@ const app = createApp(store, {
   clearPreview,
   tell,
   copyText,
+  runInBackground,
 });
 
 // ---- Opening a school ----

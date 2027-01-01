@@ -7,7 +7,8 @@ import { findSwap } from "../plan.js";
 import { countStudents, votesForStep } from "../requests.js";
 import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
-import { $, $$, describeChange, h, plural } from "./dom.js";
+import { $, $$, h } from "./dom.js";
+import { describeChange, plural } from "../words.js";
 import { drawPanel } from "./panel.js";
 import { drawStudents } from "./students.js";
 

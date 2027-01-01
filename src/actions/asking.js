@@ -14,9 +14,10 @@ import {
 import { formatDate } from "../dates.js";
 import { newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
-import { addOffers, addRequest, makeOffers, picksFor, removeRequests } from "../requests.js";
+import { addOffers, addRequest, picksFor, removeRequests } from "../requests.js";
+import { stepKey } from "../plan.js";
 import { stepProblem } from "../suggest.js";
-import { plural } from "../ui/dom.js";
+import { plural } from "../words.js";
 
 export function askingActions(app, store, page) {
   return {
@@ -28,7 +29,7 @@ export function askingActions(app, store, page) {
       const { laterOnly, picks } = app.openedPlan();
       const { settings } = app.school;
       const school = laterOnly ? { ...app.school, settings: { ...settings, maxEarlier: 0 } } : app.school; // so no earlier day is offered
-      const asks = makeAsks(school, app.pickedSteps(), app.today, describe, (step) => picks.get(step) ?? 0);
+      const asks = makeAsks(school, app.pickedSteps(), app.today, describe, (step) => picks.get(stepKey(step)) ?? 0);
       app.forgetOpen();
       app.view = { ...app.view, asks: { qr: null } };
       store.keep({ ...addAsks(app.school, asks), told: app.school.told ?? datesNow(app.school) });
@@ -95,9 +96,11 @@ export function askingActions(app, store, page) {
     // Gets the school ready to share, and returns the changes students can vote on. The id
     // lets CrunchCast tell this school's requests from another's.
     prepareShare() {
-      const offers = makeOffers(app.school, { today: app.today, skip: askedIds(app.school) });
-      store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId() });
-      return offers.map((offer) => ({ ...offer, picks: picksFor(app.school, offer) }));
+      const options = { today: app.today, skip: askedIds(app.school) };
+      return app.compute("makeOffers", [app.school, options], (offers) => {
+        store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId() });
+        return offers.map((offer) => ({ ...offer, picks: picksFor(app.school, offer) }));
+      });
     },
     // Everyone has heard about the dates as they are now.
     markTold: () => store.keep({ ...app.school, told: datesNow(app.school) }),

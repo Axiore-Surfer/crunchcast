@@ -3,7 +3,8 @@
 
 import { formatDate, monthOf, monthRows } from "../dates.js";
 import { classNames, groupWork } from "../load.js";
-import { $, $$, describeChange, h, plural } from "./dom.js";
+import { $, $$, h } from "./dom.js";
+import { describeChange, plural } from "../words.js";
 
 // Four shades. The top shade is a quarter or more of the school.
 function shade(students, schoolSize) {

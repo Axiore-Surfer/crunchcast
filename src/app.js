@@ -8,13 +8,13 @@ import { carryLinks } from "./asks.js";
 import { monthOf, today } from "./dates.js";
 import { allStudents, crunchReport } from "./load.js";
 import { SAMPLE_TODAY } from "./sample.js";
-import { describeChange } from "./ui/dom.js";
+import { describeChange } from "./words.js";
 
 /** What the actions need from the page. main.js gives the real one, and the tests give one that
  * only writes down what it was told, so every action can be tested without a browser.
  * @typedef {{ draw: Function, drawSmoothly: Function, showPanel: Function, previewFor: Function,
  *   previewSelected: Function, clearPreview: () => void, tell: (message: string) => void,
- *   copyText: (text: string) => void }} Page */
+ *   copyText: (text: string) => void, runInBackground: (name: string, options: any[]) => Promise<any> }} Page */
 
 const NOTHING_OPEN = {
   workIds: null,

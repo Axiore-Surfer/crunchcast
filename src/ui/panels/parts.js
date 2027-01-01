@@ -2,7 +2,8 @@
 
 import { daysBetween, formatDate, schoolDaysBetween } from "../../dates.js";
 import { classNames, groupWork } from "../../load.js";
-import { describeChange, h, plural, whoIsAffected } from "../dom.js";
+import { h } from "../dom.js";
+import { describeChange, plural, whoIsAffected } from "../../words.js";
 
 // "3 school days earlier, so less time to prepare". Moving earlier has a cost that crunch days don't show.
 export function describeShift(from, to, closedDays) {

@@ -3,9 +3,10 @@
 import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf } from "../../dates.js";
 import { crunchReport } from "../../load.js";
-import { followPlan } from "../../plan.js";
+import { followPlan, stepKey } from "../../plan.js";
 import { applyStep } from "../../suggest.js";
-import { describeEffect, h, heading, plural, whoIsAffected } from "../dom.js";
+import { h, heading } from "../dom.js";
+import { describeEffect, plural, whoIsAffected } from "../../words.js";
 import { describeAlone, describeShift, nameOf } from "./parts.js";
 
 function nothingHelps({ counted, planDay }) {
@@ -83,11 +84,11 @@ function planLine(app, step, index, effect) {
         {},
         moves,
         effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`),
-        plan.picks.has(step) &&
+        plan.picks.has(stepKey(step)) &&
           h(
             "small",
             { class: "voted" },
-            `${plural(plan.picks.get(step), "student")} picked this${plan.steps.length > 1 ? ", so it comes first" : ""}`,
+            `${plural(plan.picks.get(stepKey(step)), "student")} picked this${plan.withVotes && plan.steps.length > 1 ? ", so it comes first" : ""}`,
           ),
       ),
     ),
