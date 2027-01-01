@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { parseTable } from "../src/csv.js";
 import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../src/importer.js";
 import { schoolDays } from "../src/dates.js";
-import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
+import { crunchReport, DEFAULT_SETTINGS, groupWork, TWO_TESTS } from "../src/load.js";
 import { findSwap, isBetterMove, planDay, planMonth, planMoves } from "../src/plan.js";
+import { readSample, SAMPLE_TODAY } from "../src/sample.js";
 import { applyStep, compareDates, moveWork, rankDates, rateStep, suggestDates, tryDates } from "../src/suggest.js";
 
 const TODAY = "2027-01-15";
@@ -433,4 +434,25 @@ test("a day students asked about gets lighter, and no other month is touched", (
   const count = (result) => crunchReport(result).studentsByDay.get("2027-02-11")?.length ?? 0;
   assert.ok(steps.length > 0 && count(steps.reduce(applyStep, school)) < count(school) / 2);
   assert.deepEqual(planDay(school, "2027-02-02", { today: "2027-01-29" }), []); // nobody is overloaded that day
+});
+
+test("the plan for the sample helps under other rules too, as the README says", () => {
+  const read = (/** @type {string} */ name) =>
+    readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8");
+  const school = readSample(read("class-lists"), read("work"));
+  const planned = planMonth(school, { month: "2027-02", today: SAMPLE_TODAY }).steps.reduce(applyStep, school);
+  const rules = [
+    [{}, 189, 36],
+    [{ limit: 3 }, 230, 144],
+    [{ limit: 5 }, 124, 9],
+    [{ points: { quiz: 1, project: 3, test: 3 } }, 217, 90],
+    [{ points: { quiz: 1, project: 1, test: 1 }, limit: 2 }, 25, 0],
+    [{ countDayBefore: false }, 44, 15],
+    [TWO_TESTS, 6, 0],
+  ];
+  for (const [rule, now, after] of rules) {
+    const settings = { ...DEFAULT_SETTINGS, ...rule };
+    const counts = [school, planned].map((state) => crunchReport({ ...state, settings }).total);
+    assert.deepEqual(counts, [now, after], JSON.stringify(rule));
+  }
 });
