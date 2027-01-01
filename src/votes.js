@@ -48,6 +48,23 @@ export function includesChange(/** @type {Step[]} */ steps, /** @type {Step} */ 
 // So many are busy then that the change would be left out for that reason alone.
 export const isBusyDay = (/** @type {Vote} */ { picks, busy }) => busy >= MIN_VOTES && busy > picks;
 
+// Days when enough students said they have a game, show or trip: day -> how many. Only changes that move
+// one test count, because with a trade it isn't clear which of the two days they meant.
+/**
+ * @param {School} school
+ * @param {string} today
+ * @returns {Map<string, number>}
+ */
+export function busyDays(school, today) {
+  const votes = offeredDays(school).flatMap((date) => votesFor(school, date, today));
+  const days = new Map();
+  for (const { offer, busy } of votes) {
+    const [{ to }] = offer.step;
+    if (offer.step.length === 1 && busy >= MIN_VOTES) days.set(to, Math.max(days.get(to) ?? 0, busy));
+  }
+  return days;
+}
+
 // The changes in a plan that students objected to. isSolved says that the other steps take the
 // problem away: nobody that change would overload on its own gets a new overloaded day.
 /**

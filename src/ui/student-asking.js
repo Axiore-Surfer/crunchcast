@@ -34,36 +34,44 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   let own = null; // the change they thought of: { item, to }
 
   // ---- Busy days ----
-  // Only the student knows about a game, show or trip, so they can say so about any change that
-  // moves one of their own tests. It is kept by what the change does, because the next calendar
-  // can give it another number.
+  // Only the student knows about a game, show or trip. So before any choice, this asks about the days
+  // that changes would move their own tests to.
 
   const keyOf = (/** @type {SharedOffer} */ offer) => offer.moves.map(nameMove).join(" + ");
-  const isBusy = (/** @type {SharedOffer} */ offer) =>
-    mine.busy.includes(keyOf(offer)) && tryOffer(myWork(), offer, settings).moves.length > 0;
+  const newDays = (/** @type {SharedOffer} */ offer) =>
+    offer.moves.filter(({ test }) => myWork().some((item) => item.test === test)).map(({ to }) => to);
+  const isBusy = (/** @type {SharedOffer} */ offer) => newDays(offer).some((day) => mine.busy.includes(day));
 
-  function setBusy(/** @type {SharedOffer} */ offer, /** @type {boolean} */ isOn) {
-    mine.busy = [...mine.busy.filter((key) => key !== keyOf(offer)), ...(isOn ? [keyOf(offer)] : [])];
-    saveMine(shared.shareId, mine);
-  }
-
-  function busyTick(/** @type {SharedOffer} */ offer) {
-    const mineMoving = offer.moves.filter(({ test }) => myWork().some((item) => item.test === test));
-    if (mineMoving.length === 0) return null;
+  function busyDays() {
+    const days = [...new Set(offers.flatMap(newDays))].filter((day) => day >= now).sort();
+    if (days.length === 0) return null;
     return h(
-      "label",
-      { class: "tick busy" },
-      h("input", {
-        type: "checkbox",
-        id: `busy-${offer.id}`,
-        checked: isBusy(offer),
-        onchange: (event) => {
-          setBusy(offer, event.target.checked);
-          if (event.target.checked && pick === offer.id) pick = ""; // nobody wants a test on that day
-          draw();
-        },
-      }),
-      `I have a game, show or trip around ${mineMoving.map(({ to }) => formatDate(to)).join(" or ")}`,
+      "fieldset",
+      { class: "busy-days" },
+      h("legend", {}, "Do you have a game, show or trip on one of these days?"),
+      h("p", { class: "soft" }, "Your tests could move there. Tick a day, and your message says it doesn't suit you."),
+      h(
+        "div",
+        { class: "class-picker" },
+        days.map((day) =>
+          h(
+            "label",
+            {},
+            h("input", {
+              type: "checkbox",
+              id: `busy-${day}`,
+              checked: mine.busy.includes(day),
+              onchange: (event) => {
+                mine.busy = [...mine.busy.filter((other) => other !== day), ...(event.target.checked ? [day] : [])];
+                saveMine(shared.shareId, mine);
+                if (offers.some((offer) => offer.id === pick && isBusy(offer))) pick = ""; // nobody wants that one now
+                draw();
+              },
+            }),
+            formatDate(day),
+          ),
+        ),
+      ),
     );
   }
 
@@ -89,7 +97,10 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     const harms = offers
       .filter((offer) => offer.date === date && tryOffer(myWork(), offer, settings).adds.length > 0)
       .map((offer) => offer.id);
-    const busy = offers.filter((offer) => offer.date === date && isBusy(offer)).map((offer) => offer.id);
+    const busy = offers
+      .filter(isBusy)
+      .slice(0, 20)
+      .map((offer) => offer.id);
     const idea =
       pick === OWN && own ? { title: own.item.title, course: own.item.course, from: own.item.date, to: own.to } : null;
     return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, busy, own: idea })}`;
@@ -116,12 +127,13 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   }
 
   // What helps this student comes first, and what would hurt them last.
-  const rank = (/** @type {Result} */ { moves, clears, adds }) =>
-    adds.length > 0 ? 3 : clears ? 0 : moves.length > 0 ? 1 : 2;
+  /** @type {(choice: { offer: SharedOffer, result: Result }) => number} */
+  const rank = ({ offer, result: { moves, clears, adds } }) =>
+    adds.length > 0 || isBusy(offer) ? 3 : clears ? 0 : moves.length > 0 ? 1 : 2;
 
   function offerChoice(/** @type {{ offer: SharedOffer, result: Result }} */ { offer, result }) {
     const names = offer.moves.map((move) => h("strong", {}, nameMove(move)));
-    const choice = h(
+    return h(
       "label",
       { class: "choice" },
       h("input", {
@@ -131,7 +143,6 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         checked: pick === offer.id,
         onchange: () => {
           pick = offer.id;
-          setBusy(offer, false);
           draw();
         },
       }),
@@ -140,6 +151,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         {},
         names,
         h("small", {}, describeOffer(result)),
+        isBusy(offer) && h("small", {}, "On a day when you are busy"),
         earlierNote(offer),
         h(
           "small",
@@ -148,7 +160,6 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         ),
       ),
     );
-    return [choice, busyTick(offer)];
   }
 
   function askBox(/** @type {Day} */ day) {
@@ -158,21 +169,21 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         offer,
         result: tryOffer(myWork(), offer, settings),
       }))
-      .sort((a, b) => rank(a.result) - rank(b.result));
+      .sort((a, b) => rank(a) - rank(b));
     return h(
       "div",
       { class: "ask-box" },
       choices.length > 0 &&
-        !choices.some(({ result }) => rank(result) === 0) &&
+        !choices.some((choice) => rank(choice) === 0) &&
         h("p", { class: "soft" }, "No single change clears this day for you yet. Asking still counts."),
-      choices.filter(({ result }) => rank(result) === 0).length === 1 &&
+      choices.filter((choice) => rank(choice) === 0).length === 1 &&
         h("p", { class: "soft" }, "Only one change on the table clears this day for you."),
       choices.length > 0 &&
         h(
           "fieldset",
           {},
           h("legend", {}, "Which change would you pick?"),
-          choices.filter(({ result }) => rank(result) < 2).map(offerChoice),
+          choices.filter((choice) => rank(choice) < 2).map(offerChoice),
           h(
             "label",
             { class: "choice" },
@@ -188,12 +199,12 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
             }),
             h("span", {}, "Anything that helps"),
           ),
-          choices.some(({ result }) => rank(result) > 1) &&
+          choices.some((choice) => rank(choice) > 1) &&
             h(
               "details",
-              { class: "own-way", open: choices.some(({ offer, result }) => rank(result) > 1 && offer.id === pick) },
-              h("summary", {}, "Changes that help others, not you"),
-              choices.filter(({ result }) => rank(result) > 1).map(offerChoice),
+              { class: "own-way", open: choices.some((choice) => rank(choice) > 1 && choice.offer.id === pick) },
+              h("summary", {}, "Changes that don't suit you"),
+              choices.filter((choice) => rank(choice) > 1).map(offerChoice),
             ),
         ),
       ownIdea(day),
@@ -276,7 +287,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     const harmful = changes.filter(({ adds }) => adds.length > 0);
     const busy = changes.filter(({ offer }) => isBusy(offer));
     const first = changes[0].offer.date;
-    const isOpen = document.getElementById("objections")?.hasAttribute("open");
+    const isOpen = document.getElementById("objections")?.hasAttribute("open") || busy.length > 0;
     const text = () => {
       mine.hasObjected = true; // so they can also take it back
       saveMine(shared.shareId, mine);
@@ -310,7 +321,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
             offer.moves.map((move) => h("strong", {}, nameMove(move))),
             adds.length > 0 &&
               h("small", {}, ` Gives you an overloaded day on ${adds.map((date) => formatDate(date)).join(" and ")}`),
-            busyTick(offer),
+            isBusy(offer) && h("small", {}, " On a day when you are busy"),
           ),
         ),
       ),
@@ -361,5 +372,11 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     );
   }
 
-  return { isAbout: (/** @type {Day} */ day) => asking === day.date, start: startAsking, box: askBox, objections };
+  return {
+    isAbout: (/** @type {Day} */ day) => asking === day.date,
+    start: startAsking,
+    box: askBox,
+    busyDays,
+    objections,
+  };
 }

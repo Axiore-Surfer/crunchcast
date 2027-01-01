@@ -172,6 +172,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
         ),
       ),
       answers.length > 0 && h("ul", { class: "my-news" }, answers),
+      asking.busyDays(),
       h("ol", { class: "my-days" }, days.map(dayCard)),
       busyWeeks(work),
       asking.objections(days),

@@ -1,6 +1,7 @@
-// What a student's own phone remembers: their classes, what they asked for, and which changes
-// land on a day they are busy.
+// What a student's own phone remembers: their classes, what they asked for, and the
+// days they are busy.
 
+import { isRealDate } from "../dates.js";
 import { newId } from "../links.js";
 
 const KEY = "crunchcast-my-classes";
@@ -18,7 +19,7 @@ export function readMine(/** @type {string} */ shareId) {
     return {
       phone: isText(mine?.phone) ? mine.phone : newId(),
       classes: Array.isArray(mine?.classes) ? mine.classes.filter(isText) : [],
-      busy: Array.isArray(mine?.busy) ? mine.busy.filter(isText) : [],
+      busy: Array.isArray(mine?.busy) ? mine.busy.filter(isRealDate) : [],
       hasObjected: mine?.hasObjected === true,
       requests: Object.fromEntries(requests),
     };

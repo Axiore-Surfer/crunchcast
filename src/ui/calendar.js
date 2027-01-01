@@ -3,6 +3,7 @@
 
 import { formatDate, monthOf, monthRows } from "../dates.js";
 import { classNames, groupWork } from "../load.js";
+import { busyDays } from "../votes.js";
 import { letterDayOf, letterName } from "../timetable.js";
 import { $, $$, h } from "./dom.js";
 import { describeChange, plural } from "../words.js";
@@ -68,6 +69,7 @@ function dayCell(
   /** @type {App} */ app,
   /** @type {Report} */ report,
   /** @type {Map<string, string>} */ planned,
+  /** @type {number | undefined} */ busy,
 ) {
   const { school, view } = app;
   const closed = school.closedDays.includes(date);
@@ -138,6 +140,7 @@ function dayCell(
       ),
       h("span", { class: "count" }, label),
     ),
+    busy && h("p", { class: "busy-note" }, `${plural(busy, "student")} busy`, h("span", {}, "Game, show or trip")),
     work.map((items) => workButton(items, app, planned)),
   );
 }
@@ -147,12 +150,13 @@ export function drawCalendar(/** @type {App} */ app, /** @type {Report} */ repor
   const planned = plannedDates(app);
   for (const { ids, to } of trade ?? []) for (const id of ids) planned.set(id, to);
   $("#calendar").classList.toggle("trading", Boolean(trade));
+  const busy = busyDays(app.school, app.today);
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
   $("#calendar").replaceChildren(
     ...weekdays.map((name) => h("div", { class: "weekday-name", "aria-hidden": "true" }, name)),
     ...monthRows(app.view.month)
       .flat()
-      .map((date) => dayCell(date, app, report, planned)),
+      .map((date) => dayCell(date, app, report, planned, busy.get(date))),
   );
 }
 
