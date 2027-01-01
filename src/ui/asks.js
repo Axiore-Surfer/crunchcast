@@ -3,10 +3,9 @@
 import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
-import { crunchReport } from "../load.js";
+import { classNames, crunchReport } from "../load.js";
 import { requestedDays, votesFor } from "../requests.js";
 import { isBetter } from "../suggest.js";
-import { classNames } from "./calendar.js";
 import { $, describeEffect, h, heading, plural, whoIsAffected } from "./dom.js";
 import { drawQr } from "./qr.js";
 
@@ -17,22 +16,59 @@ export const thisPage = () => location.href.split("#")[0];
 function message(ask) {
   const swap = ask.swap ? ` ${ask.swap} would take the old date.` : "";
   const hurt = ask.hurt ? `, and more for ${describeCount(ask.hurt)}` : "";
-  const wanted = ask.picked ? ` ${describeCount(ask.picked).replace(/^a/, "A")} picked this change.` : ask.wanted ? ` ${describeCount(ask.wanted).replace(/^a/, "A")} asked for a lighter day.` : "";
-  return `Could ${ask.title} (${ask.classes}) move from ${formatDate(ask.from)} to ${formatDate(ask.to)}?${swap}${wanted} `
-    + `${ask.helped ? `That would mean fewer overloaded days for ${describeCount(ask.helped)}${hurt}. ` : ""}You can answer here: ${askLink(thisPage(), ask)}`;
+  const wanted = ask.picked
+    ? ` ${describeCount(ask.picked).replace(/^a/, "A")} picked this change.`
+    : ask.wanted
+      ? ` ${describeCount(ask.wanted).replace(/^a/, "A")} asked for a lighter day.`
+      : "";
+  return (
+    `Could ${ask.title} (${ask.classes}) move from ${formatDate(ask.from)} to ${formatDate(ask.to)}?${swap}${wanted} ` +
+    `${ask.helped ? `That would mean fewer overloaded days for ${describeCount(ask.helped)}${hurt}. ` : ""}You can answer here: ${askLink(thisPage(), ask)}`
+  );
 }
 
 function askCard(ask, app) {
   const name = `${ask.title}, ${ask.classes}`;
   const parts = [h("h3", {}, name), h("p", { class: "soft" }, `${formatDate(ask.from)} to ${formatDate(ask.to)}`)];
-  if (isOutOfDate(app.school, ask)) return [...parts, h("p", {}, "This test has changed since you asked, so the question no longer fits. Remove it, and ask again if you still want to.")];
+  if (isOutOfDate(app.school, ask))
+    return [
+      ...parts,
+      h(
+        "p",
+        {},
+        "This test has changed since you asked, so the question no longer fits. Remove it, and ask again if you still want to.",
+      ),
+    ];
   if (!ask.reply) {
     const isShown = app.view.asks.qr === ask.id;
-    return [...parts, h("p", {}, "Waiting for an answer"),
-      h("div", { class: "actions" },
-        h("button", { id: `copy-${ask.id}`, "aria-label": `Copy the message about ${name}`, onclick: () => app.copy(message(ask)) }, "Copy message"),
-        h("button", { id: `qr-${ask.id}`, "aria-expanded": String(isShown), "aria-label": `QR code for ${name}`, onclick: () => app.showQr(isShown ? null : ask.id) }, isShown ? "Hide QR code" : "QR code")),
-      isShown && drawQr(askLink(thisPage(), ask), `QR code that asks about ${name}`)];
+    return [
+      ...parts,
+      h("p", {}, "Waiting for an answer"),
+      h(
+        "div",
+        { class: "actions" },
+        h(
+          "button",
+          {
+            id: `copy-${ask.id}`,
+            "aria-label": `Copy the message about ${name}`,
+            onclick: () => app.copy(message(ask)),
+          },
+          "Copy message",
+        ),
+        h(
+          "button",
+          {
+            id: `qr-${ask.id}`,
+            "aria-expanded": String(isShown),
+            "aria-label": `QR code for ${name}`,
+            onclick: () => app.showQr(isShown ? null : ask.id),
+          },
+          isShown ? "Hide QR code" : "QR code",
+        ),
+      ),
+      isShown && drawQr(askLink(thisPage(), ask), `QR code that asks about ${name}`),
+    ];
   }
   return [...parts, h("p", { class: ask.reply === "yes" ? "good-news" : "bad-news" }, REPLIES[ask.reply])];
 }
@@ -45,7 +81,12 @@ function nextStep(asks, app) {
   const { school } = app;
   const number = asks[0].step;
   if (asks.some((ask) => isOutOfDate(school, ask))) return null;
-  const planAgain = (ask, text) => h("button", { id: `replan-${number}`, class: ask.reply === "no" ? "main" : "", onclick: () => app.planAround(ask) }, text);
+  const planAgain = (ask, text) =>
+    h(
+      "button",
+      { id: `replan-${number}`, class: ask.reply === "no" ? "main" : "", onclick: () => app.planAround(ask) },
+      text,
+    );
   const refused = asks.find((ask) => ask.reply === "no");
   if (refused) return planAgain(refused, "Keep that date and plan again");
 
@@ -55,16 +96,50 @@ function nextStep(asks, app) {
   if (!other) {
     const [option] = options;
     if (!option) return h("p", {}, "That date can't be used any more.");
-    return [h("p", {}, `${isBetter(option) ? "" : "The calendar has changed, so this no longer helps: "}${describeEffect(option)}. ${whoIsAffected(option)}.`),
-      h("button", { id: `accept-${number}`, class: isBetter(option) ? "main" : "", onclick: () => app.acceptStep(number, option.step) }, asks.length > 1 ? "Make this swap" : "Make this move")];
+    if (!isBetter(option) && asks.some((ask) => ask.together) && askSteps(school).length > 1)
+      return h("p", {}, "This one only helps after the other moves, so make those first.");
+    return [
+      h(
+        "p",
+        {},
+        `${isBetter(option) ? "" : "The calendar has changed, so this no longer helps: "}${describeEffect(option)}. ${whoIsAffected(option)}.`,
+      ),
+      h(
+        "button",
+        {
+          id: `accept-${number}`,
+          class: isBetter(option) ? "main" : "",
+          onclick: () => app.acceptStep(number, option.step),
+        },
+        asks.length > 1 ? "Make this swap" : "Make this move",
+      ),
+    ];
   }
   const useful = options.filter(isBetter).slice(0, SHOWN);
   const nameOf = (move) => asks.find((ask) => ask.ids[0] === move.ids[0]).title;
   return [
     useful.length > 0
-      ? h("ol", { class: "options" }, useful.map((option, index) => h("li", {},
-        h("button", { class: "option", id: `choice-${number}-${index}`, onclick: () => app.acceptStep(number, option.step) },
-          option.step.map((move) => h("strong", {}, `${nameOf(move)} to ${formatDate(move.to)}`)), h("span", {}, describeEffect(option)), h("small", {}, whoIsAffected(option))))))
+      ? h(
+          "ol",
+          { class: "options" },
+          useful.map((option, index) =>
+            h(
+              "li",
+              {},
+              h(
+                "button",
+                {
+                  class: "option",
+                  id: `choice-${number}-${index}`,
+                  onclick: () => app.acceptStep(number, option.step),
+                },
+                option.step.map((move) => h("strong", {}, `${nameOf(move)} to ${formatDate(move.to)}`)),
+                h("span", {}, describeEffect(option)),
+                h("small", {}, whoIsAffected(option)),
+              ),
+            ),
+          ),
+        )
       : h("p", {}, "None of those days would help."),
     planAgain(other, `Keep ${other.title} where it is and plan again`),
   ];
@@ -77,52 +152,144 @@ function describeMove(move, school) {
 }
 
 function voteButton({ offer, picks, harms }, app) {
-  const votes = [picks > 0 && `${picks} picked this`, harms > 0 && `it would give ${harms} another overloaded day`].filter(Boolean).join(", but ");
-  return h("li", {}, h("button", { class: "option", id: `offer-${offer.id}`, onclick: () => app.planOffer(offer, picks) },
-    offer.step.map((move) => h("strong", {}, describeMove(move, app.school))), h("small", {}, votes)));
+  const votes = [picks > 0 && `${picks} picked this`, harms > 0 && `it would give ${harms} another overloaded day`]
+    .filter(Boolean)
+    .join(", but ");
+  return h(
+    "li",
+    {},
+    h(
+      "button",
+      { class: "option", id: `offer-${offer.id}`, onclick: () => app.planOffer(offer, picks) },
+      offer.step.map((move) => h("strong", {}, describeMove(move, app.school))),
+      h("small", {}, votes),
+    ),
+  );
 }
 
 // Tests that moved since people last heard, with a message to send them.
 function newsSection(app) {
   const moved = movedSince(app.school);
   if (moved.length === 0) return null;
-  const lines = moved.map((items) => `${items[0].title} (${classNames(items)}) is now on ${formatDate(items[0].date)}. It was on ${formatDate(app.school.told[items[0].id])}.`);
-  return h("section", { class: "news" },
+  const lines = moved.map(
+    (items) =>
+      `${items[0].title} (${classNames(items)}) is now on ${formatDate(items[0].date)}. It was on ${formatDate(app.school.told[items[0].id])}.`,
+  );
+  return h(
+    "section",
+    { class: "news" },
     h("h3", {}, `${plural(moved.length, "test")} moved since you told people`),
-    h("div", { class: "actions" },
+    h(
+      "div",
+      { class: "actions" },
       h("button", { id: "copy-news", onclick: () => app.copy(lines.join("\n")) }, "Copy the new dates"),
       h("button", { id: "share-again", onclick: () => $("#open-share").click() }, "Share the calendar again"),
-      h("button", { id: "news-done", class: "link soft", onclick: () => app.markTold() }, "Done")));
+      h("button", { id: "news-done", class: "link soft", onclick: () => app.markTold() }, "Done"),
+    ),
+  );
 }
 
 function requestLine({ date, count }, app) {
   const overloaded = crunchReport(app.school).studentsByDay.get(date)?.length ?? 0;
-  return h("li", {}, h("strong", {}, formatDate(date)), h("small", {}, `${plural(count, "student")} asked. ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`),
-    h("ul", { class: "options" }, votesFor(app.school, date).map((vote) => voteButton(vote, app))),
-    h("div", { class: "actions" },
-      overloaded > 0 && h("button", { id: `lighten-${date}`, onclick: () => app.lightenDay(date) }, votesFor(app.school, date).length ? "Plan the whole day" : "Find a fix"),
-      h("button", { class: "link soft", id: `done-${date}`, "aria-label": `Remove the requests about ${formatDate(date)}`, onclick: () => app.removeRequests(date) }, "Remove")));
+  return h(
+    "li",
+    {},
+    h("strong", {}, formatDate(date)),
+    h(
+      "small",
+      {},
+      `${plural(count, "student")} asked. ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`,
+    ),
+    h(
+      "ul",
+      { class: "options" },
+      votesFor(app.school, date).map((vote) => voteButton(vote, app)),
+    ),
+    h(
+      "div",
+      { class: "actions" },
+      overloaded > 0 &&
+        h(
+          "button",
+          { id: `lighten-${date}`, onclick: () => app.lightenDay(date) },
+          votesFor(app.school, date).length ? "Plan the whole day" : "Find a fix",
+        ),
+      h(
+        "button",
+        {
+          class: "link soft",
+          id: `done-${date}`,
+          "aria-label": `Remove the requests about ${formatDate(date)}`,
+          onclick: () => app.removeRequests(date),
+        },
+        "Remove",
+      ),
+    ),
+  );
 }
 
 export function asksPanel(app) {
   const steps = askSteps(app.school);
   const waiting = steps.flat().filter((ask) => !ask.reply && !isOutOfDate(app.school, ask));
   const requests = requestedDays(app.school);
+  const agreed = app.agreedSteps();
   const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
   return [
     heading("Answers and requests", app),
     h("p", { class: "soft" }, "When a teacher or a student sends you a link, open it or paste it here."),
-    isLocal && h("p", { class: "bad-news" }, "This page is only on your computer, so these links won't open anywhere else."),
-    h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.receive(event.target.elements.answer.value); } },
-      h("label", { class: "field" }, "Paste one message, or many", h("input", { id: "paste-answer", name: "answer", autocomplete: "off" })),
-      h("button", { id: "add-answer" }, "Add")),
+    isLocal &&
+      h("p", { class: "bad-news" }, "This page is only on your computer, so these links won't open anywhere else."),
+    h(
+      "form",
+      {
+        class: "inline",
+        onsubmit: (event) => {
+          event.preventDefault();
+          app.receive(event.target.elements.answer.value);
+        },
+      },
+      h(
+        "label",
+        { class: "field" },
+        "Paste one message, or many",
+        h("input", { id: "paste-answer", name: "answer", autocomplete: "off" }),
+      ),
+      h("button", { id: "add-answer" }, "Add"),
+    ),
     newsSection(app),
-    requests.length > 0 && [h("h3", {}, "Students asked for a lighter day"), h("ul", { class: "requests" }, requests.map((entry) => requestLine(entry, app)))],
-    waiting.length > 1 && h("button", { id: "copy-all", onclick: () => app.copy(waiting.map(message).join("\n\n")) }, `Copy all ${waiting.length} messages`),
-    steps.map((asks) => h("section", { class: "ask" },
-      asks.length > 1 && h("p", { class: "soft" }, "A swap, so both teachers need to agree"),
-      asks.map((ask) => askCard(ask, app)).flat(),
-      nextStep(asks, app),
-      h("button", { class: "link soft", id: `remove-${asks[0].step}`, onclick: () => app.removeAsk(asks[0].step) }, "Remove"))),
+    requests.length > 0 && [
+      h("h3", {}, "Students asked for a lighter day"),
+      h(
+        "ul",
+        { class: "requests" },
+        requests.map((entry) => requestLine(entry, app)),
+      ),
+    ],
+    waiting.length > 1 &&
+      h(
+        "button",
+        { id: "copy-all", onclick: () => app.copy(waiting.map(message).join("\n\n")) },
+        `Copy all ${waiting.length} messages`,
+      ),
+    agreed.length > 1 &&
+      h(
+        "button",
+        { id: "accept-all", class: "main", onclick: () => app.acceptAll() },
+        `Make all ${agreed.length} agreed moves`,
+      ),
+    steps.map((asks) =>
+      h(
+        "section",
+        { class: "ask" },
+        asks.length > 1 && h("p", { class: "soft" }, "A swap, so both teachers need to agree"),
+        asks.map((ask) => askCard(ask, app)).flat(),
+        nextStep(asks, app),
+        h(
+          "button",
+          { class: "link soft", id: `remove-${asks[0].step}`, onclick: () => app.removeAsk(asks[0].step) },
+          "Remove",
+        ),
+      ),
+    ),
   ];
 }

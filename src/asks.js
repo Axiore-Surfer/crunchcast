@@ -9,7 +9,8 @@
 // Students can start this too: they ask for a lighter day, and the planner turns that into
 // asks for the teachers. See requests.js. The links themselves are in links.js.
 
-import { groupWork } from "./load.js";
+import { addDays } from "./dates.js";
+import { classNames, groupWork } from "./load.js";
 import { newId } from "./links.js";
 import { requestsAbout } from "./requests.js";
 import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep } from "./suggest.js";
@@ -22,8 +23,8 @@ import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep } from "./s
 
 // ---- Keeping track, in school.asks ----
 // Each is { id, step, ids, title, classes, from, to, helped, hurt, swap, dates, together,
-// wanted, picked, reply, replyDates }, where wanted is how many students asked for a lighter
-// day, and picked is how many chose this very change.
+// wanted, picked, near, reply, replyDates }, where wanted is how many students asked for a lighter
+// day, and picked is how many chose this very change, and near is what else these students have due around both dates.
 // The two halves of a swap share a step number. None of these functions change the
 // school they are given. They return a new one.
 
@@ -52,11 +53,54 @@ export function makeAsks(school, steps, today, describe, picked = 0) {
     return step.map((move, index) => {
       const { title, classes, type } = describe(move);
       const other = step.length > 1 ? describe(step[1 - index]) : null;
-      return { id: newId(), step: number, ...move, title, classes, type, helped, hurt, together,
-        swap: other && `${other.title} (${other.classes})`, dates: otherDates(base, step, index, today, everyone),
-        wanted: requestsAbout(school, move.from), picked, reply: null, replyDates: [] };
+      return {
+        id: newId(),
+        step: number,
+        ...move,
+        title,
+        classes,
+        type,
+        helped,
+        hurt,
+        together,
+        swap: other && `${other.title} (${other.classes})`,
+        dates: otherDates(base, step, index, today, everyone),
+        wanted: requestsAbout(school, move.from),
+        picked,
+        near: dueNearby(base, step, move),
+        reply: null,
+        replyDates: [],
+      };
     });
   });
+}
+
+const MOST_NEARBY = 8; // keeps the link short enough for a QR code
+
+// What else the same students have due around the old date and the new one, so a teacher can see
+// the clash: [[date, "Ratios test, Math 7A, 7B", students]], biggest overlaps first.
+/** @returns {import("./types.js").Due[]} */
+function dueNearby(school, step, move) {
+  const moving = new Set(step.flatMap(({ ids }) => ids));
+  const classes = school.work.filter((item) => move.ids.includes(item.id)).map((item) => item.course);
+  const students = new Set(classes.flatMap((course) => school.courses[course] ?? []));
+  const days = school.settings.countDayBefore ? [-1, 0, 1] : [0];
+  const dates = new Set([move.from, move.to].flatMap((date) => days.map((day) => addDays(date, day))));
+  return groupWork(
+    school.work.filter((item) => dates.has(item.date) && !moving.has(item.id)),
+    school.courses,
+  )
+    .map((items) => {
+      const taking = new Set(items.flatMap((item) => school.courses[item.course] ?? []));
+      return /** @type {import("./types.js").Due} */ ([
+        items[0].date,
+        `${items[0].title}, ${classNames(items)}`,
+        [...taking].filter((student) => students.has(student)).length,
+      ]);
+    })
+    .filter(([, , count]) => count > 0)
+    .sort((a, b) => b[2] - a[2])
+    .slice(0, MOST_NEARBY);
 }
 
 const OFFERED = 5;
@@ -64,11 +108,21 @@ const OFFERED = 5;
 // Other dates that would help if this teacher can't do the one we ask for.
 function otherDates(school, step, index, today, everyone) {
   const { from, to } = step[index];
-  return nearbyDates(school, from, today).filter((date) => date !== from && date !== to)
-    .map((date) => ({ date, ...rateStep(school, step.map((move, other) => (other === index ? { ...move, to: date } : move)), everyone) }))
+  return nearbyDates(school, from, today)
+    .filter((date) => date !== from && date !== to)
+    .map((date) => ({
+      date,
+      ...rateStep(
+        school,
+        step.map((move, other) => (other === index ? { ...move, to: date } : move)),
+        everyone,
+      ),
+    }))
     .filter(isBetter)
     .sort((a, b) => a.change - b.change || a.above - b.above)
-    .slice(0, OFFERED).map(({ date }) => date).sort();
+    .slice(0, OFFERED)
+    .map(({ date }) => date)
+    .sort();
 }
 
 /**
@@ -92,7 +146,12 @@ export function addAsks(school, asks) {
  */
 export function addAnswer(school, answer) {
   if (!school.asks?.some((ask) => ask.id === answer.id)) return null;
-  return { ...school, asks: school.asks.map((ask) => (ask.id === answer.id ? { ...ask, reply: answer.reply, replyDates: answer.dates } : ask)) };
+  return {
+    ...school,
+    asks: school.asks.map((ask) =>
+      ask.id === answer.id ? { ...ask, reply: answer.reply, replyDates: answer.dates } : ask,
+    ),
+  };
 }
 
 /**
@@ -101,7 +160,7 @@ export function addAnswer(school, answer) {
  * @returns {School}
  */
 export function removeStep(school, step) {
-  return { ...school, asks: school.asks.filter((ask) => ask.step !== step) };
+  return { ...school, asks: (school.asks ?? []).filter((ask) => ask.step !== step) };
 }
 
 // Asks grouped by step: [[ask], [ask, ask]].
@@ -123,7 +182,8 @@ export function askSteps(school) {
  */
 export function isOutOfDate(school, ask) {
   const items = school.work.filter((item) => ask.ids.includes(item.id));
-  const isSame = (item) => item.date === ask.from && !item.fixed && item.title === ask.title && item.type === (ask.type ?? item.type);
+  const isSame = (item) =>
+    item.date === ask.from && !item.fixed && item.title === ask.title && item.type === (ask.type ?? item.type);
   return items.length !== ask.ids.length || !items.every(isSame);
 }
 
@@ -168,8 +228,12 @@ export function stepOptions(school, asks, canUse) {
     const days = ask.reply === "yes" ? [ask.to] : ask.replyDates;
     return agreed ? days : [...new Set([...days, ask.from])];
   });
-  const combine = (index) => (index === asks.length ? [[]]
-    : choices[index].flatMap((to) => combine(index + 1).map((rest) => [{ ids: asks[index].ids, from: asks[index].from, to }, ...rest])));
+  const combine = (index) =>
+    index === asks.length
+      ? [[]]
+      : choices[index].flatMap((to) =>
+          combine(index + 1).map((rest) => [{ ids: asks[index].ids, from: asks[index].from, to }, ...rest]),
+        );
   return combine(0)
     .map((step) => step.filter((move) => move.to !== move.from))
     .filter((step) => step.length > 0 && step.every((move) => canUse(move.to)))
@@ -185,9 +249,13 @@ export function stepOptions(school, asks, canUse) {
  * @returns {School}
  */
 export function keepDate(school, ask) {
-  const asks = school.asks.filter((other) => other.step === ask.step);
-  const fixed = { ...removeStep(school, ask.step), work: school.work.map((item) => (ask.ids.includes(item.id) ? { ...item, fixed: true } : item)) };
-  const kept = asks.filter((other) => other !== ask && other.reply === "yes" && isBetter(rateStep(school, [other])))
+  const asks = (school.asks ?? []).filter((other) => other.step === ask.step);
+  const fixed = {
+    ...removeStep(school, ask.step),
+    work: school.work.map((item) => (ask.ids.includes(item.id) ? { ...item, fixed: true } : item)),
+  };
+  const kept = asks
+    .filter((other) => other !== ask && other.reply === "yes" && isBetter(rateStep(school, [other])))
     .map((other) => ({ ...other, swap: null, ...onlyCounts(rateStep(school, [other])) }));
   return kept.length > 0 ? addAsks(fixed, kept) : fixed;
 }
@@ -223,15 +291,24 @@ export function keepLinks(old, now) {
  */
 export function carryLinks(old, next) {
   const classes = Object.keys(next.courses);
-  if (!old || classes.filter((name) => Object.hasOwn(old.courses, name)).length < classes.length / 2) return { school: next, lost: 0 };
+  if (!old || classes.filter((name) => Object.hasOwn(old.courses, name)).length < classes.length / 2)
+    return { school: next, lost: 0 };
   const keyOf = (item) => JSON.stringify([item.title, item.course, item.date]);
   const fresh = new Map(next.work.map((item) => [keyOf(item), item.id]));
   const ids = new Map(old.work.map((item) => [item.id, fresh.get(keyOf(item))]));
   const findAgain = (move) => ({ ...move, ids: move.ids.map((id) => ids.get(id)) });
   const isFound = (move) => move.ids.every(Boolean);
   const steps = askSteps(old).map((asks) => asks.map(findAgain));
-  const offers = (old.offers ?? []).map((offer) => ({ ...offer, step: offer.step.map(findAgain) })).filter((offer) => offer.step.every(isFound));
-  const told = old.told && Object.fromEntries(Object.entries(old.told).map(([id, date]) => [ids.get(id), date]).filter(([id]) => id));
+  const offers = (old.offers ?? [])
+    .map((offer) => ({ ...offer, step: offer.step.map(findAgain) }))
+    .filter((offer) => offer.step.every(isFound));
+  const told =
+    old.told &&
+    Object.fromEntries(
+      Object.entries(old.told)
+        .map(([id, date]) => [ids.get(id), date])
+        .filter(([id]) => id),
+    );
   const links = { ...old, asks: steps.filter((asks) => asks.every(isFound)).flat(), offers, told };
   return { school: keepLinks(next, links), lost: steps.filter((asks) => !asks.every(isFound)).length };
 }
@@ -249,6 +326,10 @@ export function datesNow(school) {
  * @returns {import("./types.js").Work[][]}
  */
 export function movedSince(school) {
-  if (!school.told) return [];
-  return groupWork(school.work.filter((item) => school.told[item.id] && school.told[item.id] !== item.date), school.courses);
+  const { told } = school;
+  if (!told) return [];
+  return groupWork(
+    school.work.filter((item) => told[item.id] && told[item.id] !== item.date),
+    school.courses,
+  );
 }
