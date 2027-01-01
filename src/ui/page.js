@@ -50,6 +50,7 @@ export function previewSelected(/** @type {App} */ app) {
 // Found once for each version of the school, which is never changed, only replaced.
 /** @type {WeakMap<School, Map<string, Highlights>>} */
 const found = new WeakMap();
+const QUICK_TO_FIND = 15000; // students times tests
 const NOTHING = { single: null, trade: null };
 
 // The best changes this month. In a big school they take a moment, so a worker finds them and then
@@ -63,7 +64,8 @@ function bestChanges(app) {
   const { month } = view;
   const months = found.get(school) ?? new Map();
   found.set(school, months);
-  if (!months.has(month) && app.studentCount <= 400) months.set(month, findHighlights(school, { month, today }));
+  const isQuick = app.studentCount * school.work.length <= QUICK_TO_FIND;
+  if (!months.has(month) && isQuick) months.set(month, findHighlights(school, { month, today }));
   if (!months.has(month)) {
     months.set(month, NOTHING); // until they are found
     runQuietly("findHighlights", school, { month, today }).then(
@@ -121,6 +123,8 @@ function drawHighlights(/** @type {App} */ app) {
         ),
     ].filter((item) => item instanceof Node),
   );
+  // Nobody knows yet that students can have a say, so a new calendar offers it.
+  $("#ask-students").hidden = (app.school.requests ?? []).length > 0 || app.school.work.length === 0;
 }
 
 function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
@@ -274,5 +278,5 @@ function twoTests(/** @type {App} */ { school, view: { month } }, /** @type {num
   const days = [...looser.get(school).studentsByDay].filter(([date]) => monthOf(date) === month);
   const students = new Set(days.flatMap(([, list]) => list)).size;
   if (students >= overloaded) return "";
-  return `A "two tests a day" rule would ${students ? `only catch ${students}` : "catch none"} of the ${overloaded}. `;
+  return `A "two tests a day" rule would ${students === 0 ? "catch none" : students < overloaded / 2 ? `only catch ${students}` : `catch ${students}`} of the ${overloaded}. `;
 }

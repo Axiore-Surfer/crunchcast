@@ -1387,6 +1387,14 @@ dialog[open] {
 .option .warning {
   font-weight: 600;
 }
+#add-busy {
+  width: 12rem;
+}
+
+#ask-students {
+  margin-top: 0.75rem;
+}
+
 .busy-days {
   display: grid;
   gap: 12px;

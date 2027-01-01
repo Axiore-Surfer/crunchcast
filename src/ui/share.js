@@ -54,6 +54,7 @@ async function openShare(/** @type {App} */ app) {
 export function setUpShare(/** @type {App} */ app) {
   $("#open-share").onclick = () => openShare(app);
   $("#share-students").onclick = () => openShare(app);
+  $("#ask-students").onclick = () => openShare(app);
 }
 
 // On the sample school, one press shows what a student or a teacher gets, in a new tab. The tab is

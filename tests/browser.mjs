@@ -693,6 +693,28 @@ try {
     assert.match(await page.locator("#rule").innerText(), /due that day\./);
   });
 
+  await check("a short class name finds its class, and a new school can ask its students", async (page) => {
+    await openMenu(page, "#open-load");
+    const list = ["A1", "A2", "A3"].flatMap((name) => [`${name}\tBio - Lee`, `${name}\tArt`, `${name}\tArt History`]);
+    await paste(page, ["Student\tClass", ...list].join("\n"));
+    await page.click("#load-next");
+    const day = new Date(Date.now() + 10 * 864e5);
+    while ([0, 6].includes(day.getUTCDay())) day.setUTCDate(day.getUTCDate() + 1);
+    await paste(page, `Title\tClass\tType\tDate\nCells\tBio\ttest\t${day.toISOString().slice(0, 10)}`);
+    await page.click("#load-next"); // no question is left open
+    await page.locator(".work", { hasText: "Bio - Lee" }).waitFor();
+    await page.click("#ask-students");
+    await page.waitForSelector("#share-dialog[open]");
+    // A student with nothing overloaded can still say which days don't suit them.
+    const student = await page.context().newPage();
+    await student.goto(await page.locator("#open-student").getAttribute("href"));
+    await student.locator(".class-picker label", { hasText: "Art History" }).click();
+    await student.click("#show-mine");
+    await student.fill("#add-busy", day.toISOString().slice(0, 10));
+    await student.locator("#add-busy").dispatchEvent("change");
+    assert.ok(await student.locator("#copy-objection").isEnabled());
+  });
+
   await check("the card about the students opens the plan that follows their votes", async (page) => {
     await page.click("#student-plan");
     await page.locator("#panel h2", { hasText: "Better dates" }).waitFor();
