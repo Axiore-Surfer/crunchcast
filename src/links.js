@@ -125,6 +125,14 @@ export function readLinks(/** @type {string} */ text) {
     .filter((message) => message !== null);
 }
 
+// The lines with an answer or a request that was cut short on the way, so it can't be read.
+export function damagedLines(/** @type {string} */ text) {
+  return text.split("\n").filter((line) => {
+    const links = line.match(/#(answer|request)=/g) ?? [];
+    return links.length > readLinks(line).filter(({ type }) => type !== "ask").length;
+  });
+}
+
 // These take anything, because a link can hold anything.
 const isText = (/** @type {unknown} */ value) => typeof value === "string" && value.length <= 200;
 const isCount = (/** @type {unknown} */ value) => Number.isInteger(value) && Number(value) >= 0;

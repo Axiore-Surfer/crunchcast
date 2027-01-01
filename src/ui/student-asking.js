@@ -226,7 +226,13 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       { class: "ask-box" },
       choices.length > 0 &&
         !choices.some((choice) => rank(choice) === 0) &&
-        h("p", { class: "soft" }, "No single change clears this day for you yet. Asking still counts."),
+        h(
+          "p",
+          { class: "soft" },
+          ideasFor(day).length > 0
+            ? "None of these changes clears this day for you, but you can suggest one that does."
+            : "No single change clears this day for you yet. Asking still counts.",
+        ),
       choices.filter((choice) => rank(choice) === 0).length === 1 &&
         h("p", { class: "soft" }, "Only one change on the table clears this day for you."),
       choices.length > 0 &&
@@ -273,13 +279,14 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   // None of the offers has to fit. A student can pick one of their tests and a day, and see how
   // many others it helps or hurts. Everybody else can vote on it once the calendar is shared again.
 
+  // The changes that clear this day for them, on days when they aren't busy.
+  function ideasFor(/** @type {Day} */ day) {
+    const free = shared.ideas.filter((idea) => idea.to > now && !mine.busy.includes(idea.to));
+    return ownIdeas(myWork(), day, free, settings).map(({ item, idea }) => ({ item, ...idea }));
+  }
+
   function ownIdea(/** @type {Day} */ day) {
-    const ideas = ownIdeas(
-      myWork(),
-      day,
-      shared.ideas.filter((idea) => idea.to > now),
-      settings,
-    ).map(({ item, idea }) => ({ item, ...idea }));
+    const ideas = ideasFor(day);
     if (ideas.length === 0) return null;
     const chosen = pick === OWN ? ideas.find((idea) => idea.item.test === own?.item.test && idea.to === own.to) : null;
     return h(

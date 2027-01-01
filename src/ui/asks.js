@@ -2,7 +2,7 @@
 
 import { askSteps, isCalledOff, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
-import { askLink, describeCount } from "../links.js";
+import { askLink, damagedLines, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
@@ -290,7 +290,10 @@ export function asksPanel(/** @type {App} */ app) {
         class: "inline",
         onsubmit: (event) => {
           event.preventDefault();
-          app.receive(event.target.elements.answer.value);
+          const text = event.target.elements.answer.value;
+          app.receive(text);
+          const box = $("#paste-answer"); // drawn again, and empty
+          if (box) box.value = damagedLines(text).join("\n"); // so nobody's reply goes missing unseen
         },
       },
       h(

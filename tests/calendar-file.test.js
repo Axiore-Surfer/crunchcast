@@ -27,3 +27,9 @@ test("long names are folded without breaking a letter", () => {
   assert.ok(text.split("\r\n").every((line) => new TextEncoder().encode(line).length <= 75));
   assert.ok(text.replaceAll("\r\n ", "").includes(title));
 });
+
+test("a quiz keeps its id after an earlier one with the same name has passed", () => {
+  const quizzes = ["2027-02-05", "2027-02-20"].map((date) => ({ ...ESSAY, title: "Vocab quiz", date }));
+  const idsIn = (text) => [...text.matchAll(/UID:(.*)/g)].map((match) => match[1]);
+  assert.deepEqual(idsIn(calendarFile(quizzes, NOW, "2027-02-10")), [idsIn(calendarFile(quizzes, NOW))[1]]);
+});

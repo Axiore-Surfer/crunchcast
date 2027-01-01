@@ -758,3 +758,16 @@ test("a class with a very long name still opens from the students' link", async 
   const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS, shareId: "s" };
   assert.deepEqual((await readCalendar(await calendarLink("", school)))?.classes, [course]);
 });
+
+test("one unclear date doesn't hold up the clear ones", () => {
+  const rows = [
+    ["Title", "Class", "Type", "Date"],
+    ...["2/3", "Feb 9", "12 Feb", "4/4"].map((date, index) => [`T${index}`, "Art", "test", date]),
+  ];
+  const { work, problems } = importWork(rows, guessWorkLayout(rows, ["Art"]), { Art: ["A"] }, { now: "2027-01-20" });
+  assert.deepEqual(
+    work.map(({ title }) => title),
+    ["T1", "T2"],
+  );
+  assert.equal(problems.filter((text) => text.includes("two different dates")).length, 1); // 4/4/2027 is a Sunday
+});

@@ -34,10 +34,9 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
     draw();
   }
 
+  const isMine = (/** @type {Item} */ item) => mine.classes.includes(item.course) || item.course === EVERYONE;
   const myWork = () =>
-    shared.work
-      .filter((item) => (mine.classes.includes(item.course) || item.course === EVERYONE) && item.date >= now)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    shared.work.filter((item) => isMine(item) && item.date >= now).sort((a, b) => a.date.localeCompare(b.date));
 
   const asking = createAsking({ shared, mine, now, myWork, draw: () => draw(), copy });
 
@@ -178,7 +177,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
               id: "save-calendar",
               onclick: () => {
                 const madeAt = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
-                download("my-tests.ics", "text/calendar", calendarFile(work, madeAt));
+                download("my-tests.ics", "text/calendar", calendarFile(shared.work.filter(isMine), madeAt, now));
               },
             },
             "Add to my calendar",

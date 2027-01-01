@@ -219,7 +219,7 @@ export function importWork(
     else if (found.length === 0) problem = `no class list for "${courseIn(cells, layout)}".`;
     else if (!type) problem = typeName ? `"${cell("type")}" is not a type we know.` : "needs a type.";
     else if (!dateText) problem = "needs a date.";
-    else if (order === "unclear" && ["day", "month"].some((first) => readDate(dateText, first, now)))
+    else if (order === "unclear" && readDate(dateText, "day", now) !== readDate(dateText, "month", now))
       problem = `"${cell("date")}" ${TWO_DATES}.`;
     else if (!date) problem = `"${cell("date")}" is not a date. Write it like 2027-02-14.`;
     else if (Math.abs(daysBetween(now, date)) > 400) problem = `${date} is more than a year away. Check the year.`;

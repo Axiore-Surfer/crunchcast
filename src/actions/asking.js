@@ -13,7 +13,7 @@ import {
   setMeetingDays,
 } from "../asks.js";
 import { formatDate } from "../dates.js";
-import { newId, readLinks } from "../links.js";
+import { damagedLines, newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
 import { addOffers, addRequest, busyFor, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
@@ -75,6 +75,9 @@ export function askingActions(app, store, page) {
     // Takes one link, or many messages pasted together.
     receive(/** @type {string} */ text) {
       const messages = readLinks(text).filter(({ type }) => type !== "ask");
+      const damaged = damagedLines(text).length;
+      const lost = `${plural(damaged, "message")} ${damaged === 1 ? "was" : "were"} cut short, so ask for ${damaged === 1 ? "it" : "them"} again.`;
+      if (messages.length === 0 && damaged > 0) return page.tell(lost);
       if (messages.length === 0)
         return page.tell("That isn't an answer or a request from CrunchCast. Paste the whole message.");
       let { school } = app;
@@ -106,7 +109,7 @@ export function askingActions(app, store, page) {
         messages.length > 1 && repeats > 0 && `${repeats} already here.`,
       ].filter(Boolean);
       const others = strange ? [`${strange} belonged to a different school or browser.`] : [];
-      return page.tell([...what, ...refused, ...others].join(" "));
+      return page.tell([...what, ...refused, ...others, ...(damaged > 0 ? [lost] : [])].join(" "));
     },
     // Carries out a step, on the days the teachers agreed to.
     acceptStep(/** @type {string} */ number, /** @type {Step} */ step) {

@@ -24,7 +24,7 @@ function setUpForm(/** @type {App} */ app) {
     $("#show-share-qr").hidden = true;
     $("#share-qr").hidden = true;
     app.setFormLink(link);
-    await openShare(app);
+    await openShare(app, true);
   };
   box.value = app.school.formLink ?? "";
   say(app.school.formLink ? "In use. Students and teachers get a Send button." : "");
@@ -39,9 +39,13 @@ function setUpForm(/** @type {App} */ app) {
   };
 }
 
-async function openShare(/** @type {App} */ app) {
+let latest = 0; // the newest time the link was asked for
+
+async function openShare(/** @type {App} */ app, isUpdate = false) {
+  const number = (latest += 1);
   const found = await app.prepareShare();
-  if (!found) return; // the calendar changed while it was being worked out
+  if (!found || number !== latest) return; // the calendar changed while it was being worked out
+  if (isUpdate && !$("#share-dialog").open) return; // closed in the meantime, so it stays closed
   const link = await calendarLink(thisPage(), app.school, found.offers, found.moves);
   // Nobody has heard the new dates until the link is used, so opening this window isn't enough.
   $("#copy-share").disabled = false;

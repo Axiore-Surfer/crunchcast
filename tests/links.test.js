@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarLink, readCalendar, readLinks, requestLink } from "../src/links.js";
+import { answerLink, calendarLink, damagedLines, readCalendar, readLinks, requestLink } from "../src/links.js";
 import {
   addOffers,
   addRequest,
@@ -187,4 +187,11 @@ test("the QR code of a big school still has changes to vote on, and every one of
     for (const { test: number } of moves) assert.ok(shared.work.some((item) => item.test === number));
   const none = await shortLink(PAGE, big, { offers: [], moves: [] }, "2027-01-20");
   assert.equal(none?.hasVotes, false); // the page says so
+});
+
+test("a message that was cut short is noticed, in its own line", () => {
+  const whole = `Yes! ${answerLink("https://crunch.test/", { id: "a", reply: "yes" })}`;
+  const cut = `Could it be lighter? ${whole.slice(0, -9)}`;
+  assert.deepEqual(damagedLines([whole, "hello", cut].join("\n")), [cut]);
+  assert.deepEqual(damagedLines(whole), []);
 });

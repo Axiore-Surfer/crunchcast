@@ -22,13 +22,16 @@ function fold(/** @type {string} */ line) {
 /**
  * @param {{ title: string, course: string, type: string, date: string }[]} work
  * @param {string} now the time it was made, as in "20270201T080000Z"
+ * @param {string} [from] only tests from this day on. The others still count for the ids, so a
+ *   "Vocab quiz" keeps its own id after the one before it has passed.
  */
-export function calendarFile(work, now) {
+export function calendarFile(work, now, from = "") {
   const day = (/** @type {string} */ date) => date.replaceAll("-", "");
   const seen = new Map(); // two tests can have one name
   const events = work.flatMap(({ title, course, type, date }) => {
     const name = `${course} ${title}`;
     seen.set(name, (seen.get(name) ?? 0) + 1);
+    if (date < from) return [];
     return [
       "BEGIN:VEVENT",
       `UID:${encodeURIComponent(name)}-${seen.get(name)}@crunchcast`,

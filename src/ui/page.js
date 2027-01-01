@@ -100,7 +100,8 @@ function drawHighlights(/** @type {App} */ app) {
   const cost = left
     ? `Following their votes leaves ${plural(left.following, "overloaded day")}. Ignoring them leaves ${left.ignoring}.`
     : "See the plan that follows their votes, and what ignoring them would change.";
-  const hasVotes = voted.length + refused.length > 0;
+  const isEmpty = !app.school.work.some((item) => item.date.startsWith(app.view.month));
+  const hasVotes = voted.length + refused.length > 0 && !isEmpty;
   $("#highlights").replaceChildren(
     ...[
       hasVotes &&
