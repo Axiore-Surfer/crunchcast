@@ -20,7 +20,10 @@ export function newId() {
 
 // Bytes -> letters that are safe in a link, and back.
 function toLetters(bytes) {
-  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join("")).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
 }
 
 function toBytes(letters) {
@@ -31,13 +34,31 @@ function toBytes(letters) {
 const pack = (value) => toLetters(new TextEncoder().encode(JSON.stringify(value)));
 const unpack = (letters) => JSON.parse(new TextDecoder().decode(toBytes(letters)));
 
-// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked }.
+// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near }.
 // It is stored as a plain list to keep the link and its QR code small.
 export function askLink(page, ask) {
-  const { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted = 0, picked = 0 } = ask;
-  return `${page}#ask=${pack([id, title, classes, from, to, roughly(helped), roughly(hurt), swap ?? "", dates, together ? 1 : 0, roughly(wanted), roughly(picked)])}`;
+  const { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted = 0, picked = 0, near = [] } = ask;
+  return `${page}#ask=${pack([
+    id,
+    title,
+    classes,
+    from,
+    to,
+    roughly(helped),
+    roughly(hurt),
+    swap ?? "",
+    dates,
+    together ? 1 : 0,
+    roughly(wanted),
+    roughly(picked),
+    near.map(([date, name, count]) => [date, name, roughly(count)]),
+  ])}`;
 }
 
+/**
+ * @param {string} page
+ * @param {{ id: string, reply: string, dates?: string[] }} answer
+ */
 export function answerLink(page, { id, reply, dates = [] }) {
   return `${page}#answer=${pack([id, reply, dates])}`;
 }
@@ -60,24 +81,56 @@ export function describeCount(count) {
 // Finds every ask, answer and request in a text: a link, or whole messages pasted together.
 // Anyone can write a link, so everything in it is checked. Anything that is off is left out.
 export function readLinks(text) {
-  return [...text.matchAll(/#(ask|answer|request)=([\w-]{1,3000})/g)].map(([, type, packed]) => readMessage(type, packed)).filter(Boolean);
+  return [...text.matchAll(/#(ask|answer|request)=([\w-]{1,3000})/g)]
+    .map(([, type, packed]) => readMessage(type, packed))
+    .filter(Boolean);
 }
 
 const isText = (value) => typeof value === "string" && value.length <= 200;
 const isCount = (value) => Number.isInteger(value) && value >= 0;
-const areDates = (value) => Array.isArray(value) && value.length <= 20 && value.every((date) => isText(date) && isRealDate(date));
+const areDates = (value) =>
+  Array.isArray(value) && value.length <= 20 && value.every((date) => isText(date) && isRealDate(date));
 
 const READERS = {
   answer([id, reply, dates]) {
     return isText(id) && REPLIES.includes(reply) && areDates(dates) ? { type: "answer", id, reply, dates } : null;
   },
   request([id, share, date, pick = "", harms = []]) {
-    const valid = [id, share, pick].every(isText) && areDates([date]) && Array.isArray(harms) && harms.length <= 20 && harms.every(isText);
+    const valid =
+      [id, share, pick].every(isText) &&
+      areDates([date]) &&
+      Array.isArray(harms) &&
+      harms.length <= 20 &&
+      harms.every(isText);
     return valid ? { type: "request", id, share, date, pick, harms } : null;
   },
-  ask([id, title, classes, from, to, helped, hurt, swap, dates, together = 0, wanted = 0, picked = 0]) {
-    const valid = [id, title, classes, swap].every(isText) && areDates([from, to]) && [helped, hurt, wanted, picked].every(isCount) && areDates(dates);
-    return valid ? { type: "ask", id, title, classes, from, to, helped, hurt, swap, dates, together: together === 1, wanted, picked } : null;
+  ask([id, title, classes, from, to, helped, hurt, swap, dates, together = 0, wanted = 0, picked = 0, near = []]) {
+    const valid =
+      [id, title, classes, swap].every(isText) &&
+      areDates([from, to]) &&
+      [helped, hurt, wanted, picked].every(isCount) &&
+      areDates(dates) &&
+      Array.isArray(near) &&
+      near.length <= 20 &&
+      near.every(([date, name, count]) => areDates([date]) && isText(name) && isCount(count));
+    return valid
+      ? {
+          type: "ask",
+          id,
+          title,
+          classes,
+          from,
+          to,
+          helped,
+          hurt,
+          swap,
+          dates,
+          together: together === 1,
+          wanted,
+          picked,
+          near,
+        }
+      : null;
   },
 };
 
@@ -100,41 +153,95 @@ async function zip(bytes, Stream) {
 }
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
-// [id, its day, [[test number, new day], ...]]. Class lists are left out.
+// [id, its day, [[test number, new day], ...], students it helps, students who picked it]. Class lists are left out.
 export async function calendarLink(page, { shareId, work, courses, closedDays, settings, isSample }, offers = []) {
   const classes = Object.keys(courses).sort();
-  const first = [...work.map((item) => item.date), ...offers.flatMap((offer) => offer.step.map((move) => move.to))].sort()[0];
+  const first = [
+    ...work.map((item) => item.date),
+    ...offers.flatMap((offer) => offer.step.map((move) => move.to)),
+  ].sort()[0];
   const tests = groupWork(work, courses);
   const dayOf = (date) => daysBetween(first, date);
-  const rows = tests.map(([item, ...others]) => [item.title, TYPES.indexOf(item.type), dayOf(item.date), ...[item, ...others].map(({ course }) => classes.indexOf(course))]);
+  const rows = tests.map(([item, ...others]) => [
+    item.title,
+    TYPES.indexOf(item.type),
+    dayOf(item.date),
+    ...[item, ...others].map(({ course }) => classes.indexOf(course)),
+  ]);
   const numberOf = (move) => tests.findIndex((items) => items.some((item) => item.id === move.ids[0]));
   const { limit, points, countDayBefore } = settings;
-  const message = [shareId, first, classes, rows, closedDays, [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type])],
-    offers.map(({ id, date, step }) => [id, dayOf(date), step.map((move) => [numberOf(move), dayOf(move.to)])]), isSample ? 1 : 0];
+  const message = [
+    shareId,
+    first,
+    classes,
+    rows,
+    closedDays,
+    [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type])],
+    offers.map(({ id, date, step, helped = 0, picks = 0 }) => [
+      id,
+      dayOf(date),
+      step.map((move) => [numberOf(move), dayOf(move.to)]),
+      roughly(helped),
+      roughly(picks),
+    ]),
+    isSample ? 1 : 0,
+  ];
   return `${page}#calendar=${toLetters(await zip(new TextEncoder().encode(JSON.stringify(message)), CompressionStream))}`;
 }
 
 // Reads it back, or returns null if anything is off. Gives { shareId, classes, work, closedDays,
 // settings, offers, isSample }, where each piece of work has the number of its "test", and
-// offers are [{ id, date, moves: [{ test, to }] }].
+// offers are [{ id, date, moves: [{ test, to }], helped, picks }].
 export async function readCalendar(text) {
   const [, packed] = text.match(/#calendar=([\w-]{1,60000})/) ?? [];
   if (!packed) return null;
   try {
-    const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0] = JSON.parse(new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)));
+    const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0] = JSON.parse(
+      new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)),
+    );
     const isNumber = (value) => Number.isFinite(value) && value >= 0;
     const isDay = (value) => isCount(value) && value < 1000;
-    const valid = [shareId, first, ...classes, ...closedDays].every(isText) && [first, ...closedDays].every(isRealDate) && numbers.length === 5 && numbers.every(isNumber)
-      && rows.every(([title, type, day, ...taken]) => isText(title) && TYPES[type] && isDay(day) && taken.every((index) => classes[index]))
-      && offers.every(([id, day, moves]) => isText(id) && isDay(day) && moves.length > 0 && moves.every(([test, to]) => rows[test] && isDay(to)));
+    const valid =
+      [shareId, first, ...classes, ...closedDays].every(isText) &&
+      [first, ...closedDays].every(isRealDate) &&
+      numbers.length === 5 &&
+      numbers.every(isNumber) &&
+      rows.every(
+        ([title, type, day, ...taken]) =>
+          isText(title) && TYPES[type] && isDay(day) && taken.every((index) => classes[index]),
+      ) &&
+      offers.every(
+        ([id, day, moves, helped = 0, picks = 0]) =>
+          isText(id) &&
+          isCount(helped) &&
+          isCount(picks) &&
+          isDay(day) &&
+          moves.length > 0 &&
+          moves.every(([test, to]) => rows[test] && isDay(to)),
+      );
     if (!valid) return null;
     const [limit, countDayBefore, ...points] = numbers;
     const dateOf = (day) => addDays(first, day);
     return {
-      shareId, classes, closedDays, isSample: isSample === 1,
-      work: rows.flatMap(([title, type, day, ...taken], test) => taken.map((index) => ({ test, title, type: TYPES[type], date: dateOf(day), course: classes[index] }))),
-      settings: { limit, countDayBefore: countDayBefore === 1, points: Object.fromEntries(TYPES.map((type, index) => [type, points[index]])) },
-      offers: offers.map(([id, day, moves]) => ({ id, date: dateOf(day), moves: moves.map(([test, to]) => ({ test, to: dateOf(to) })) })),
+      shareId,
+      classes,
+      closedDays,
+      isSample: isSample === 1,
+      work: rows.flatMap(([title, type, day, ...taken], test) =>
+        taken.map((index) => ({ test, title, type: TYPES[type], date: dateOf(day), course: classes[index] })),
+      ),
+      settings: {
+        limit,
+        countDayBefore: countDayBefore === 1,
+        points: Object.fromEntries(TYPES.map((type, index) => [type, points[index]])),
+      },
+      offers: offers.map(([id, day, moves, helped = 0, picks = 0]) => ({
+        id,
+        date: dateOf(day),
+        moves: moves.map(([test, to]) => ({ test, to: dateOf(to) })),
+        helped,
+        picks,
+      })),
     };
   } catch {
     return null;
