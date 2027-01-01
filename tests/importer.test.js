@@ -702,3 +702,13 @@ test("a locked test never moves by itself, even if a new table has another date"
   assert.equal(changedDates(school, [later]).size, 0);
   assert.equal(changedDates({ ...school, work: [{ ...item, fixed: false }] }, [later]).size, 1);
 });
+
+test("the questions of a form are headings too", () => {
+  const rows = [
+    ["Timestamp", "What is your name?", "What classes do you take?"],
+    ["1/5/2027", "Ada", "Bio, Art"],
+    ["1/5/2027", "Ben", "Bio, Math"],
+  ];
+  const { courses } = importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS));
+  assert.deepEqual(courses, { Bio: ["Ada", "Ben"], Art: ["Ada"], Math: ["Ben"] });
+});

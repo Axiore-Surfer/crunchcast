@@ -67,12 +67,17 @@ function fillSections(/** @type {string[]} */ names, /** @type {Record<string, s
   const courses = Object.keys(readLists().courses);
   const isPeriodOf = (/** @type {string} */ course, /** @type {string} */ name) =>
     / \([^()]*\)$/.test(course) && withoutSection(course).toLowerCase() === name;
-  const clear = names.filter((name) => {
+  // "Bio" is "Bio - Lee" when no other class starts that way. "Art" is not "Art History".
+  const isMoreOf = (/** @type {string} */ course, /** @type {string} */ name) =>
+    course.toLowerCase().startsWith(name) && /^\s*[-–—(:,/]/.test(course.slice(name.length));
+  let found = false;
+  for (const name of names.filter((one) => !Object.hasOwn(choices, one))) {
     const sections = sectionsOf(name, courses);
-    return !Object.hasOwn(choices, name) && sections.length > 1 && sections.every((course) => isPeriodOf(course, name));
-  });
-  for (const name of clear) choices[name] = ALL_SECTIONS;
-  return clear.length > 0;
+    if (sections.length === 1 && isMoreOf(sections[0], name)) [choices[name], found] = [sections[0], true];
+    if (sections.length > 1 && sections.every((course) => isPeriodOf(course, name)))
+      [choices[name], found] = [ALL_SECTIONS, true];
+  }
+  return found;
 }
 
 function classPicker(/** @type {string} */ name, /** @type {Record<string, string | null>} */ choices) {

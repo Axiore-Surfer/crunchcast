@@ -100,7 +100,10 @@ function headingKey(/** @type {string} */ cell) {
   return cell
     .toLowerCase()
     .replace(/\(s\)/g, "s")
-    .replace(/[_#.:/]+/g, " ")
+    .replace(/[_#.:/?]+/g, " ")
+    .replace(/^\s*(what|which) (is|are) your /, "") // a question in a form
+    .replace(/^\s*(what|which) (classes|courses|subjects) (do|are) you .*$/, "classes")
+    .replace(/^\s*your /, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -638,7 +641,8 @@ export function importWork(
     else if (found.length === 0) problem = `no class list for "${courseIn(cells, layout)}".`;
     else if (!type) problem = typeName ? `"${cell("type")}" is not a type we know.` : "needs a type.";
     else if (!dateText) problem = "needs a date.";
-    else if (order === "unclear" && numberDate(dateText)) problem = `"${cell("date")}" ${TWO_DATES}.`;
+    else if (order === "unclear" && ["day", "month"].some((first) => readDate(dateText, first, now)))
+      problem = `"${cell("date")}" ${TWO_DATES}.`;
     else if (!date) problem = `"${cell("date")}" is not a date. Write it like 2027-02-14.`;
     else if (Math.abs(daysBetween(now, date)) > 400) problem = `${date} is more than a year away. Check the year.`;
     else if (isWeekend(date)) problem = `${date} is on a weekend.`;
