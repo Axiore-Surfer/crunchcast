@@ -4,7 +4,9 @@ import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf } from "../../dates.js";
 import { crunchReport } from "../../load.js";
 import { followPlan, stepKey } from "../../plan.js";
+import { objectionsIn, timeToStudy } from "../../requests.js";
 import { applyStep } from "../../suggest.js";
+import { weekChange } from "../../weeks.js";
 import { h, heading } from "../dom.js";
 import { describeEffect, plural, whoIsAffected } from "../../words.js";
 import { describeAlone, describeShift, nameOf } from "./parts.js";
@@ -131,10 +133,10 @@ function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choice
       h("strong", {}, name),
       h("b", {}, String(left)),
       h("small", {}, `overloaded ${left === 1 ? "day" : "days"}`),
-      h("small", {}, granted > 0 ? `${plural(granted, "vote")} granted` : "No votes granted"),
-      overruled > 0 && h("small", {}, `${plural(overruled, "objection")} ignored`),
+      h("small", {}, granted > 0 ? `${plural(granted, "wish")} granted` : "No wishes granted"),
+      overruled > 0 && h("small", {}, `${overruled} ignored`),
     );
-  const refused = withVotes ? refusedByStudents(app) : [];
+  const notes = withVotes ? votesNotes(app) : [];
   return h(
     "div",
     {},
@@ -144,17 +146,50 @@ function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choice
       option("follow-votes", true, "Follow the votes", choices.following),
       option("ignore-votes", false, "Ignore the votes", choices.ignoring),
     ),
-    refused.length > 0 && h("p", { class: "soft small" }, refused.join(" ")),
+    notes.map((note) => h("p", { class: "soft small" }, note)),
   );
 }
 
-function refusedByStudents(/** @type {App} */ app) {
-  return app
-    .refusedOffers()
-    .map(
-      ({ offer: { step }, harms }) =>
-        `Left out: ${step.map((move) => `${nameOf(move, app.school)} to ${formatDate(move.to)}`).join(" and ")}, because ${plural(harms, "student")} said it would overload them.`,
-    );
+const nameStep = (/** @type {Step} */ step, /** @type {App} */ app) =>
+  step.map((move) => `${nameOf(move, app.school)} to ${formatDate(move.to)}`).join(" and ");
+
+// What the votes did to this plan, in words.
+function votesNotes(/** @type {App} */ app) {
+  const { steps } = app.openedPlan();
+  const used = new Set(steps.map(stepKey));
+  const left = app.refusedOffers().filter(({ offer }) => !used.has(stepKey(offer.step)));
+  return [
+    ...timeToStudy(app.school, app.today).map(
+      ({ date, count }) =>
+        `${plural(count, "student")} need the time to study for ${formatDate(date)}, so nothing due then moves earlier.`,
+    ),
+    ...objectionsIn(expectedSchool(app.school), steps, app.refusedOffers())
+      .filter(({ isSolved }) => isSolved)
+      .map(
+        ({ offer, harms }) =>
+          `${plural(harms, "student")} objected to ${nameStep(offer.step, app)}. The other moves take that problem away, so keep them together.`,
+      ),
+    ...left.map(
+      ({ offer, harms }) =>
+        `Left out: ${nameStep(offer.step, app)}, because ${plural(harms, "student")} said it would overload them.`,
+    ),
+  ];
+}
+
+// Unticking a move can bring back a problem that it solved.
+function warnings(/** @type {App} */ app, /** @type {Step[]} */ picked) {
+  const school = expectedSchool(app.school);
+  const overWeek = weekChange(school, picked.flat());
+  return [
+    overWeek > 0 &&
+      `With only these, ${plural(overWeek, "more student")} would go over ${school.settings.weekLimit} tests and projects in a week.`,
+    ...objectionsIn(school, picked, app.refusedOffers())
+      .filter(({ isSolved }) => !isSolved)
+      .map(
+        ({ offer, harms }) =>
+          `${plural(harms, "student")} objected to ${nameStep(offer.step, app)}, and with only these moves it still overloads students.`,
+      ),
+  ].filter((text) => text !== false);
 }
 
 export function planPanel(/** @type {App} */ app) {
@@ -206,6 +241,7 @@ export function planPanel(/** @type {App} */ app) {
       " after",
     ),
     votes,
+    warnings(app, picked).map((text) => h("p", { class: "bad-news", role: "status" }, text)),
     later,
     steps.length > 2 && [
       h("p", { class: "soft" }, "How many tests to move? Each bar is what would be left."),

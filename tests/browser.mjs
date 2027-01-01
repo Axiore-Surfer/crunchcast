@@ -295,9 +295,13 @@ try {
     await student.goto("about:blank");
     await page.goto(text.match(/http\S+/)[0]);
     await page.click("#find-moves");
-    assert.match(await page.locator("#panel").innerText(), /because 10 students said it would overload them/);
+    assert.match(await page.locator("#panel").innerText(), /10 students objected to Ancient Rome test/);
+    const problem = page.locator("#panel .bad-news", { hasText: "still overloads" });
+    assert.equal(await problem.count(), 0);
+    await page.locator("#panel .moves label", { hasText: "Poetry reading" }).locator("input").uncheck();
+    assert.equal(await problem.count(), 1); // that move took the problem away
     await page.click("#ignore-votes");
-    assert.match(await page.locator(".before-after").innerText(), /36 after/);
+    assert.match(await page.locator(".choices").innerText(), /9 ignored/);
   });
 
   await check("a student's own idea reaches the other students as a change to vote for", async (page) => {
@@ -331,6 +335,40 @@ try {
     assert.match(await student.locator(".ask-box").innerText(), /A student thought of this/);
     assert.equal(await student.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   });
+
+  await check(
+    "students see what teachers are being asked about, and a column of requests is pasted at once",
+    async (page) => {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.click("#find-moves");
+      await page.click("#ask-teachers");
+      await page.evaluate(() => document.querySelector("#open-share").click());
+      await page.waitForSelector("#share-dialog[open]");
+      const link = await page.locator("#open-student").getAttribute("href");
+      await page.keyboard.press("Escape");
+      const student = await page.context().newPage();
+      await student.goto(link);
+      for (const name of ["Math 7A", "Science 7A", "Spanish 7"])
+        await student.locator(".class-picker label", { hasText: name }).click();
+      await student.click("#show-mine");
+      await student.click("#ask-2027-02-11");
+      const box = student.locator(".ask-box");
+      assert.match(await box.innerText(), /Clears this day for you\s+The teachers are being asked about this/);
+      assert.doesNotMatch(await box.innerText(), /No single change/);
+      await student.check("#need-time");
+      await student.click("#copy-request");
+      const text = await student.evaluate(() => navigator.clipboard.readText());
+      const other = text.replace(/#request=([\w-]+)/, (_, packed) => {
+        const message = JSON.parse(Buffer.from(packed, "base64url").toString());
+        message[0] = "other-2027-02-11";
+        return `#request=${Buffer.from(JSON.stringify(message)).toString("base64url")}`;
+      });
+      await page.fill("#paste-answer", `${text}\n${other}`);
+      await page.click("#add-answer");
+      assert.match(await page.locator("#toast").innerText(), /2 messages added/);
+      assert.match(await page.locator(".requests").innerText(), /16 students asked. 11 of them need the time/);
+    },
+  );
 
   await check("a class's lesson days are set in its panel, or come with the teacher's answer", async (page) => {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

@@ -36,8 +36,9 @@
  * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, swap: string | null,
  *   dates: string[], together: boolean, wanted: number, picked?: number, type?: WorkType, near?: Due[], reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
 
-/** A change students can vote for, to make one day lighter. "own" means a student thought of it.
- * @typedef {{ id: string, date: string, step: Step, helped?: number, picks?: number, own?: boolean }} Offer */
+/** A change students can vote for, to make one day lighter. "own" means a student thought of it,
+ * and "asked" that its teachers are being asked already.
+ * @typedef {{ id: string, date: string, step: Step, helped?: number, picks?: number, own?: boolean, asked?: boolean }} Offer */
 
 /** A move students may suggest, as counts of students it helps and hurts.
  * @typedef {{ id: string, date: string, helped: number, hurt: number }} OpenMove */
@@ -46,8 +47,8 @@
  * @typedef {{ title: string, course: string, from: string, to: string }} OwnIdea */
 
 /** A student asking for a lighter day. "pick" is the offer they chose, and "harms" are offers
- * that would give them another overloaded day.
- * @typedef {{ id: string, date: string, pick?: string, harms?: string[], own?: OwnIdea | null }} Request */
+ * that would give them another overloaded day. "later" means they need the time to study.
+ * @typedef {{ id: string, date: string, pick?: string, harms?: string[], own?: OwnIdea | null, later?: boolean }} Request */
 
 /** What is open on the page. Most of these are null when nothing of that kind is open.
  * @typedef {{ page: string, month: string, workIds: string[] | null, scope: string | null, day: string | null,

@@ -21,7 +21,7 @@ const OWN = "own";
 const isText = (/** @type {unknown} */ value) => typeof value === "string";
 
 /** What this phone remembers about one school: a random id, the classes, and what was asked for each day.
- * @typedef {{ phone: string, classes: string[], requests: Record<string, { id: string, pick: string, work: { title: string, course: string, date: string }[] }> }} Mine */
+ * @typedef {{ phone: string, classes: string[], requests: Record<string, { id: string, pick: string, later?: boolean, work: { title: string, course: string, date: string }[] }> }} Mine */
 /** @typedef {NonNullable<Awaited<ReturnType<typeof import("../links.js").readCalendar>>>} Shared */
 /** @typedef {Shared["work"][number]} Item */
 /** @typedef {Shared["offers"][number]} SharedOffer */
@@ -61,6 +61,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
   /** @type {string | null} */
   let asking = null; // the day being asked about
   let pick = ""; // the offer they chose for it, or OWN
+  let later = false; // they need the time to study
   /** @type {{ item: Item, to: string } | null} */
   let own = null; // the change they thought of: { item, to }
   const now = shared.isSample ? "" : today(); // the sample is always still ahead
@@ -124,6 +125,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
     const old = mine.requests[day.date]?.pick;
     pick = offers.some((offer) => offer.id === old) ? old : ""; // the calendar may have changed since
     own = null;
+    later = mine.requests[day.date]?.later ?? false;
     draw();
   }
 
@@ -133,6 +135,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
     mine.requests[date] = {
       id,
       pick,
+      later,
       work: work.map(({ title, course, date: due }) => ({ title, course, date: due })),
     };
     saveMine(shared.shareId, mine);
@@ -141,7 +144,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
       .map((offer) => offer.id);
     const idea =
       pick === OWN && own ? { title: own.item.title, course: own.item.course, from: own.item.date, to: own.to } : null;
-    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, own: idea })}`;
+    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, own: idea, later })}`;
   }
 
   function describeOffer(/** @type {Result} */ { moves, clears, adds }) {
@@ -178,7 +181,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
         h(
           "small",
           {},
-          `${offer.own ? "A student thought of this. " : ""}Helps ${describeCount(offer.helped)}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}`,
+          `${offer.asked ? "The teachers are being asked about this. " : offer.own ? "A student thought of this. " : ""}Helps ${describeCount(offer.helped)}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}`,
         ),
       ),
     );
@@ -229,9 +232,22 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
         ),
       ownIdea(day),
       h(
+        "label",
+        { class: "tick" },
+        h("input", {
+          type: "checkbox",
+          id: "need-time",
+          checked: later,
+          onchange: (event) => {
+            later = event.target.checked;
+          },
+        }),
+        "I need the time to study, so don't move my tests earlier",
+      ),
+      h(
         "p",
         {},
-        "Send this to whoever shared the calendar. It says which day, which change you picked, and which would overload you on another day. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.",
+        "Send this to whoever shared the calendar. It says which day, what you chose here, and which changes would overload you on another day. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.",
       ),
       h(
         "div",

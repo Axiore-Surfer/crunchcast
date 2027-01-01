@@ -437,6 +437,31 @@ function shiftsOf({ courses, settings }, moves) {
   return { shifts, days: [...dates].map(withNeighbours) };
 }
 
+// The students a step gives an overloaded day they don't have now.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {Map<string, Tally>} everyone
+ * @returns {Set<string>}
+ */
+export function newlyOverloaded(school, step, everyone = pointsByStudent(school)) {
+  const moves = step.map((move) => ({ ...move, items: school.work.filter((item) => move.ids.includes(item.id)) }));
+  const { shifts, days } = shiftsOf(school, moves);
+  const students = new Set();
+  for (const [student, delta] of shifts) {
+    const { points } = tallyOf(everyone, student);
+    const before = (/** @type {string} */ day) => points.get(day) ?? 0;
+    const after = (/** @type {string} */ day) => before(day) + (delta.get(day) ?? 0);
+    const isNew = days.some(
+      ({ date, dayBefore }) =>
+        isCrunch(after(date), after(dayBefore), school.settings) &&
+        !isCrunch(before(date), before(dayBefore), school.settings),
+    );
+    if (isNew) students.add(student);
+  }
+  return students;
+}
+
 // What a step does to one day: { left, cleared }. "left" says how many more or fewer students are
 // overloaded on it, and "cleared" lists those it clears without giving them another bad day.
 /**

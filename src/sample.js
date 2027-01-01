@@ -1,6 +1,7 @@
 // The made-up sample school. Its students are made up too, and so are their votes: each one
 // picks the first change that would clear their day, worked out the way a real student's phone
-// does it.
+// does it. Some also say they need the
+// time to study, so tests shouldn't move earlier.
 
 import { parseTable } from "./csv.js";
 import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
@@ -12,10 +13,10 @@ import { addOffers, addRequest, makeOffers, requestId } from "./requests.js";
 /** @typedef {import("./types.js").School} School */
 
 export const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
-// The days some of them asked about, and how many did.
+// The days some of them asked about, how many did, and if most of them need the time to study.
 const ASKED_ABOUT = [
-  { date: "2027-02-11", voters: 14 },
-  { date: "2027-02-26", voters: 9 },
+  { date: "2027-02-11", voters: 14, needTime: true },
+  { date: "2027-02-26", voters: 9, needTime: false },
 ];
 
 // Turns the two sample tables into a school.
@@ -40,10 +41,12 @@ export function addSampleVotes(school) {
   const offers = makeOffers(school, { today: SAMPLE_TODAY });
   const share = newId();
   let voted = addOffers({ ...school, shareId: share }, offers);
-  const requests = ASKED_ABOUT.flatMap(({ date, voters }) =>
-    (crunchReport(school).studentsByDay.get(date) ?? []).slice(0, voters).map((student) => ({ date, student })),
+  const requests = ASKED_ABOUT.flatMap(({ date, voters, needTime }) =>
+    (crunchReport(school).studentsByDay.get(date) ?? [])
+      .slice(0, voters)
+      .map((student, index) => ({ date, student, later: needTime && index % 3 > 0 })),
   );
-  for (const { date, student } of requests) {
+  for (const { date, student, later } of requests) {
     const choices = offers.filter((offer) => offer.date === date);
     // On a student's page every test has a number. Here the id of each piece of work does the job.
     const mine = school.work
@@ -55,7 +58,7 @@ export function addSampleVotes(school) {
     });
     const pick = results.find(({ clears, adds }) => clears && adds.length === 0)?.id ?? "";
     const harms = results.filter(({ adds }) => adds.length > 0).map(({ id }) => id);
-    voted = addRequest(voted, { id: requestId(student, date), share, date, pick, harms }) ?? voted;
+    voted = addRequest(voted, { id: requestId(student, date), share, date, pick, harms, later }) ?? voted;
   }
   return voted;
 }

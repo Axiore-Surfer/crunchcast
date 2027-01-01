@@ -192,11 +192,11 @@ function drawInboxButton(/** @type {School} */ school) {
   const asks = askSteps(school).flat();
   const { asked, wrote } = countStudents(school);
   const moved = movedSince(school).length;
-  $("#open-asks").hidden = asks.length + wrote + moved === 0;
+  $("#open-asks").hidden = asks.length + wrote + moved === 0 && !school.shareId; // once shared, requests can come
   $("#open-asks").textContent = [
     asks.length > 0 && `Answers (${asks.filter((ask) => ask.reply).length} of ${asks.length})`,
     wrote > 0 && (asked > 0 ? `${plural(asked, "student")} asked` : `${plural(wrote, "student")} objected`),
-    asks.length + wrote === 0 && `Tell people (${moved})`,
+    asks.length + wrote === 0 && (moved > 0 ? `Tell people (${moved})` : "Add answers"),
   ]
     .filter(Boolean)
     .join(", ");

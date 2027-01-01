@@ -4,7 +4,7 @@ import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
-import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
+import { objectionsOnly, requestedDays, timeToStudy, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading } from "./dom.js";
 import { describeEffect, plural, whoIsAffected } from "../words.js";
@@ -219,7 +219,11 @@ function newsSection(/** @type {App} */ app) {
   );
 }
 
-function requestLine(/** @type {{ date: string, count: number }} */ { date, count }, /** @type {App} */ app) {
+function requestLine(
+  /** @type {{ date: string, count: number }} */ { date, count },
+  /** @type {number} */ needTime,
+  /** @type {App} */ app,
+) {
   const overloaded = crunchReport(app.school).studentsByDay.get(date)?.length ?? 0;
   return h(
     "li",
@@ -228,7 +232,7 @@ function requestLine(/** @type {{ date: string, count: number }} */ { date, coun
     h(
       "small",
       {},
-      `${plural(count, "student")} asked. ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`,
+      `${plural(count, "student")} asked.${needTime > 0 ? ` ${needTime} of them need the time to study, so nothing due then will move earlier.` : ""} ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`,
     ),
     h(
       "ul",
@@ -263,6 +267,7 @@ export function asksPanel(/** @type {App} */ app) {
   const waiting = steps.flat().filter((ask) => !ask.reply && !isOutOfDate(app.school, ask));
   const requests = requestedDays(app.school);
   const objections = objectionsOnly(app.school, app.today);
+  const needTime = new Map(timeToStudy(app.school, app.today).map(({ date, count }) => [date, count]));
   const agreed = app.agreedSteps();
   const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
   return [
@@ -283,7 +288,7 @@ export function asksPanel(/** @type {App} */ app) {
         "label",
         { class: "field" },
         "Paste one message, or many",
-        h("input", { id: "paste-answer", name: "answer", autocomplete: "off" }),
+        h("textarea", { id: "paste-answer", name: "answer", rows: 2, spellcheck: "false" }),
       ),
       h("button", { id: "add-answer" }, "Add"),
     ),
@@ -297,7 +302,7 @@ export function asksPanel(/** @type {App} */ app) {
       h(
         "ul",
         { class: "requests" },
-        requests.map((entry) => requestLine(entry, app)),
+        requests.map((entry) => requestLine(entry, needTime.get(entry.date) ?? 0, app)),
       ),
     ],
     objections.length > 0 && [

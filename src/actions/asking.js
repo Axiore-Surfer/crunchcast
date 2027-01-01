@@ -26,6 +26,7 @@ import { plural } from "../words.js";
 /** @typedef {import("../types.js").App} App */
 /** @typedef {import("../types.js").Ask} Ask */
 /** @typedef {import("../types.js").Move} Move */
+/** @typedef {import("../types.js").Offer} Offer */
 /** @typedef {import("../types.js").School} School */
 /** @typedef {import("../types.js").Step} Step */
 /** @typedef {import("../types.js").Work} Work */
@@ -125,8 +126,14 @@ export function askingActions(app, store, page) {
       return app.compute("makeShare", [app.school, options], ({ offers: found, moves }) => {
         const ideas = ideasToShare(app.school, options.today, options.skip);
         const offers = [...new Map([...ideas, ...found].map((offer) => [offer.id, offer])).values()];
+        const asked = new Set(
+          found.filter((/** @type {Offer} */ offer) => offer.asked).map((/** @type {Offer} */ { id }) => id),
+        );
         store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId() });
-        return { moves, offers: offers.map((offer) => ({ ...offer, picks: picksFor(app.school, offer) })) };
+        return {
+          moves,
+          offers: offers.map((offer) => ({ ...offer, asked: asked.has(offer.id), picks: picksFor(app.school, offer) })),
+        };
       });
     },
     // Everyone has heard about the dates as they are now.

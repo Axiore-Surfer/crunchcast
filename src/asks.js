@@ -12,8 +12,18 @@
 import { addDays } from "./dates.js";
 import { classNames, groupWork } from "./load.js";
 import { newId } from "./links.js";
+import { stepKey } from "./plan.js";
 import { requestsAbout } from "./requests.js";
-import { applyStep, isBetter, nearbyDates, planProblem, pointsByStudent, rateStep, stepProblem } from "./suggest.js";
+import {
+  applyStep,
+  isBetter,
+  nearbyDates,
+  planProblem,
+  pointsByStudent,
+  rateOneDay,
+  rateStep,
+  stepProblem,
+} from "./suggest.js";
 
 /** @typedef {import("./types.js").Ask} Ask */
 /** @typedef {import("./types.js").Effect} Effect */
@@ -265,6 +275,33 @@ export function askedIds(school) {
   const asked = (school.asks ?? []).filter((ask) => !isOutOfDate(school, ask)).flatMap((ask) => ask.ids);
   const agreed = school.work.filter((item) => item.agreed && !school.closedDays.includes(item.date));
   return [...asked, ...agreed.map((item) => item.id)];
+}
+
+// Changes teachers are being asked about, for the days they would make lighter. Students see these
+// too, so nobody thinks that nothing is happening.
+/**
+ * @param {School} school
+ * @param {string} today
+ * @returns {import("./types.js").Offer[]}
+ */
+export function pendingOffers(school, today) {
+  const everyone = pointsByStudent(school);
+  const known = new Map((school.offers ?? []).map((offer) => [offer.date + stepKey(offer.step), offer.id]));
+  return askSteps(school)
+    .filter((asks) => asks.every((ask) => ["yes", null].includes(ask.reply) && !isOutOfDate(school, ask)))
+    .flatMap((asks) => {
+      const step = asks.map(({ ids, from, to }) => ({ ids, from, to }));
+      const days = step.flatMap(({ from }) => (school.settings.countDayBefore ? [from, addDays(from, 1)] : [from]));
+      return [...new Set(days)]
+        .filter((date) => date > today && rateOneDay(school, step, date, everyone).left < 0)
+        .map((date) => ({
+          id: known.get(date + stepKey(step)) ?? newId().slice(0, 5),
+          date,
+          step,
+          helped: rateStep(school, step, everyone).helped,
+          asked: true,
+        }));
+    });
 }
 
 // The calendar if everyone we are still waiting for says yes. Planning again starts here,

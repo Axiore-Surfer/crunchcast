@@ -5,10 +5,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createApp } from "../src/app.js";
-import { answerLink } from "../src/links.js";
+import { answerLink, calendarLink, readCalendar } from "../src/links.js";
+import { stepKey } from "../src/plan.js";
 import { JOBS } from "../src/jobs.js";
 import { crunchReport } from "../src/load.js";
-import { votesFor } from "../src/requests.js";
+import { objectionsIn, votesFor } from "../src/requests.js";
 import { addSampleVotes, readSample } from "../src/sample.js";
 import { createStore } from "../src/store.js";
 
@@ -42,19 +43,35 @@ function start() {
 }
 const find = (app, title) => app.school.work.find((item) => item.title === title);
 
-test("the planner can follow the votes or not, and sees what following them costs", () => {
+test("the planner can follow the votes or not, and sees what each choice leads to", () => {
   const { app } = start();
   app.showPlan();
-  assert.equal(
-    app.view.plan?.choices && app.view.plan.choices.following.left - app.view.plan.choices.ignoring.left,
-    13,
-  );
+  const { choices, steps } = app.openedPlan();
+  assert.deepEqual(choices?.following, { left: 36, granted: 22, overruled: 0 });
+  assert.deepEqual(choices?.ignoring, { left: 36, granted: 13, overruled: 9 });
+  // the students of Feb 11 need the time to study, so nothing due then comes forward
+  const early = steps.flat().filter(({ from, to }) => ["2027-02-10", "2027-02-11"].includes(from) && to < from);
+  assert.equal(early.length, 0);
+  // and the change 9 students objected to is fine, because another test makes room
+  const [objection] = objectionsIn(app.school, steps, app.refusedOffers());
+  assert.deepEqual([objection.harms, objection.isSolved], [9, true]);
+  const alone = objectionsIn(app.school, [objection.offer.step], app.refusedOffers());
+  assert.equal(alone[0].isSolved, false);
   app.showPlan({ withVotes: false });
-  assert.equal(
-    app.view.plan?.choices && app.view.plan.choices.following.left - app.view.plan.choices.ignoring.left,
-    13,
-  );
   assert.equal(app.view.plan?.withVotes, false);
+});
+
+test("a change teachers are being asked about stays on the students' calendar", async () => {
+  const { app } = start();
+  app.showPlan();
+  const [step] = app.openedPlan().steps;
+  app.askTeachers();
+  const shared = await app.prepareShare();
+  const asked = shared?.offers.filter((offer) => offer.asked) ?? [];
+  assert.ok(asked.some((offer) => stepKey(offer.step) === stepKey(step)));
+  assert.equal(new Set(shared?.offers.map((offer) => offer.id)).size, shared?.offers.length);
+  const calendar = await readCalendar(await calendarLink("https://x.org/", app.school, shared?.offers));
+  assert.equal(calendar?.offers.filter((offer) => offer.asked).length, asked.length);
 });
 
 test("only moving tests later holds for the plan and for the days offered to teachers", () => {

@@ -9,11 +9,20 @@ import { addDays } from "./dates.js";
 import { newId } from "./links.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
 import { dayOptions, stepKey } from "./plan.js";
-import { nearbyDates, planProblem, pointsByStudent, rateOneDay, rateStep, tryDates } from "./suggest.js";
+import {
+  nearbyDates,
+  newlyOverloaded,
+  planProblem,
+  pointsByStudent,
+  rateOneDay,
+  rateStep,
+  tryDates,
+} from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */
 /** @typedef {import("./types.js").School} School */
+/** @typedef {import("./types.js").Step} Step */
 
 const DAYS_WITH_OFFERS = 12; // the worst days
 const DAYS_IN_A_BIG_SCHOOL = 4; // over 500 students, each day takes a noticeable moment
@@ -202,12 +211,12 @@ export function ideasToShare(school, today, skip) {
  * @param {string} [today] needed for a student's own idea
  * @returns {School | null}
  */
-export function addRequest(school, { id, share, date, pick, harms, own }, today = "") {
+export function addRequest(school, { id, share, date, pick, harms, own, later }, today = "") {
   if (!school.shareId || share !== school.shareId) return null;
   const others = (school.requests ?? []).filter((request) => request.id !== id);
   const { offer } = own && today ? offerFrom(school, date, own, today) : {};
   const next = offer ? addOffers(school, [offer]) : school;
-  return { ...next, requests: [...others, { id, date, pick: offer?.id ?? pick, harms }] };
+  return { ...next, requests: [...others, { id, date, pick: offer?.id ?? pick, harms, ...(later && { later }) }] };
 }
 
 // Why a student's own idea can't be used, or null. Their request still counts without it.
@@ -286,13 +295,37 @@ export function removeRequests(school, date) {
  */
 export function objectionsOnly(school, today) {
   const asked = new Set(requestedDays(school).map(({ date }) => date));
+  const shown = new Set(
+    [...asked].flatMap((date) => votesFor(school, date, today).map((vote) => stepKey(vote.offer.step))),
+  );
   return offeredDays(school)
     .filter((date) => !asked.has(date))
     .flatMap((date) => votesFor(school, date, today))
-    .filter(({ harms }) => harms > 0);
+    .filter(({ offer, harms }) => harms > 0 && !shown.has(stepKey(offer.step)));
 }
 
 const offeredDays = (/** @type {School} */ school) => [...new Set((school.offers ?? []).map((offer) => offer.date))];
+
+// Days whose students need the time to study, so nothing on them should move earlier:
+// [{ date, count }]. It takes the usual few votes, and most of those who asked about that day.
+/**
+ * @param {School} school
+ * @param {string} today
+ */
+export function timeToStudy(school, today) {
+  return requestedDays(school)
+    .map(({ date, count }) => ({
+      date,
+      asked: count,
+      count: asksFor(school).filter((request) => request.date === date && request.later).length,
+    }))
+    .filter(({ date, asked, count }) => date > today && count >= MIN_VOTES && count > asked / 2)
+    .map(({ date, count }) => ({ date, count }));
+}
+
+// Work due on a day counts toward it, and so does work due the day before.
+export const datesCounted = (/** @type {School} */ school, /** @type {string} */ date) =>
+  school.settings.countDayBefore ? [addDays(date, -1), date] : [date];
 
 // What the votes mean for a plan: { voted, unwanted, picks, refused }. "voted" lists the steps more
 // students want than not, most votes first, "unwanted" names steps that more students
@@ -313,6 +346,27 @@ export function countVotes(school, today) {
     picks: new Map(wanted.map(({ offer, picks }) => [stepKey(offer.step), picks])),
     unwanted: new Set(refused.map(({ offer }) => stepKey(offer.step))),
   };
+}
+
+// The changes in a plan that students objected to. isSolved says that the other steps take the
+// problem away: nobody that change would overload on its own gets a new overloaded day.
+/**
+ * @template {{ offer: Offer }} Objection
+ * @param {School} school
+ * @param {Step[]} steps
+ * @param {Objection[]} refused from countVotes
+ * @returns {(Objection & { isSolved: boolean })[]}
+ */
+export function objectionsIn(school, steps, refused) {
+  const keys = new Set(steps.map(stepKey));
+  const used = refused.filter(({ offer }) => keys.has(stepKey(offer.step)));
+  if (used.length === 0) return [];
+  const everyone = pointsByStudent(school);
+  const hurt = newlyOverloaded(school, steps.flat(), everyone);
+  return used.map((objection) => {
+    const alone = newlyOverloaded(school, objection.offer.step, everyone);
+    return { ...objection, isSolved: ![...alone].some((student) => hurt.has(student)) };
+  });
 }
 
 // How many students voted for this very change, wherever it was found.
