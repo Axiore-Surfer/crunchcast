@@ -108,6 +108,43 @@ try {
     assert.match(await headline(page), /1 of 1 students/);
   });
 
+  await check("new class lists for the same school keep the tests", async (page) => {
+    await openMenu(page, "#open-load");
+    await paste(page, "Student\tClass\nS1\tBio\nS1\tArt");
+    await page.click("#load-next");
+    const date = new Date(Date.now() + 9 * 864e5);
+    if (date.getUTCDay() % 6 === 0) date.setUTCDate(date.getUTCDate() + 2);
+    const day = date.toISOString().slice(0, 10);
+    await paste(page, `Midterm\tBio\ttest\t${day}\nEssay\tArt\ttest\t${day}`);
+    await page.click("#load-next");
+    await openMenu(page, "#open-load");
+    await paste(page, "Student\tClass\nS1\tBio\nS1\tArt\nS2\tBio");
+    await page.click("#load-next");
+    assert.equal(await page.locator("#load-next").innerText(), "Change only the class lists");
+    await page.click("#load-next");
+    assert.equal(await page.locator("#calendar-page .work").count(), 2);
+    await page.click("#tab-students");
+    assert.match(await page.locator("#students-page").innerText(), /S2/);
+  });
+
+  await check("the sample opens as a student and as a teacher, whose answer can be added", async (page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const open = async (/** @type {string} */ id) => {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), page.click(id)]);
+      await tab.waitForURL(/#/);
+      return tab;
+    };
+    const student = await open("#try-student");
+    await student.waitForSelector(".class-picker");
+    const teacher = await open("#try-teacher");
+    await teacher.click("#reply-yes");
+    await teacher.click("#copy-answer");
+    const answer = await teacher.evaluate(() => navigator.clipboard.readText());
+    await page.fill("#paste-answer", answer);
+    await page.click("#add-answer");
+    assert.match(await page.locator("#panel").innerText(), /Said yes/);
+  });
+
   await check("the keyboard keeps its place after a move", async (page) => {
     await page.locator(".work", { hasText: "Still life" }).first().focus();
     await page.keyboard.press("Enter");

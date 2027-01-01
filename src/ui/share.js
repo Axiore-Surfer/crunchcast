@@ -1,7 +1,7 @@
 // The "Share with students" window.
 
 import { addDays, formatDate } from "../dates.js";
-import { calendarLink } from "../links.js";
+import { askLink, calendarLink } from "../links.js";
 import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
 import { drawQr } from "./qr.js";
@@ -44,14 +44,15 @@ async function openShare(/** @type {App} */ app) {
   };
   $("#share-local").hidden = !["localhost", "127.0.0.1", ""].includes(location.hostname);
   const small = await shortLink(app, link);
+  const room = Math.min(464, innerWidth - 88); // inside the window
   $("#share-qr").replaceChildren(
     link.length <= MOST_IN_A_QR_CODE
-      ? drawQr(link, "QR code that opens the calendar for students")
+      ? drawQr(link, "QR code that opens the calendar for students", room)
       : small
         ? h(
             "div",
             {},
-            drawQr(small.link, "QR code that opens the calendar for students"),
+            drawQr(small.link, "QR code that opens the calendar for students", room),
             h(
               "p",
               { class: "soft" },
@@ -66,4 +67,34 @@ async function openShare(/** @type {App} */ app) {
 export function setUpShare(/** @type {App} */ app) {
   $("#open-share").onclick = () => openShare(app);
   $("#share-students").onclick = () => openShare(app);
+}
+
+// On the sample school, one press shows what a student or a teacher gets, in a new tab. The tab is
+// opened first, because a browser blocks one that opens after a wait.
+export function setUpTours(/** @type {App} */ app) {
+  const openIn = async (/** @type {() => Promise<string | null>} */ findLink) => {
+    const tab = window.open("", "_blank");
+    const link = await findLink();
+    if (!tab) return app.copy(link ?? "");
+    if (link) tab.location.href = link;
+    else tab.close();
+    return undefined;
+  };
+  $("#try-student").onclick = () =>
+    openIn(async () => {
+      const found = await app.prepareShare();
+      return found ? calendarLink(thisPage(), app.school, found.offers, found.moves) : null;
+    });
+  // A real question about the first step of the plan, so the answer can be pasted back.
+  $("#try-teacher").onclick = () =>
+    openIn(async () => {
+      if (!app.school.asks?.some((ask) => !ask.reply)) {
+        await app.showPlan();
+        if (!app.view.plan?.steps.length) return null;
+        app.chooseFirst(2);
+        app.askTeachers();
+      }
+      const ask = app.school.asks?.find(({ reply }) => !reply);
+      return ask ? askLink(thisPage(), ask) : null;
+    });
 }

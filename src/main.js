@@ -15,7 +15,7 @@ import { openLoader, setUpLoader } from "./ui/loader.js";
 import { copyText, tell, tellWhile } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected, showPanel } from "./ui/page.js";
 import { setUpSettings } from "./ui/settings.js";
-import { setUpShare } from "./ui/share.js";
+import { setUpShare, setUpTours } from "./ui/share.js";
 import { drawStudentPage } from "./ui/student-page.js";
 import { setUpStudents } from "./ui/students.js";
 
@@ -118,6 +118,7 @@ for (const id of ["#open-help", "#show-help"]) $(id).onclick = () => $("#help-di
 setUpStudents(app);
 setUpSettings(app);
 setUpShare(app);
+setUpTours(app);
 setUpLoader({ onLoad: useLoaded, onAdd: addLoaded, onBackup: openBackup, onSample: useSample, download });
 $$(".close-dialog").forEach((button) => {
   button.onclick = () => button.closest("dialog").close();

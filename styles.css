@@ -887,7 +887,6 @@ a.button {
   text-decoration: none;
 }
 .qr {
-  width: 220px;
   max-width: 100%;
   border-radius: 8px;
   image-rendering: pixelated;
