@@ -9,11 +9,11 @@ const UNDO_LIMIT = 50;
 
 // Checks a saved school piece by piece, because one bad date would stop the whole app.
 // Returns { school, lost }, where lost counts the pieces left out, or null if it isn't a school.
-export function repair(saved) {
+export function repair(/** @type {any} */ saved) {
   const { courses, work, settings } = saved ?? {};
   if (!courses || typeof courses !== "object" || !Array.isArray(work) || !settings?.points) return null;
   let lost = 0;
-  const keep = (list, isGood) =>
+  const keep = (/** @type {unknown} */ list, /** @type {(item: any) => unknown} */ isGood) =>
     (Array.isArray(list) ? list : []).filter((item) => {
       let good = false;
       try {
@@ -24,14 +24,15 @@ export function repair(saved) {
       if (!good) lost += 1;
       return good;
     });
-  const isNumber = (value) => Number.isFinite(value) && value >= 0;
-  const types = Object.keys(DEFAULT_SETTINGS.points);
-  const isText = (value) => typeof value === "string";
-  const isTexts = (value) => Array.isArray(value) && value.every(isText);
-  const isDate = (value) => isText(value) && isRealDate(value);
-  const isCount = (value) => Number.isInteger(value) && value >= 0;
+  const isNumber = (/** @type {unknown} */ value) => Number.isFinite(value) && Number(value) >= 0;
+  /** @type {import("./types.js").WorkType[]} */
+  const types = ["quiz", "project", "test"];
+  const isText = (/** @type {unknown} */ value) => typeof value === "string";
+  const isTexts = (/** @type {unknown} */ value) => Array.isArray(value) && value.every(isText);
+  const isDate = (/** @type {unknown} */ value) => typeof value === "string" && isRealDate(value);
+  const isCount = (/** @type {unknown} */ value) => Number.isInteger(value) && Number(value) >= 0;
   const ids = new Set();
-  const isNew = ({ id }) => !ids.has(id) && ids.add(id); // two pieces with one id would move together
+  const isNew = (/** @type {{ id: string }} */ { id }) => !ids.has(id) && ids.add(id); // two pieces with one id would move together
   for (const students of Object.values(courses)) if (!Array.isArray(students)) lost += 1;
   const school = {
     ...saved,
@@ -59,7 +60,8 @@ export function repair(saved) {
       ),
     },
   };
-  const isDue = (due) => Array.isArray(due) && isDate(due[0]) && isText(due[1]) && isCount(due[2]);
+  const isDue = (/** @type {unknown} */ due) =>
+    Array.isArray(due) && isDate(due[0]) && isText(due[1]) && isCount(due[2]);
   if (saved.asks) {
     school.asks = keep(
       saved.asks,
@@ -85,7 +87,8 @@ export function repair(saved) {
         isText(request.id) && isDate(request.date) && isText(request.pick ?? "") && isTexts(request.harms ?? []),
     );
 
-  const isMove = (move) => Array.isArray(move.ids) && move.ids.every(isText) && [move.from, move.to].every(isDate);
+  const isMove = (/** @type {any} */ move) =>
+    Array.isArray(move.ids) && move.ids.every(isText) && [move.from, move.to].every(isDate);
   if (saved.offers)
     school.offers = keep(
       saved.offers,
@@ -102,19 +105,21 @@ export function repair(saved) {
 }
 
 // Are the tests, classes and rule the same, whatever happened to the links?
-function hasSameCalendar(a, b) {
-  const calendar = ({ courses, work, closedDays, settings }) => JSON.stringify([courses, work, closedDays, settings]);
+function hasSameCalendar(/** @type {import("./types.js").School} */ a, /** @type {import("./types.js").School} */ b) {
+  const calendar = (/** @type {import("./types.js").School} */ { courses, work, closedDays, settings }) =>
+    JSON.stringify([courses, work, closedDays, settings]);
   return calendar(a) === calendar(b);
 }
 
 // onSaveFailed is called once if the browser won't keep changes, so nobody finds out after closing it.
-export function createStore(onChange, onSaveFailed = () => {}) {
+export function createStore(/** @type {() => void} */ onChange, onSaveFailed = () => {}) {
   /** @type {any} */
   let school = null; // a School, once one is opened
+  /** @type {import("./types.js").School[]} */
   const past = [];
   let warned = false;
 
-  function remember(old) {
+  function remember(/** @type {import("./types.js").School} */ old) {
     past.push(old);
     if (past.length > UNDO_LIMIT) past.shift();
   }
@@ -163,21 +168,22 @@ export function createStore(onChange, onSaveFailed = () => {}) {
     },
 
     // Every change makes a new school object, so the old one is safe to keep for undo.
-    change(nextSchool) {
+    change(/** @type {import("./types.js").School} */ nextSchool) {
       if (school) remember(school);
       school = nextSchool;
       save();
     },
 
     // For links, answers and requests. Undo is about the calendar, so it skips these.
-    keep(nextSchool) {
+    keep(/** @type {import("./types.js").School} */ nextSchool) {
       school = nextSchool;
       save();
     },
 
     undo() {
-      if (past.length === 0) return;
-      school = keepLinks(past.pop(), school);
+      const before = past.pop();
+      if (!before) return;
+      school = keepLinks(before, school);
       save();
     },
   };

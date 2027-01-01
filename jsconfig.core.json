@@ -1,8 +1,6 @@
 {
   "extends": "./jsconfig.json",
-  "compilerOptions": {
-    "noImplicitAny": true
-  },
+  "compilerOptions": { "noImplicitAny": true },
   "include": [
     "src/dates.js",
     "src/load.js",
@@ -11,6 +9,16 @@
     "src/my-days.js",
     "src/holidays.js",
     "src/requests.js",
-    "src/asks.js"
+    "src/asks.js",
+    "src/jobs.js",
+    "src/weeks.js",
+    "src/words.js",
+    "src/worker.js",
+    "src/csv.js",
+    "src/read-dates.js",
+    "src/store.js",
+    "src/importer.js",
+    "src/students.js",
+    "src/sample.js"
   ]
 }
