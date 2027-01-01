@@ -19,7 +19,8 @@ import { describeChange, plural } from "./words.js";
  * only writes down what it was told, so every action can be tested without a browser.
  * @typedef {{ draw: Function, drawSmoothly: Function, showPanel: Function, previewFor: Function,
  *   previewSelected: Function, clearPreview: () => void, tell: (message: string) => void,
- *   copyText: (text: string) => void, runInBackground: (name: string, options: any[]) => Promise<any> }} Page */
+ *   copyText: (text: string) => void, tellWhile: <Result>(message: string, work: Promise<Result>) => Promise<Result>,
+ *   runInBackground: typeof import("./ui/background.js").runInBackground }} Page */
 
 /** @typedef {import("./types.js").App} App */
 /** @typedef {import("./types.js").View} View */

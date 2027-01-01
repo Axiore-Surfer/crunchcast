@@ -1,6 +1,7 @@
 // Changing the calendar by hand: moving, adding, editing and deleting work.
 
 import { formatDate, isRealDate, monthOf, schoolDays } from "../dates.js";
+import { holidayOn } from "../holidays.js";
 import { groupWork } from "../load.js";
 import { dateProblem, moveWork } from "../suggest.js";
 
@@ -72,18 +73,21 @@ export function editingActions(app, store, page) {
         `${title} deleted`,
       );
     },
-    toggleClosed(/** @type {string} */ day) {
-      const { closedDays } = app.school;
-      const closing = !closedDays.includes(day);
+    toggleClosed: (/** @type {string} */ day) => app.confirmDay(day, app.school.closedDays.includes(day)),
+    // Is there school on this day? A holiday is only used for tests once somebody said so.
+    confirmDay(/** @type {string} */ day, /** @type {boolean} */ isOpen) {
+      const without = (/** @type {string[]} */ days) => days.filter((other) => other !== day);
+      const { closedDays, openDays = [] } = app.school;
       store.change({
         ...app.school,
-        closedDays: closing ? [...closedDays, day] : closedDays.filter((other) => other !== day),
+        closedDays: [...without(closedDays), ...(isOpen ? [] : [day])],
+        openDays: [...without(openDays), ...(isOpen && holidayOn(day) ? [day] : [])],
       });
       const stranded = groupWork(
         app.school.work.filter((item) => item.date === day),
         app.school.courses,
       ).length;
-      if (closing && stranded)
+      if (!isOpen && stranded)
         page.tell(
           `No school that day, so ${stranded === 1 ? "1 piece of work needs" : `${stranded} pieces of work need`} a new date.`,
         );

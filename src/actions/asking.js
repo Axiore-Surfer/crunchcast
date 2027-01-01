@@ -111,9 +111,11 @@ export function askingActions(app, store, page) {
     },
     removeAsk: (/** @type {string} */ number) => store.change(removeStep(app.school, number)),
 
-    // On which weekdays these classes meet. Suggestions keep to those days.
-    setMeetingDays: (/** @type {string[]} */ courses, /** @type {number[]} */ days) =>
-      store.keep(setMeetingDays(app.school, courses, days)),
+    // On which days these classes meet. Suggestions keep to those days.
+    /** @type {App["setMeetingDays"]} */
+    setMeetingDays: (courses, days, kind) => store.keep(setMeetingDays(app.school, courses, days, kind)),
+    /** @type {App["setRotation"]} */
+    setRotation: (rotation) => store.keep({ ...app.school, rotation }),
 
     removeRequests: (/** @type {string} */ date) => store.keep(removeRequests(app.school, date)),
 
@@ -123,12 +125,10 @@ export function askingActions(app, store, page) {
     // lets CrunchCast tell this school's requests from another's.
     prepareShare() {
       const options = { today: app.today, skip: askedIds(app.school) };
-      return app.compute("makeShare", [app.school, options], ({ offers: found, moves }) => {
+      return app.compute("makeShare", app.school, options, ({ offers: found, moves }) => {
         const ideas = ideasToShare(app.school, options.today, options.skip);
         const offers = [...new Map([...ideas, ...found].map((offer) => [offer.id, offer])).values()];
-        const asked = new Set(
-          found.filter((/** @type {Offer} */ offer) => offer.asked).map((/** @type {Offer} */ { id }) => id),
-        );
+        const asked = new Set(found.filter((offer) => offer.asked).map(({ id }) => id));
         store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId() });
         return {
           moves,

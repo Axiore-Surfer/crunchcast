@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { createApp } from "../src/app.js";
 import { answerLink, calendarLink, readCalendar } from "../src/links.js";
 import { stepKey } from "../src/plan.js";
-import { JOBS } from "../src/jobs.js";
+import { runJob } from "../src/jobs.js";
 import { crunchReport } from "../src/load.js";
 import { objectionsIn, votesFor } from "../src/requests.js";
 import { addSampleVotes, readSample } from "../src/sample.js";
@@ -32,7 +32,8 @@ function start() {
     clearPreview: nothing,
     tell: (message) => said.push(message),
     copyText: nothing,
-    runInBackground: async (name, [school, ...options]) => JOBS[name](school, ...options),
+    tellWhile: (message, work) => work,
+    runInBackground: async (name, school, options) => runJob(name, school, options),
   };
   const app = createApp(
     createStore(() => {}),
@@ -43,12 +44,15 @@ function start() {
 }
 const find = (app, title) => app.school.work.find((item) => item.title === title);
 
-test("the planner can follow the votes or not, and sees what each choice leads to", () => {
+test("the planner can follow the votes or not, and sees what each choice leads to", async () => {
   const { app } = start();
-  app.showPlan();
+  await app.showPlan();
   const { choices, steps } = app.openedPlan();
   assert.deepEqual(choices?.following, { left: 36, granted: 22, overruled: 0 });
   assert.deepEqual(choices?.ignoring, { left: 36, granted: 13, overruled: 9 });
+  const [saved] = choices?.saved ?? [];
+  assert.equal(app.school.work.find((item) => item.id === saved.ids[0])?.title, "Still life");
+  assert.deepEqual([saved.instead, saved.to, saved.count], ["2027-02-08", "2027-02-16", 9]);
   // the students of Feb 11 need the time to study, so nothing due then comes forward
   const early = steps.flat().filter(({ from, to }) => ["2027-02-10", "2027-02-11"].includes(from) && to < from);
   assert.equal(early.length, 0);
@@ -57,13 +61,13 @@ test("the planner can follow the votes or not, and sees what each choice leads t
   assert.deepEqual([objection.harms, objection.isSolved], [9, true]);
   const alone = objectionsIn(app.school, [objection.offer.step], app.refusedOffers());
   assert.equal(alone[0].isSolved, false);
-  app.showPlan({ withVotes: false });
+  await app.showPlan({ withVotes: false });
   assert.equal(app.view.plan?.withVotes, false);
 });
 
 test("a change teachers are being asked about stays on the students' calendar", async () => {
   const { app } = start();
-  app.showPlan();
+  await app.showPlan();
   const [step] = app.openedPlan().steps;
   app.askTeachers();
   const shared = await app.prepareShare();
@@ -74,18 +78,18 @@ test("a change teachers are being asked about stays on the students' calendar", 
   assert.equal(calendar?.offers.filter((offer) => offer.asked).length, asked.length);
 });
 
-test("only moving tests later holds for the plan and for the days offered to teachers", () => {
+test("only moving tests later holds for the plan and for the days offered to teachers", async () => {
   const { app } = start();
-  app.showPlan({ laterOnly: true });
+  await app.showPlan({ laterOnly: true });
   app.askTeachers();
   assert.ok(app.school.asks.length > 0);
   for (const ask of app.school.asks) for (const day of [ask.to, ...ask.dates]) assert.ok(day > ask.from);
 });
 
-test("teachers are asked, they answer, and the agreed moves can be made and undone", () => {
+test("teachers are asked, they answer, and the agreed moves can be made and undone", async () => {
   const { app, said, total } = start();
   const before = total();
-  app.showPlan({ withVotes: false });
+  await app.showPlan({ withVotes: false });
   app.askTeachers();
   const links = app.school.asks.map(({ id }) => answerLink("http://x/", { id, reply: "yes" }));
   app.receive(links.join("\n"));
@@ -113,7 +117,7 @@ test("a vote for a change the teachers were asked about never throws their answe
   assert.deepEqual(app.school.asks, asks);
 });
 
-test("a big school is planned in the background, and an answer for an old calendar is dropped", async () => {
+test("plans are made in the background, and an answer for an old calendar is dropped", async () => {
   const { app, said } = start();
   const list = Array.from({ length: 300 }, (_, number) => `X${number}`);
   app.openSchool({ ...app.school, isSample: false, courses: { ...app.school.courses, Choir: list } });

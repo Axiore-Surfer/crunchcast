@@ -1,5 +1,5 @@
-// The slow sums, by name. A big school's run in a background worker, so the page never freezes.
-// A small school's run right away. Both use this list, so the answers are always the same.
+// The slow sums, by name. They run in a background worker, so the page never freezes. Where workers
+// are blocked they run on the page, from this same list, so the answers are always the same.
 
 import { crunchReport } from "./load.js";
 import { findSwap, planDay, planMonth, stepKey } from "./plan.js";
@@ -9,9 +9,38 @@ import { applyStep } from "./suggest.js";
 
 /** @typedef {import("./types.js").School} School */
 /** @typedef {import("./types.js").Step} Step */
+/** @typedef {import("./types.js").Offer} Offer */
+/** @typedef {import("./types.js").OpenMove} OpenMove */
+/** @typedef {keyof typeof JOBS} JobName */
+/** What a job needs, and what it gives back.
+ * @template {JobName} Name
+ * @typedef {Parameters<typeof JOBS[Name]>[1]} JobOptions */
+/**
+ * @template {JobName} Name
+ * @typedef {ReturnType<typeof JOBS[Name]>} JobResult */
+
+// Tests that would have come forward without the students who need the time to study, and where
+// they go now: [{ ids, from, instead, to, count }], where "to" is null if they stay.
+/**
+ * @param {School} school
+ * @param {{ date: string, count: number }[]} wishes
+ * @param {Step[]} ignoring the steps without the votes
+ * @param {Step[]} following the steps with them
+ * @returns {import("./types.js").SavedTest[]}
+ */
+function testsSaved(school, wishes, ignoring, following) {
+  const moves = following.flat();
+  return ignoring.flat().flatMap(({ ids, from, to: instead }) => {
+    const wish = wishes.find(({ date }) => instead < from && datesCounted(school, date).includes(from));
+    const now = moves.find((move) => move.ids.join() === ids.join());
+    if (!wish || (now && now.to < from)) return [];
+    return [{ ids, from, instead, to: now?.to ?? null, count: wish.count }];
+  });
+}
 
 // The plan for a month. If students voted, it also says what each choice leads to, so the planner
-// can compare them: { following, ignoring }, each { left, granted, overruled }, or null without votes.
+// can compare them: { following, ignoring, saved }, or null without votes. The first two are
+// { left, granted, overruled }, and "saved" comes from testsSaved.
 /**
  * @param {School} school
  * @param {{ month: string, today: string, skip: string[], withVotes: boolean }} options
@@ -53,19 +82,35 @@ function planWithVotes(school, { month, today, skip, withVotes }) {
           .reduce(add, 0) + sum(wishes.filter(isRushed)),
     };
   };
+  const result = { following: resultOf(following), ignoring: resultOf(ignoring) };
   return {
     ...(withVotes ? following : ignoring),
-    choices: { following: resultOf(following), ignoring: resultOf(ignoring) },
+    choices: { ...result, saved: testsSaved(school, wishes, ignoring.steps, following.steps) },
   };
 }
 
-/** @type {Record<string, (school: School, ...options: any[]) => any>} */
+// Each job takes the school and its options. "JobName" and the types below come from this list, so
+// a wrong name or option is an error in the type check.
 export const JOBS = {
   planMonth: planWithVotes,
-  planDay: (school, day, options) => ({ steps: planDay(school, day, options) }),
+  /** @type {(school: School, options: { day: string, today: string, skip: string[] }) => { steps: Step[] }} */
+  planDay: (school, { day, ...options }) => ({ steps: planDay(school, day, options) }),
+  /** @type {(school: School, options: { today: string, skip?: string[] }) => { offers: Offer[], moves: OpenMove[] }} */
   makeShare: (school, options) => ({
     offers: [...pendingOffers(school, options.today), ...makeOffers(school, options)],
     moves: openMoves(school, options),
   }),
   findSwap,
 };
+
+/**
+ * @template {JobName} Name
+ * @param {Name} name
+ * @param {School} school
+ * @param {JobOptions<Name>} options
+ * @returns {JobResult<Name>}
+ */
+export function runJob(name, school, options) {
+  const job = /** @type {(school: School, options: JobOptions<Name>) => JobResult<Name>} */ (JOBS[name]);
+  return job(school, options);
+}

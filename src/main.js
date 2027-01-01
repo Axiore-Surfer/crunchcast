@@ -12,7 +12,7 @@ import { clearPreview } from "./ui/calendar.js";
 import { $, $$, h } from "./ui/dom.js";
 import { plural } from "./words.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
-import { copyText, tell } from "./ui/messages.js";
+import { copyText, tell, tellWhile } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected, showPanel } from "./ui/page.js";
 import { setUpSettings } from "./ui/settings.js";
 import { setUpShare } from "./ui/share.js";
@@ -35,6 +35,7 @@ const app = createApp(store, {
   previewSelected,
   clearPreview,
   tell,
+  tellWhile,
   copyText,
   runInBackground,
 });

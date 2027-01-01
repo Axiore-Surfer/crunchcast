@@ -2,12 +2,12 @@
 
 import { askedIds, expectedSchool } from "../asks.js";
 import { monthOf } from "../dates.js";
-import { JOBS } from "../jobs.js";
 import { stepKey } from "../plan.js";
 import { countVotes } from "../requests.js";
 import { applyStep, stepProblem } from "../suggest.js";
 import { plural } from "../words.js";
 
+/** @typedef {import("../types.js").School} School */
 /** @typedef {import("../types.js").Swap} Swap */
 /** @typedef {import("../types.js").App} App */
 /** @typedef {import("../types.js").Offer} Offer */
@@ -15,8 +15,6 @@ import { plural } from "../words.js";
 /** @typedef {import("../types.js").Plan} Plan */
 
 /** @typedef {import("../types.js").Step} Step */
-
-const BIG_SCHOOL = 250; // planning for this many students takes a while
 
 /**
  * @param {App} app
@@ -29,14 +27,14 @@ export function planningActions(app, page) {
       const expected = expectedSchool(app.school);
       const school = laterOnly ? { ...expected, settings: { ...expected.settings, maxEarlier: 0 } } : expected;
       const options = { month: app.view.month, today: app.today, skip: askedIds(app.school), withVotes };
-      return app.compute("planMonth", [school, options], (plan) => app.openPlan({ ...plan, laterOnly, withVotes }));
+      return app.compute("planMonth", school, options, (plan) => app.openPlan({ ...plan, laterOnly, withVotes }));
     },
     // Changes that more students objected to than picked.
     refusedOffers: () => countVotes(app.school, app.today).refused,
     // A plan for one day that is too full or that students asked about.
     lightenDay(/** @type {string} */ day) {
-      const options = { today: app.today, skip: askedIds(app.school) };
-      return app.compute("planDay", [expectedSchool(app.school), day, options], (plan) => {
+      const options = { day, today: app.today, skip: askedIds(app.school) };
+      return app.compute("planDay", expectedSchool(app.school), options, (plan) => {
         app.view.month = monthOf(day);
         app.openPlan({ ...plan, planDay: day });
       });
@@ -58,7 +56,7 @@ export function planningActions(app, page) {
         ids,
         skip: askedIds(app.school),
       };
-      return app.compute("findSwap", [app.school, options], (swap) =>
+      return app.compute("findSwap", app.school, options, (swap) =>
         swap ? app.planTrade(swap) : page.tell("No trade would help more than moving it alone."),
       );
     },
@@ -68,19 +66,25 @@ export function planningActions(app, page) {
       return step.some((move) => move.ids.some((id) => asked.has(id)));
     },
 
-    // Works something out, and then uses it. A big school's sums run in the background. If the
-    // calendar changed in the meantime the answer is for an old one, so it is dropped.
-    async compute(/** @type {string} */ name, /** @type {[any, ...any]} */ options, /** @type {Function} */ use) {
-      if (app.studentCount < BIG_SCHOOL) return use(JOBS[name](...options));
-      const { school } = app;
-      page.tell("Trying dates for the whole school.");
+    // Works something out in the background, and then uses it. If the calendar changed in the
+    // meantime the answer is for an old one, so it is dropped.
+    /**
+     * @template {import("../jobs.js").JobName} Name
+     * @template Result
+     * @param {Name} name
+     * @param {School} school often the one that counts on every teacher saying yes
+     * @param {import("../jobs.js").JobOptions<Name>} options
+     * @param {(result: import("../jobs.js").JobResult<Name>) => Result} use
+     */
+    async compute(name, school, options, use) {
+      const started = app.school;
       let result;
       try {
-        result = await page.runInBackground(name, options);
+        result = await page.tellWhile("Trying dates…", page.runInBackground(name, school, options));
       } catch {
-        return page.tell("That didn't work. Reload the page and try again.");
+        return page.tell("That didn't work. Please try again.");
       }
-      return app.school === school ? use(result) : page.tell("The calendar changed, so try that again.");
+      return app.school === started ? use(result) : page.tell("The calendar changed, so try that again.");
     },
 
     // Every plan counts on a yes from the teachers who were asked.
