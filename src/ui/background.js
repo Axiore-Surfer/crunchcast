@@ -12,9 +12,8 @@ import { runJob } from "../jobs.js";
 let worker = null;
 let hasWorked = false; // did a worker ever answer?
 let isBlocked = false;
-let count = 0;
-/** @type {Map<number, Job>} */
-const waiting = new Map();
+/** @type {Job | null} */
+let current = null; // one job at a time, because only the newest one matters
 
 function runHere(/** @type {Job} */ { name, school, options, resolve, reject }) {
   setTimeout(() => {
@@ -26,30 +25,35 @@ function runHere(/** @type {Job} */ { name, school, options, resolve, reject }) 
   }, 200);
 }
 
-// A worker that never answered is blocked, so the page does its jobs. One that stopped halfway
-// only loses the jobs it had, and the next job starts a new one.
-function handleCrash() {
+// Stops the worker, and hands back the job it had.
+function stop() {
+  const job = current;
   worker?.terminate();
   worker = null;
-  isBlocked = !hasWorked;
-  for (const job of waiting.values()) {
-    if (isBlocked) runHere(job);
-    else job.reject(new Error("The background worker stopped."));
-  }
-  waiting.clear();
+  current = null;
+  return job;
 }
 
 function start() {
-  worker = new Worker(new URL("../worker.js", import.meta.url), { type: "module" });
-  worker.onmessage = ({ data: { id, result, error } }) => {
+  const mine = new Worker(new URL("../worker.js", import.meta.url), { type: "module" });
+  mine.onmessage = ({ data: { result, error } }) => {
+    if (worker !== mine) return;
     hasWorked = true;
-    const job = waiting.get(id);
-    waiting.delete(id);
+    const job = current;
+    current = null;
     if (error) job?.reject(new Error(error));
     else job?.resolve(result);
   };
-  worker.onerror = handleCrash;
-  return worker;
+  // A worker that never answered is blocked, so the page does its job. One that stopped halfway
+  // only loses the job it had, and the next job starts a new one.
+  mine.onerror = () => {
+    if (worker !== mine) return;
+    const job = stop();
+    isBlocked = !hasWorked;
+    if (job && isBlocked) runHere(job);
+    else job?.reject(new Error("The background worker stopped."));
+  };
+  return mine;
 }
 
 /**
@@ -63,14 +67,14 @@ export function runInBackground(name, school, options) {
   return new Promise((resolve, reject) => {
     const job = { name, school, options, resolve, reject };
     if (isBlocked) return runHere(job);
+    if (current) stop()?.reject(new Error("A newer job took its place.")); // nobody is waiting for the old one
     try {
       worker ??= start();
     } catch {
       isBlocked = true;
       return runHere(job);
     }
-    count += 1;
-    waiting.set(count, job);
-    return worker.postMessage({ id: count, name, school, options });
+    current = job;
+    return worker.postMessage({ name, school, options });
   });
 }

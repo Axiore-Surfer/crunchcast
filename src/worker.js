@@ -2,10 +2,10 @@
 
 import { runJob } from "./jobs.js";
 
-onmessage = ({ data: { id, name, school, options } }) => {
+onmessage = ({ data: { name, school, options } }) => {
   try {
-    postMessage({ id, result: runJob(name, school, options) });
+    postMessage({ result: runJob(name, school, options) });
   } catch (error) {
-    postMessage({ id, error: String(error) }); // only this job failed, so the worker keeps going
+    postMessage({ error: String(error) }); // only this job failed, so the worker keeps going
   }
 };
