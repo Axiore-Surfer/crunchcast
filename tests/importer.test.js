@@ -7,6 +7,8 @@ import {
   ALL_SECTIONS,
   CLASS_LIST_FIELDS,
   dateOrder,
+  mayBeHeadings,
+  withKnownHeadings,
   exportWork,
   findType,
   guessLayout,
@@ -632,4 +634,36 @@ test("a time after a date is left out, however it is written", () => {
   ])
     assert.equal(readDate(cleanDate(text), "month", "2027-01-29"), "2027-02-12", text);
   assert.equal(readDate(cleanDate("Feb 12, 2027"), "month", "2026-01-29"), "2027-02-12");
+});
+
+test("an answer for work with no type never changes a title that says it", () => {
+  const rows = parseTable("Assignment,Class,Due\nCells unit test,Bio,2027-02-10\nVocab check,Bio,2027-02-11");
+  const courses = { Bio: ["S1"] };
+  const layout = guessLayout(rows, WORK_FIELDS);
+  const typesWith = (answer) =>
+    importWork(rows, layout, courses, { types: { "": answer }, now: "2027-01-29" }).work.map(({ type }) => type);
+  assert.deepEqual(typesWith("project"), ["test", "project"]);
+  assert.deepEqual(typesWith(SKIP), ["test"]);
+  assert.deepEqual(importWork(rows, layout, courses, { now: "2027-01-29" }).untyped, ["Vocab check"]);
+});
+
+test("periods with a word in front are sections of one course", () => {
+  for (const name of ["Algebra P1", "Algebra Per. 2", "Algebra Period 3", "Algebra - Block 4", "Algebra Section 5"])
+    assert.equal(withoutSection(name), "Algebra", name);
+  assert.equal(withoutSection("Algebra 1"), "Algebra 1"); // another course
+  assert.equal(withoutSection("Group 2"), "Group 2");
+});
+
+test("a heading that would count as a student is noticed", () => {
+  const layout = { headerRow: -1, columns: { student: 0, course: 1 } };
+  const rows = (first) => [first, ["Ana", "Math"], ["Ben", "Math"], ["Cy", "Art"], ["Di", "Art"]];
+  assert.ok(mayBeHeadings(rows(["Pupil", "Monday Block"]), layout));
+  assert.ok(!mayBeHeadings(rows(["Eve", "Art"]), layout));
+  const wide = withKnownHeadings([
+    ["Pupil", "Mon", "Tue"],
+    ["Ana", "Math", "Art"],
+    ["Ben", "Art", "Math"],
+  ]);
+  const { courses } = importClassLists(wide, guessLayout(wide, CLASS_LIST_FIELDS));
+  assert.deepEqual(courses, { Math: ["Ana", "Ben"], Art: ["Ana", "Ben"] });
 });

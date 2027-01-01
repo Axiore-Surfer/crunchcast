@@ -115,11 +115,15 @@ export function crunchDays(studentWork, settings) {
 // A section or period that came from its own column, as in "Biology (6)". See courseIn in importer.js.
 const PERIOD = / \((\w{1,2}|[^()]*\d[^()]*)\)$/;
 
+// "Algebra P1", "Algebra Per. 2" and "Algebra Period 3" are three periods of one course.
+const NAMED_PERIOD = /[\s-]+(?:p|per|pd|period|block|sec|section|hour)[.\s]*\d{1,2}$/i;
+
 // "Math 7A" and "Math-7B" are both the subject "Math". Only an ending that looks like a
 // section counts, one with a number or a single letter, so "AP Biology" stays whole.
 /** @param {string} course */
 export function subjectOf(course) {
   if (PERIOD.test(course)) return course.replace(PERIOD, "");
+  if (NAMED_PERIOD.test(course)) return course.replace(NAMED_PERIOD, "");
   return course.replace(/[\s-]+([a-z]?\d+[a-z]?|[a-z])$/i, "");
 }
 
@@ -129,6 +133,7 @@ export function subjectOf(course) {
 /** @param {string} course */
 export function withoutSection(course) {
   if (PERIOD.test(course)) return course.replace(PERIOD, "");
+  if (NAMED_PERIOD.test(course)) return course.replace(NAMED_PERIOD, "");
   return (
     course.match(/^(.*\d)[\s-]?[a-z]$/i)?.[1] ??
     course.match(/^(.*\d)-\d+$/)?.[1] ??

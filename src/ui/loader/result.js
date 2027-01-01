@@ -9,6 +9,10 @@ import {
   dateOrder,
   findSpareSection,
   importWork,
+  mayBeHeadings,
+  withKnownHeadings,
+  guessLayout,
+  CLASS_LIST_FIELDS,
   sectionsOf,
   SKIP,
 } from "../../importer.js";
@@ -25,7 +29,9 @@ import { nameButton, readLists, rotatingDays, state, STEPS } from "./state.js";
 
 // "Homework" could be any size, so the person says what it counts as.
 function typePicker(/** @type {string} */ name, /** @type {Record<string, string | null>} */ choices) {
-  const label = name ? `Count "${name}" as` : "Count work with no type as";
+  const { untyped = [] } = state.result;
+  const others = untyped.length > 1 ? ` and ${plural(untyped.length - 1, "other")}` : "";
+  const label = name ? `Count "${name}" as` : `"${untyped[0]}"${others} ${others ? "have" : "has"} no type. Count as`;
   // If every title says what it is, like "Ratios test", there is nothing left to ask.
   const isClear = !choices[name] && !state.result.unanswered?.types.includes(name);
   return picker(label, name, choices, ["quiz", "project", "test"], isClear ? "What the title says" : "Choose one");
@@ -81,10 +87,30 @@ function tableQuestions() {
     drawColumns();
     drawResult();
   };
+  const isHeading = state.step === 0 && mayBeHeadings(rows, layout);
   const blanks = countBlanks(rows, layout);
   const spare = state.step === 0 ? findSpareSection(rows, layout) : -1;
   const days = state.step === 0 ? rotatingDays(state.result.meets ?? {}) : 0;
   return [
+    isHeading &&
+      h(
+        "p",
+        { class: "bad-news" },
+        `Is the first row, "${rows[0].filter(Boolean).slice(0, 3).join(", ")}", a heading? It counts as a student now. `,
+        h(
+          "button",
+          {
+            type: "button",
+            class: "link",
+            id: "is-heading",
+            onclick: () => {
+              input.rows = withKnownHeadings(rows);
+              redraw(guessLayout(input.rows, CLASS_LIST_FIELDS));
+            },
+          },
+          "Yes, it's a heading",
+        ),
+      ),
     blanks > 0 &&
       tick(
         "fill-blanks",

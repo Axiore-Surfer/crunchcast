@@ -180,6 +180,28 @@ export function guessLayout(/** @type {string[][]} */ rows, /** @type {Fields} *
   return { headerRow: -1, columns: columnsInOrder(rows, fields) };
 }
 
+// Was a heading read as a student? Nobody else has anything from the first row, though the others
+// share their classes.
+export function mayBeHeadings(/** @type {string[][]} */ rows, /** @type {Layout} */ { headerRow, columns }) {
+  if (headerRow !== -1 || rows.length < 4) return false;
+  const classesIn = (/** @type {string[]} */ row) => row.filter((cell, index) => cell && index !== columns.student);
+  const counts = new Map();
+  for (const cell of rows.slice(1).flatMap(classesIn)) counts.set(cell, (counts.get(cell) ?? 0) + 1);
+  const isShared = [...counts.values()].filter((count) => count > 1).length > counts.size / 2;
+  return isShared && !classesIn(rows[0]).some((cell) => counts.has(cell));
+}
+
+// Gives a table headings we know in place of its own. Classes that come up in more than one
+// column mean one row for each student, with a class under each period.
+export function withKnownHeadings(/** @type {string[][]} */ [first, ...rows]) {
+  const cellsIn = (/** @type {number} */ column) => new Set(rows.map((row) => row[column]).filter(Boolean));
+  const isWide = first.length > 2 && [...cellsIn(2)].some((cell) => cellsIn(1).has(cell));
+  const headings = first.map((cell, index) =>
+    index === 0 ? "Student" : isWide ? `Period ${index}` : index === 1 ? "Class" : cell,
+  );
+  return [headings, ...rows];
+}
+
 // The columns of a table of tests. Headings alone aren't enough, because "Class, Test, Date" and
 // "Subject, What, Due" mean the same. So it looks at what is in the columns too: dates are dates,
 // the school's own classes are classes, and the title is the text that is left.
@@ -572,6 +594,8 @@ export function importWork(
   const work = [];
   const unknownTypes = new Set();
   const unknownClasses = new Set();
+  /** @type {string[]} */
+  const untyped = []; // titles that don't say it, next to an empty type cell
   const unanswered = new Set(); // types no title explains, and nobody chose yet
   const seen = new Set();
 
@@ -590,14 +614,17 @@ export function importWork(
     const typeName = cell("type").toLowerCase();
     const choice = Object.hasOwn(types, typeName) ? types[typeName] : null;
     const byTitle = findType(title);
+    // With a blank cell, a title that says it beats the answer, because that was about the others.
+    const answered = choice === SKIP ? null : (choice ?? byTitle);
     const type = /** @type {import("./types.js").WorkType | null} */ (
-      findType(typeName) ?? (choice === SKIP ? null : (choice ?? byTitle))
+      findType(typeName) ?? (typeName ? answered : (byTitle ?? answered))
     );
     const dateText = cleanDate(cell("date"));
     const date = readDate(dateText, order, now);
     // "" when the cell is blank. Then only titles that don't say it either need an answer.
     if (title && !findType(typeName) && (typeName || !byTitle)) {
       unknownTypes.add(typeName);
+      if (!typeName) untyped.push(title);
       if (!choice && !byTitle) unanswered.add(typeName);
     }
 
@@ -635,6 +662,7 @@ export function importWork(
     work,
     problems,
     unknownTypes: [...unknownTypes],
+    untyped,
     unknownClasses: [...unknownClasses],
     unanswered: {
       types: [...unanswered],
