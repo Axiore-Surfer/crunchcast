@@ -323,3 +323,40 @@ test("a phone that asks about two days in a row counts once in what the teacher 
   const [made] = makeAsks(school, [[{ ids: ["a"], from: "2027-02-10", to: "2027-02-12" }]], SAMPLE_TODAY, describe);
   assert.equal(made.wanted, 4);
 });
+
+test("a move that students voted down is planned around, again and again if it has to be", () => {
+  let seed = 9;
+  const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
+  let changed = 0;
+  for (let round = 0; round < 6; round += 1) {
+    const courses = Object.fromEntries(
+      ["Math", "Art", "Bio", "Gym", "Latin", "Music"].map((name) => [
+        name,
+        Array.from({ length: 24 }, (_, index) => `S${index}`).filter(() => random(3) > 0),
+      ]),
+    );
+    const work = Array.from({ length: 14 }, (_, index) => ({
+      id: `w${index}`,
+      title: `T${index}`,
+      course: Object.keys(courses)[random(6)],
+      type: /** @type {const} */ (["quiz", "project", "test"])[random(3)],
+      date: `2027-02-${String(8 + random(5)).padStart(2, "0")}`,
+    }));
+    const start = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS, shareId: "abc" };
+    // Eight students object to every move of the plan that overloads somebody.
+    const first = planMonth(start, options).steps;
+    const hurtful = first.filter((step) => step.length === 1 && newlyOver(start, [step]).length > 0);
+    const offers = hurtful.map((step, index) => ({ id: `o${index}`, date: step[0].from, step }));
+    let school = addOffers(start, offers);
+    for (let phone = 0; phone < 8; phone += 1) {
+      const harms = offers.map(({ id }) => id);
+      const request = { id: `p${phone}-no`, share: "abc", date: "2027-02-11", pick: OBJECTION, harms };
+      school = addRequest(school, request) ?? school;
+    }
+    const { steps, choices } = planWithVotes(school, { ...options, skip: [], withVotes: true });
+    assert.equal(choices?.following.overruled ?? 0, 0);
+    assert.ok(left(school, steps) <= left(school, []));
+    if (choices && choices.ignoring.overruled > 0) changed += 1; // here the first plan had to be made again
+  }
+  assert.ok(changed > 0, `only ${changed} plans had to change`);
+});
