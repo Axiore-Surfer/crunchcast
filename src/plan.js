@@ -2,12 +2,26 @@
 
 import { addDays, daysBetween, monthOf } from "./dates.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
-import { applyStep, canBringForward, countCrunches, isBetter, moveWork, mustMove, pointsByStudent, rankDates, rateMoves, rateStep, SEARCH_DAYS, shift } from "./suggest.js";
+import {
+  applyStep,
+  canBringForward,
+  countCrunches,
+  isBetter,
+  moveWork,
+  mustMove,
+  pointsByStudent,
+  rankDates,
+  rateMoves,
+  rateStep,
+  SEARCH_DAYS,
+  shift,
+} from "./suggest.js";
 
 /** @typedef {import("./types.js").Effect} Effect */
 /** @typedef {import("./types.js").Move} Move */
 /** @typedef {import("./types.js").School} School */
 /** @typedef {import("./types.js").Step} Step */
+/** @typedef {{ items: import("./types.js").Work[], urgent: boolean, change: number, above: number, to: string, shift: number }} BestMove */
 
 // ---- Single moves ----
 
@@ -23,13 +37,20 @@ import { applyStep, canBringForward, countCrunches, isBetter, moveWork, mustMove
  */
 export function planMoves(school, { month, today, maxMoves = 5, skip = [] }) {
   const moves = [];
-  const movable = new Set(groupWork(school.work, school.courses).filter((items) => items[0].date.startsWith(month)
-    && items[0].date >= today && !items.some((item) => item.fixed || skip.includes(item.id))));
+  const movable = new Set(
+    groupWork(school.work, school.courses).filter(
+      (items) =>
+        items[0].date.startsWith(month) &&
+        items[0].date >= today &&
+        !items.some((item) => item.fixed || skip.includes(item.id)),
+    ),
+  );
   const everyone = pointsByStudent(school);
   const found = new Map(); // work -> its best move, kept until something near it changes
   let plan = school;
 
   while (moves.length < maxMoves) {
+    /** @type {BestMove | null} */
     let best = null;
     for (const items of movable) {
       if (!found.has(items)) found.set(items, bestMove(plan, items, { month, today, everyone }));
@@ -37,14 +58,16 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [] }) {
       if (move && (!best || isBetterMove(move, best))) best = move;
     }
     if (!best) break;
-    const { items, to } = best;
+    const { items, to } = /** @type {BestMove} */ (best);
     const ids = items.map((item) => item.id);
     moves.push({ ids, from: items[0].date, to });
     movable.delete(items); // each test moves once at most
     plan = moveWork(plan, ids, to);
     // Only students in these classes changed, so only tests they take need another look.
     const changed = shiftPoints(everyone, school, items, to);
-    const touched = new Set(Object.keys(school.courses).filter((course) => school.courses[course].some((student) => changed.has(student))));
+    const touched = new Set(
+      Object.keys(school.courses).filter((course) => school.courses[course].some((student) => changed.has(student))),
+    );
     for (const other of movable) if (other.some((item) => touched.has(item.course))) found.delete(other);
   }
   return moves;
@@ -54,9 +77,12 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [] }) {
 function bestMove(school, items, { month, today, everyone }) {
   const from = items[0].date;
   const urgent = mustMove(school, items);
-  const option = rankDates(school, items, today, everyone)
-    .find((choice) => choice.date.startsWith(month) && (urgent || isBetter(choice)));
-  return option ? { items, urgent, change: option.change, above: option.above, to: option.date, shift: shift(from, option) } : null;
+  const option = rankDates(school, items, today, everyone).find(
+    (choice) => choice.date.startsWith(month) && (urgent || isBetter(choice)),
+  );
+  return option
+    ? { items, urgent, change: option.change, above: option.above, to: option.date, shift: shift(from, option) }
+    : null;
 }
 
 // Moves these points in everyone's totals. Returns the students it changed.
@@ -101,10 +127,16 @@ export function findSwap(school, { month, today, ids = null, skip = [] }) {
     const students = new Set(items.flatMap((item) => school.courses[item.course] ?? []));
     return (studentsByDay.get(items[0].date) ?? []).filter((student) => students.has(student)).length;
   };
-  const groups = groupWork(school.work, school.courses).filter((items) => items[0].date > today && !school.closedDays.includes(items[0].date)
-    && !items.some((item) => item.fixed || skip.includes(item.id)));
-  const starts = groups.filter((items) => items[0].date.startsWith(month) && (!ids || items.some((item) => ids.includes(item.id))))
-    .sort((a, b) => overloaded(b) - overloaded(a)).slice(0, SWAP_STARTS);
+  const groups = groupWork(school.work, school.courses).filter(
+    (items) =>
+      items[0].date > today &&
+      !school.closedDays.includes(items[0].date) &&
+      !items.some((item) => item.fixed || skip.includes(item.id)),
+  );
+  const starts = groups
+    .filter((items) => items[0].date.startsWith(month) && (!ids || items.some((item) => ids.includes(item.id))))
+    .sort((a, b) => overloaded(b) - overloaded(a))
+    .slice(0, SWAP_STARTS);
 
   const swaps = [];
   for (const first of starts) {
@@ -113,14 +145,25 @@ export function findSwap(school, { month, today, ids = null, skip = [] }) {
       if (a === b || Math.abs(daysBetween(a, b)) > SEARCH_DAYS) continue;
       const [sooner, later] = [a, b].sort();
       if (!canBringForward(school, later, sooner, today)) continue; // one half always comes forward
-      const { change } = rateMoves(school, [{ items: first, from: a, to: b }, { items: second, from: b, to: a }], everyone);
+      const { change } = rateMoves(
+        school,
+        [
+          { items: first, from: a, to: b },
+          { items: second, from: b, to: a },
+        ],
+        everyone,
+      );
       if (change < 0) swaps.push({ change, pair: [first, second] });
     }
   }
   swaps.sort((a, b) => a.change - b.change);
   for (const { change, pair } of swaps) {
     const alone = pair.map((items) => Math.min(0, rankDates(school, items, today, everyone)[0]?.change ?? 0));
-    const step = pair.map((items, index) => ({ ids: items.map((item) => item.id), from: items[0].date, to: pair[1 - index][0].date }));
+    const step = pair.map((items, index) => ({
+      ids: items.map((item) => item.id),
+      from: items[0].date,
+      to: pair[1 - index][0].date,
+    }));
     if (change < Math.min(...alone)) return { step, change, alone };
   }
   return null;
@@ -145,13 +188,34 @@ export function planMonth(school, { month, today, skip = [] }) {
     const options = { month, today, skip: [...skip, ...idsOf(first)] };
     const greedy = planMoves(start, { ...options, maxMoves: MOST_TESTS - first.length });
     const moves = allStudents(school).length <= SMALL ? improve(start, greedy, options) : greedy;
-    return { swap, steps: [...(swap ? [first] : []), ...moves.map((move) => [move])], left: crunchReport(applyStep(start, moves)).total };
+    return {
+      swap,
+      steps: [...(swap ? [first] : []), ...moves.map((move) => [move])],
+      left: crunchReport(applyStep(start, moves)).total,
+    };
   };
   const swap = findSwap(school, { month, today, skip });
   const plans = [planFrom(null), ...(swap ? [planFrom(swap)] : [])];
   const tests = (plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
-  return { swap: best.swap, steps: best.steps };
+  return { swap: best.swap, steps: allStudents(school).length <= SMALL ? bestFirst(school, best.steps) : best.steps };
+}
+
+// Puts the steps that do the most at the front, so a planner can stop after any of them.
+function bestFirst(school, steps) {
+  const waiting = [...steps];
+  const sorted = [];
+  for (let plan = school; waiting.length > 0;) {
+    const everyone = pointsByStudent(plan);
+    const rated = waiting
+      .map((step) => ({ step, ...rateStep(plan, step, everyone) }))
+      .sort((a, b) => a.change - b.change || a.above - b.above);
+    const [{ step }] = rated;
+    waiting.splice(waiting.indexOf(step), 1);
+    sorted.push(step);
+    plan = applyStep(plan, step);
+  }
+  return sorted;
 }
 
 const idsOf = (step) => step.flatMap((move) => move.ids);
@@ -188,19 +252,27 @@ function improve(school, moves, { month, today, skip }) {
  */
 export function dayOptions(school, date, { today, skip = [], count = 3, withSwap = true }) {
   const counts = (item) => item.date === date || (school.settings.countDayBefore && item.date === addDays(date, -1));
-  const groups = groupWork(school.work.filter(counts), school.courses)
-    .filter((items) => items[0].date > today && !items.some((item) => item.fixed || skip.includes(item.id)));
+  const groups = groupWork(school.work.filter(counts), school.courses).filter(
+    (items) => items[0].date > today && !items.some((item) => item.fixed || skip.includes(item.id)),
+  );
   const everyone = pointsByStudent(school);
-  const steps = groups.map((items) => bestMove(school, items, { month: monthOf(items[0].date), today, everyone })).filter(Boolean)
+  const steps = groups
+    .map((items) => bestMove(school, items, { month: monthOf(items[0].date), today, everyone }))
+    .filter((move) => move !== null)
     .map(({ items, to }) => [{ ids: items.map((item) => item.id), from: items[0].date, to }]);
-  const swap = withSwap ? findSwap(school, { month: monthOf(date), today, ids: groups.flat().map((item) => item.id), skip }) : null;
-  const options = [...steps, ...(swap ? [swap.step] : [])].map((step) => ({ step, ...rateStep(school, step, everyone) }))
+  const swap = withSwap
+    ? findSwap(school, { month: monthOf(date), today, ids: groups.flat().map((item) => item.id), skip })
+    : null;
+  const options = [...steps, ...(swap ? [swap.step] : [])]
+    .map((step) => ({ step, ...rateStep(school, step, everyone) }))
     .filter((option) => option.above < 0)
     .sort((a, b) => a.change - b.change || a.above - b.above);
   const now = overloadedOn(school, date);
   const useful = [];
-  for (const option of options) { // counting the whole school again is slow, so stop when there are enough
-    if (useful.length < count && overloadedOn(applyStep(school, option.step), date) < now + Number(option.change < 0)) useful.push(option);
+  for (const option of options) {
+    // counting the whole school again is slow, so stop when there are enough
+    if (useful.length < count && overloadedOn(applyStep(school, option.step), date) < now + Number(option.change < 0))
+      useful.push(option);
   }
   return useful;
 }
@@ -219,7 +291,12 @@ export function planDay(school, date, { today, skip = [], maxSteps = 3 }) {
   let plan = school;
   while (steps.length < maxSteps && overloadedOn(plan, date) > 0) {
     // One trade is enough to ask for, and looking for more is slow in a big school.
-    const [best] = dayOptions(plan, date, { today, skip: [...skip, ...idsOf(steps.flat())], count: 1, withSwap: steps.length === 0 });
+    const [best] = dayOptions(plan, date, {
+      today,
+      skip: [...skip, ...idsOf(steps.flat())],
+      count: 1,
+      withSwap: steps.length === 0,
+    });
     if (!best) break;
     steps.push(best.step);
     plan = applyStep(plan, best.step);

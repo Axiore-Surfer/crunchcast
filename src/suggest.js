@@ -25,10 +25,12 @@ const NOTICE = 3; // a test never lands less than this many school days from tod
  * @returns {Map<string, Tally>}
  */
 export function pointsByStudent(school) {
-  return new Map([...workByStudent(school)].map(([student, work]) => {
-    const points = pointsByDate(work, school.settings);
-    return [student, { points, crunches: countCrunches(points, school.settings) }];
-  }));
+  return new Map(
+    [...workByStudent(school)].map(([student, work]) => {
+      const points = pointsByDate(work, school.settings);
+      return [student, { points, crunches: countCrunches(points, school.settings) }];
+    }),
+  );
 }
 
 export function countCrunches(points, settings) {
@@ -85,10 +87,10 @@ export function tryDates(school, items, dates, everyone = pointsByStudent(school
     }
   }
   const students = [...ownPoints].map(([student, own]) => {
-    const { points, crunches } = everyone.get(student);
+    const { points, crunches } = /** @type {Tally} */ (everyone.get(student));
     if (!isPlanned) return { own, others: points, crunches, removed: { crunches: 0, above: 0 } };
     const others = new Map(points); // a copy without this work
-    others.set(now.date, others.get(now.date) - own);
+    others.set(now.date, (others.get(now.date) ?? 0) - own);
     return { own, others, crunches, removed: effectOfAdding(others, now, own, settings) };
   });
 
@@ -130,8 +132,10 @@ export function isBetter({ change, above }) {
  * @returns {boolean}
  */
 export function canBringForward(school, from, to, today) {
-  return schoolDaysBetween(from, to, school.closedDays) <= school.settings.maxEarlier
-    && schoolDaysBetween(today, to, school.closedDays) >= NOTICE;
+  return (
+    schoolDaysBetween(from, to, school.closedDays) <= school.settings.maxEarlier &&
+    schoolDaysBetween(today, to, school.closedDays) >= NOTICE
+  );
 }
 
 // School days near the work's date, with three limits:
@@ -158,8 +162,9 @@ export function nearbyDates(school, date, today, isNew = false) {
   const earliest = (...dates) => dates.sort()[0];
   const first = latest(addDays(date, -SEARCH_DAYS), start, date >= today ? addDays(today, 1) : start); // a test can't move to today
   const last = earliest(addDays(date, SEARCH_DAYS), end);
-  return schoolDays(first, last, school.closedDays)
-    .filter((day) => isNew || day >= date || canBringForward(school, date, day, today));
+  return schoolDays(first, last, school.closedDays).filter(
+    (day) => isNew || day >= date || canBringForward(school, date, day, today),
+  );
 }
 
 export function shift(from, option) {
@@ -179,13 +184,17 @@ export function shift(from, option) {
 export function rankDates(school, items, today, everyone) {
   const from = items[0].date;
   const isNew = !school.work.some((item) => item.id === items[0].id);
-  return tryDates(school, items, nearbyDates(school, from, today, isNew), everyone)
-    .sort(compareDates(from));
+  return tryDates(school, items, nearbyDates(school, from, today, isNew), everyone).sort(compareDates(from));
 }
 
 export function compareDates(from) {
-  return (a, b) => a.change - b.change || a.worst - b.worst || a.above - b.above || a.piled - b.piled
-    || shift(from, a) - shift(from, b) || b.date.localeCompare(a.date);
+  return (a, b) =>
+    a.change - b.change ||
+    a.worst - b.worst ||
+    a.above - b.above ||
+    a.piled - b.piled ||
+    shift(from, a) - shift(from, b) ||
+    b.date.localeCompare(a.date);
 }
 
 // Work on a no-school day has to go somewhere, even if no date is better.

@@ -5,14 +5,38 @@ import { h, heading, plural } from "../dom.js";
 import { groupOf } from "./parts.js";
 
 export function studentPanel(app, report) {
-  const days = (report.daysByStudent.get(app.view.student) ?? []).filter(({ date }) => monthOf(date) === app.view.month);
+  const days = (report.daysByStudent.get(app.view.student) ?? []).filter(
+    ({ date }) => monthOf(date) === app.view.month,
+  );
   return [
     heading(`Student ${app.view.student}`, app),
     h("p", {}, days.length ? `${plural(days.length, "crunch day")} this month.` : "No crunch days this month."),
-    days.map((day) => h("section", { class: "reason" },
-      h("h3", {}, `${formatDate(day.date)}: ${day.load} points`),
-      h("ul", {}, day.work.map((item) => h("li", {},
-        h("button", { class: "link", id: `open-${day.date}-${item.id}`, onclick: () => app.selectWork(groupOf(item, app.school)) }, `${item.course}, ${item.title}`),
-        item.date === day.date ? "" : " (day before)"))))),
+    days.map((day) =>
+      h(
+        "section",
+        { class: "reason" },
+        h("h3", {}, `${formatDate(day.date)}: ${day.load} points`),
+        h(
+          "ul",
+          {},
+          day.work.map((item) =>
+            h(
+              "li",
+              {},
+              h(
+                "button",
+                {
+                  class: "link",
+                  id: `open-${day.date}-${item.id}`,
+                  onclick: () => app.selectWork(groupOf(item, app.school)),
+                },
+                `${item.course}, ${item.title}`,
+              ),
+              item.date === day.date ? "" : " (day before)",
+            ),
+          ),
+        ),
+      ),
+    ),
   ];
 }

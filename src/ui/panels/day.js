@@ -1,9 +1,8 @@
 // One day: who is overloaded, and what can be done about it.
 
 import { formatDate, LONG_DATE } from "../../dates.js";
-import { groupWork } from "../../load.js";
+import { classNames, groupWork } from "../../load.js";
 import { requestedDays } from "../../requests.js";
-import { classNames } from "../calendar.js";
 import { h, heading, plural } from "../dom.js";
 
 export function dayPanel(app, report) {
@@ -11,20 +10,74 @@ export function dayPanel(app, report) {
   const students = report.studentsByDay.get(day) ?? [];
   const closed = app.school.closedDays.includes(day);
   const wanted = requestedDays(app.school).find((entry) => entry.date === day)?.count ?? 0;
-  const stranded = closed ? groupWork(app.school.work.filter((item) => item.date === day), app.school.courses) : [];
+  const stranded = closed
+    ? groupWork(
+        app.school.work.filter((item) => item.date === day),
+        app.school.courses,
+      )
+    : [];
   return [
     heading(formatDate(day, LONG_DATE), app),
-    h("p", {}, students.length
-      ? `${plural(students.length, "student")} overloaded${app.school.settings.countDayBefore ? ", counting work due this day and the day before" : ""}.`
-      : "Nobody is overloaded on this day."),
+    h(
+      "p",
+      {},
+      students.length
+        ? `${plural(students.length, "student")} overloaded${app.school.settings.countDayBefore ? ", counting work due this day and the day before" : ""}.`
+        : "Nobody is overloaded on this day.",
+    ),
     wanted > 0 && h("p", { class: "good-news" }, `${plural(wanted, "student")} asked for a lighter day.`),
-    students.length > 0 && h("div", { class: "actions" }, h("button", { id: "lighten-day", class: "main", onclick: () => app.lightenDay(day) }, "Make this day lighter")),
-    stranded.length > 0 && h("section", { class: "reason" }, h("h3", {}, "No school, so these need a new date"),
-      h("ul", {}, stranded.map((items) => h("li", {},
-        h("button", { class: "link", id: `open-${items[0].id}`, onclick: () => app.selectWork(items.map((item) => item.id)) }, `${items[0].title}, ${classNames(items)}`))))),
-    h("div", { class: "codes" }, students.map((student) => h("button", { id: `code-${student}`, onclick: () => app.selectStudent(student) }, student))),
-    h("div", { class: "actions" },
-      !closed && h("button", { id: "try-here", class: students.length ? "" : "main", onclick: () => app.startDraft(day) }, "Try a new test here"),
-      h("button", { id: "toggle-closed", onclick: () => app.toggleClosed(day) }, closed ? "Mark as a school day" : "Mark as no school")),
+    students.length > 0 &&
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { id: "lighten-day", class: "main", onclick: () => app.lightenDay(day) }, "Make this day lighter"),
+      ),
+    stranded.length > 0 &&
+      h(
+        "section",
+        { class: "reason" },
+        h("h3", {}, "No school, so these need a new date"),
+        h(
+          "ul",
+          {},
+          stranded.map((items) =>
+            h(
+              "li",
+              {},
+              h(
+                "button",
+                {
+                  class: "link",
+                  id: `open-${items[0].id}`,
+                  onclick: () => app.selectWork(items.map((item) => item.id)),
+                },
+                `${items[0].title}, ${classNames(items)}`,
+              ),
+            ),
+          ),
+        ),
+      ),
+    h(
+      "div",
+      { class: "codes" },
+      students.map((student) =>
+        h("button", { id: `code-${student}`, onclick: () => app.selectStudent(student) }, student),
+      ),
+    ),
+    h(
+      "div",
+      { class: "actions" },
+      !closed &&
+        h(
+          "button",
+          { id: "try-here", class: students.length ? "" : "main", onclick: () => app.startDraft(day) },
+          "Try a new test here",
+        ),
+      h(
+        "button",
+        { id: "toggle-closed", onclick: () => app.toggleClosed(day) },
+        closed ? "Mark as a school day" : "Mark as no school",
+      ),
+    ),
   ];
 }

@@ -3,14 +3,16 @@
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { findSwap } from "../../plan.js";
 import { suggestDates, tryDates } from "../../suggest.js";
-import { classNames } from "../calendar.js";
 import { $, describeChange, describeEffect, h, heading, plural } from "../dom.js";
 import { dateButtons, describeShift, swapButton, typeOptions } from "./parts.js";
+import { classNames } from "../../load.js";
 
 // The calendar shows a number on every day, so if one that isn't suggested looks better, say why.
 function furtherNote(app, items, options) {
   const from = items[0].date;
-  const visible = monthRows(app.view.month).flat().filter((date) => app.dateProblem(date) === null);
+  const visible = monthRows(app.view.month)
+    .flat()
+    .filter((date) => app.dateProblem(date) === null);
   const [best] = tryDates(app.school, items, visible).sort((a, b) => a.change - b.change);
   if (!best || best.change >= (options[0]?.change ?? 0)) return null;
   const days = plural(schoolDaysBetween(from, best.date, app.school.closedDays), "school day");
@@ -25,36 +27,106 @@ export function workPanel(app) {
   const [first] = items;
   const ids = items.map((item) => item.id);
   const students = new Set(items.flatMap((item) => school.courses[item.course])).size;
-  const options = items.some((item) => item.fixed) ? [] : suggestDates(school, items, app.today)
-    .map((option) => ({ ...option, text: describeEffect(option), shift: describeShift(first.date, option.date, school.closedDays) }));
+  const options = items.some((item) => item.fixed)
+    ? []
+    : suggestDates(school, items, app.today).map((option) => ({
+        ...option,
+        text: describeEffect(option),
+        shift: describeShift(first.date, option.date, school.closedDays),
+      }));
   const isFixed = items.some((item) => item.fixed);
   const note = isFixed || app.view.scope || first.date < app.today ? null : furtherNote(app, items, options);
-  const swap = isFixed || app.view.scope ? null : findSwap(school, { month: monthOf(first.date), today: app.today, ids });
+  const swap =
+    isFixed || app.view.scope ? null : findSwap(school, { month: monthOf(first.date), today: app.today, ids });
   const dateInput = h("input", { type: "date", id: "move-date", value: first.date });
   return [
     heading(first.title, app),
     h("p", { class: "soft" }, `${classNames(items)}. ${formatDate(first.date)}. ${plural(students, "student")}.`),
-    group.length > 1 && h("label", { class: "field" }, "Move",
-      h("select", { id: "class-scope", onchange: (event) => app.setScope(event.target.value) },
-        h("option", { value: "" }, "All classes together"),
-        group.map((item) => h("option", { value: item.id, selected: item.id === app.view.scope }, `Only ${item.course}`)))),
+    group.length > 1 &&
+      h(
+        "label",
+        { class: "field" },
+        "Move",
+        h(
+          "select",
+          { id: "class-scope", onchange: (event) => app.setScope(event.target.value) },
+          h("option", { value: "" }, "All classes together"),
+          group.map((item) =>
+            h("option", { value: item.id, selected: item.id === app.view.scope }, `Only ${item.course}`),
+          ),
+        ),
+      ),
     swap && [h("h3", {}, "Better as a swap"), swapButton(swap, school, () => app.planTrade(swap))],
     isFixed
       ? h("p", {}, "This date is fixed, so CrunchCast won't suggest moving it.")
       : options.length
-        ? [h("h3", {}, swap ? "Or move it alone" : "Better dates within a week"), dateButtons(options, (date) => app.move(ids, date))]
-        : h("p", {}, first.date < app.today ? "This has already happened, so there is nothing to move." : "No date within a week is better, looking only at months with work loaded."),
+        ? [
+            h("h3", {}, swap ? "Or move it alone" : "Better dates within a week"),
+            dateButtons(options, (date) => app.move(ids, date)),
+          ]
+        : h(
+            "p",
+            {},
+            first.date < app.today
+              ? "This has already happened, so there is nothing to move."
+              : "No date within a week is better, looking only at months with work loaded.",
+          ),
     note && h("p", { class: "soft small" }, note),
-    h("details", { class: "more", open: $("#more-options")?.parentElement.open && document.activeElement?.id === "toggle-fixed" }, h("summary", { id: "more-options" }, "More options"),
-      !isFixed && h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.move(ids, dateInput.value); } },
-        h("label", { class: "field" }, "Another date", dateInput), h("button", { id: "move-button" }, "Move")),
-      h("form", { class: "edit", onsubmit: (event) => { event.preventDefault(); const { title, type } = event.target.elements; app.editWork(ids, { title: title.value.trim() || first.title, type: type.value }); } },
-        h("label", { class: "field" }, "Title", h("input", { id: "edit-title", name: "title", value: first.title, required: true })),
-        h("div", { class: "inline" },
-          h("label", { class: "field" }, "Type", h("select", { id: "edit-type", name: "type" }, typeOptions(first.type))),
-          h("button", { id: "save-edit" }, "Save"))),
-      h("div", { class: "actions" },
-        h("button", { id: "toggle-fixed", onclick: () => app.toggleFixed(ids) }, isFixed ? "Let this date move" : "Fix this date"),
-        h("button", { id: "delete-work", onclick: () => app.deleteWork(ids) }, "Delete"))),
+    h(
+      "details",
+      { class: "more", open: $("#more-options")?.parentElement.open && document.activeElement?.id === "toggle-fixed" },
+      h("summary", { id: "more-options" }, "More options"),
+      !isFixed &&
+        h(
+          "form",
+          {
+            class: "inline",
+            onsubmit: (event) => {
+              event.preventDefault();
+              app.move(ids, dateInput.value);
+            },
+          },
+          h("label", { class: "field" }, "Another date", dateInput),
+          h("button", { id: "move-button" }, "Move"),
+        ),
+      h(
+        "form",
+        {
+          class: "edit",
+          onsubmit: (event) => {
+            event.preventDefault();
+            const { title, type } = event.target.elements;
+            app.editWork(ids, { title: title.value.trim() || first.title, type: type.value });
+          },
+        },
+        h(
+          "label",
+          { class: "field" },
+          "Title",
+          h("input", { id: "edit-title", name: "title", value: first.title, required: true }),
+        ),
+        h(
+          "div",
+          { class: "inline" },
+          h(
+            "label",
+            { class: "field" },
+            "Type",
+            h("select", { id: "edit-type", name: "type" }, typeOptions(first.type)),
+          ),
+          h("button", { id: "save-edit" }, "Save"),
+        ),
+      ),
+      h(
+        "div",
+        { class: "actions" },
+        h(
+          "button",
+          { id: "toggle-fixed", onclick: () => app.toggleFixed(ids) },
+          isFixed ? "Let this date move" : "Fix this date",
+        ),
+        h("button", { id: "delete-work", onclick: () => app.deleteWork(ids) }, "Delete"),
+      ),
+    ),
   ];
 }

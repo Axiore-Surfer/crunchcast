@@ -1,138 +1,175 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>CrunchCast</title>
-  <meta name="claude:search" content="A school calendar that shows how many students are overloaded by tests and projects each day. Teachers drag work to another day, see what changes, and get better dates suggested. Month grid over soft gradients with crowded days tinted red, in light or dark. Also called an assessment calendar or test clash checker.">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="See which students a test date would overload, and find a better one.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232a4d88'/%3E%3Cpath d='M3 5h10M3 8h10M3 11h10' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
-  <link rel="stylesheet" href="styles.css">
-</head>
-<body>
-  <header class="wrap">
-    <strong class="brand">CrunchCast</strong>
-    <nav aria-label="Pages">
-      <button id="tab-calendar">Calendar</button>
-      <button id="tab-students">Students</button>
-    </nav>
-    <details id="menu">
-      <summary>School <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-      <div>
-        <button id="open-load">Load your school</button>
-        <button id="open-share">Share with students</button>
-        <button id="export">Download dates</button>
-        <button id="open-settings">Change the rule</button>
-      </div>
-    </details>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <title>CrunchCast</title>
+    <meta
+      name="claude:search"
+      content="A school calendar that shows how many students are overloaded by tests and projects each day. Teachers drag work to another day, see what changes, and get better dates suggested. Month grid over soft gradients with crowded days tinted red, in light or dark. Also called an assessment calendar or test clash checker."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="See which students a test date would overload, and find a better one." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232a4d88'/%3E%3Cpath d='M3 5h10M3 8h10M3 11h10' stroke='%23ffffff' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="wrap">
+      <strong class="brand">CrunchCast</strong>
+      <nav aria-label="Pages">
+        <button id="tab-calendar">Calendar</button>
+        <button id="tab-students">Students</button>
+      </nav>
+      <details id="menu">
+        <summary>
+          School <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </summary>
+        <div>
+          <button id="open-load">Load your school</button>
+          <button id="open-share">Share with students</button>
+          <button id="export">Download dates</button>
+          <button id="save-backup">Save a backup</button>
+          <button id="open-settings">Change the rule</button>
+        </div>
+      </details>
+    </header>
 
-  <div id="calendar-page">
-  <div class="wrap verdict">
-    <div>
-      <h1 id="headline">Loading the calendar</h1>
-      <p id="subline" class="soft"></p>
-      <button id="trade" hidden></button>
+    <div id="calendar-page">
+      <div class="wrap verdict">
+        <div>
+          <h1 id="headline">Loading the calendar</h1>
+          <p id="subline" class="soft"></p>
+          <button id="trade" hidden></button>
+        </div>
+        <div class="actions">
+          <button id="open-asks" hidden></button>
+          <button id="new-test">Try a new test</button>
+          <button id="find-moves" class="main">Find the best moves</button>
+        </div>
+      </div>
+
+      <main class="wrap">
+        <section aria-label="Calendar">
+          <div class="month-bar">
+            <h2 id="month"></h2>
+            <button id="previous" class="icon" aria-label="Previous month">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <button id="next" class="icon" aria-label="Next month">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+            <button id="undo" class="quiet" hidden>Undo</button>
+          </div>
+          <div id="calendar"></div>
+          <p id="rule" class="soft"></p>
+        </section>
+        <aside id="panel" aria-label="Details" hidden></aside>
+      </main>
     </div>
-    <div class="actions">
-      <button id="open-asks" hidden></button>
-      <button id="new-test">Try a new test</button>
-      <button id="find-moves" class="main">Find the best moves</button>
-    </div>
-  </div>
 
-  <main class="wrap">
-    <section aria-label="Calendar">
-      <div class="month-bar">
-        <h2 id="month"></h2>
-        <button id="previous" class="icon" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <button id="next" class="icon" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-        <button id="undo" class="quiet" hidden>Undo</button>
+    <main id="students-page" class="wrap" hidden>
+      <div class="list-bar">
+        <h1>Students</h1>
+        <button id="share-students" class="main">Share with students</button>
+        <input
+          type="search"
+          id="student-search"
+          placeholder="Search by student or class"
+          aria-label="Search by student or class"
+        />
       </div>
-      <div id="calendar"></div>
-      <p id="rule" class="soft"></p>
-    </section>
-    <aside id="panel" aria-label="Details" hidden></aside>
-  </main>
-  </div>
+      <p id="student-count" class="soft" aria-live="polite"></p>
+      <table id="student-table">
+        <thead>
+          <tr>
+            <th><button data-sort="student">Student</button></th>
+            <th class="class-list">Classes</th>
+            <th><button data-sort="classes">Number of classes</button></th>
+            <th><button data-sort="overloaded">Overloaded days</button></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </main>
 
-  <main id="students-page" class="wrap" hidden>
-    <div class="list-bar">
-      <h1>Students</h1>
-      <button id="share-students" class="main">Share with students</button>
-      <input type="search" id="student-search" placeholder="Search by student or class" aria-label="Search by student or class">
-    </div>
-    <p id="student-count" class="soft" aria-live="polite"></p>
-    <table id="student-table">
-      <thead><tr>
-        <th><button data-sort="student">Student</button></th>
-        <th class="class-list">Classes</th>
-        <th><button data-sort="classes">Number of classes</button></th>
-        <th><button data-sort="overloaded">Overloaded days</button></th>
-      </tr></thead>
-      <tbody></tbody>
-    </table>
-  </main>
+    <main id="ask-page" class="wrap" hidden></main>
+    <main id="student-page" class="wrap" hidden></main>
 
-  <main id="ask-page" class="wrap" hidden></main>
-  <main id="student-page" class="wrap" hidden></main>
+    <div id="toast" role="status"></div>
 
-  <div id="toast" role="status"></div>
+    <dialog id="load-dialog" aria-labelledby="load-title">
+      <form id="load-form">
+        <div>
+          <h2 id="load-title"></h2>
+          <p id="load-help" class="soft"></p>
+        </div>
+        <textarea id="paste-box" rows="6" spellcheck="false" aria-labelledby="load-title"></textarea>
+        <label class="file-link"
+          >Or choose a CSV file or a backup
+          <input type="file" id="load-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.json,text/csv"
+        /></label>
+        <div id="load-columns"></div>
+        <div id="load-result" aria-live="polite"></div>
+        <div class="actions">
+          <button class="main" id="load-next"></button>
+          <button type="button" id="keep-lists">Keep my class lists</button>
+          <button type="button" id="load-back">Back</button>
+          <button type="button" class="close-dialog">Cancel</button>
+          <button type="button" id="use-sample" class="quiet">Use the sample school</button>
+        </div>
+      </form>
+    </dialog>
 
-  <dialog id="load-dialog" aria-labelledby="load-title">
-    <form id="load-form">
-      <div>
-        <h2 id="load-title"></h2>
-        <p id="load-help" class="soft"></p>
+    <dialog id="share-dialog" aria-labelledby="share-title">
+      <div class="share">
+        <h2 id="share-title">Share with students</h2>
+        <p>
+          Students open this link, pick their classes, and see which of their own days are overloaded. They can ask for
+          a lighter day without saying who they are.
+        </p>
+        <p class="soft">
+          The link holds your tests, dates and rule. It has no class lists and no student codes. Share it again after
+          dates change.
+        </p>
+        <p id="share-local" class="bad-news" hidden>
+          This page is only on your computer, so the link won't open anywhere else.
+        </p>
+        <div class="actions">
+          <button class="main" id="copy-share">Copy link</button>
+          <a class="button" id="open-student" target="_blank">Open it as a student</a>
+          <button class="close-dialog">Close</button>
+        </div>
+        <button class="link soft" id="show-share-qr">Show a QR code</button>
+        <div id="share-qr" hidden></div>
       </div>
-      <textarea id="paste-box" rows="6" spellcheck="false" aria-labelledby="load-title"></textarea>
-      <label class="file-link">Or choose a CSV file <input type="file" id="load-file" accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv"></label>
-      <div id="load-columns"></div>
-      <div id="load-result" aria-live="polite"></div>
-      <div class="actions">
-        <button class="main" id="load-next"></button>
-        <button type="button" id="load-back">Back</button>
-        <button type="button" class="close-dialog">Cancel</button>
-        <button type="button" id="use-sample" class="quiet">Use the sample school</button>
-      </div>
-    </form>
-  </dialog>
+    </dialog>
 
-  <dialog id="share-dialog" aria-labelledby="share-title">
-    <div class="share">
-      <h2 id="share-title">Share with students</h2>
-      <p>Students open this link, pick their classes, and see which of their own days are overloaded. They can ask for a lighter day without saying who they are.</p>
-      <p class="soft">The link holds your tests, dates and rule. It has no class lists and no student codes. Share it again after dates change.</p>
-      <p id="share-local" class="bad-news" hidden>This page is only on your computer, so the link won't open anywhere else.</p>
-      <div class="actions">
-        <button class="main" id="copy-share">Copy link</button>
-        <a class="button" id="open-student" target="_blank">Open it as a student</a>
-        <button class="close-dialog">Close</button>
-      </div>
-      <div id="share-qr"></div>
-    </div>
-  </dialog>
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <form id="settings-form" method="dialog">
+        <h2 id="settings-title">Change the rule</h2>
+        <p class="soft">How heavy is each kind of work, and how much is too much?</p>
+        <label class="field">Quiz points <input type="number" id="points-quiz" min="0" max="10" required /></label>
+        <label class="field"
+          >Project points <input type="number" id="points-project" min="0" max="10" required
+        /></label>
+        <label class="field">Test points <input type="number" id="points-test" min="0" max="10" required /></label>
+        <label class="field">Most points allowed <input type="number" id="limit" min="1" max="30" required /></label>
+        <label class="field"
+          >Most school days a test may move earlier <input type="number" id="max-earlier" min="0" max="10" required
+        /></label>
+        <label class="tick"><input type="checkbox" id="count-day-before" /> Count work due the day before too</label>
+        <p id="settings-result" class="good-news" aria-live="polite"></p>
+        <button type="button" class="link soft" id="two-tests">Use "at most two tests a day"</button>
+        <div class="actions">
+          <button class="main">Save</button>
+          <button type="button" class="close-dialog">Cancel</button>
+        </div>
+      </form>
+    </dialog>
 
-  <dialog id="settings-dialog" aria-labelledby="settings-title">
-    <form id="settings-form" method="dialog">
-      <h2 id="settings-title">Change the rule</h2>
-      <p class="soft">How heavy is each kind of work, and how much is too much?</p>
-      <label class="field">Quiz points <input type="number" id="points-quiz" min="0" max="10" required></label>
-      <label class="field">Project points <input type="number" id="points-project" min="0" max="10" required></label>
-      <label class="field">Test points <input type="number" id="points-test" min="0" max="10" required></label>
-      <label class="field">Most points allowed <input type="number" id="limit" min="1" max="30" required></label>
-      <label class="field">Most school days a test may move earlier <input type="number" id="max-earlier" min="0" max="10" required></label>
-      <label class="tick"><input type="checkbox" id="count-day-before"> Count work due the day before too</label>
-      <p id="settings-result" class="good-news" aria-live="polite"></p>
-      <button type="button" class="link soft" id="two-tests">Use "at most two tests a day"</button>
-      <div class="actions">
-        <button class="main">Save</button>
-        <button type="button" class="close-dialog">Cancel</button>
-      </div>
-    </form>
-  </dialog>
-
-  <script type="module" src="src/main.js"></script>
-</body>
+    <script type="module" src="src/main.js"></script>
+  </body>
 </html>

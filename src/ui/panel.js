@@ -10,7 +10,14 @@ import { studentPanel } from "./panels/student.js";
 import { workPanel } from "./panels/work.js";
 import { $ } from "./dom.js";
 
-const PANELS = { asks: asksPanel, skipped: skippedPanel, plan: planPanel, workIds: workPanel, day: dayPanel, student: studentPanel };
+const PANELS = {
+  asks: asksPanel,
+  skipped: skippedPanel,
+  plan: planPanel,
+  workIds: workPanel,
+  day: dayPanel,
+  student: studentPanel,
+};
 
 export function drawPanel(app, report) {
   const { view } = app;

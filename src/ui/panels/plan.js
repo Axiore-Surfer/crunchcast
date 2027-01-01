@@ -4,6 +4,7 @@ import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf } from "../../dates.js";
 import { crunchReport } from "../../load.js";
 import { followPlan } from "../../plan.js";
+import { applyStep } from "../../suggest.js";
 import { describeEffect, h, heading, whoIsAffected } from "../dom.js";
 import { describeAlone, describeShift, nameOf } from "./parts.js";
 
@@ -21,43 +22,140 @@ function countFor(school, { planDay, month }) {
   return String(total);
 }
 
+// One bar for each step: the crunch days left if you stop there. Pick one to ask only that far.
+function stopBars(app, scope) {
+  const { plan } = app.view;
+  if (!plan.left) {
+    let school = expectedSchool(app.school);
+    plan.left = [school, ...plan.steps.map((step) => (school = applyStep(school, step)))].map((state) =>
+      Number(countFor(state, scope)),
+    );
+  }
+  const [most] = plan.left;
+  let tests = 0;
+  const bars = plan.steps.map((step, index) => {
+    tests += step.length;
+    const left = plan.left[index + 1];
+    const isOn = plan.chosen.has(step);
+    return h(
+      "button",
+      {
+        id: `stop-${index}`,
+        class: isOn ? "on" : "",
+        "aria-label": `Move ${tests === 1 ? "1 test" : `${tests} tests`}, leaving ${left}`,
+        onclick: () => app.chooseFirst(index + 1),
+      },
+      h("small", {}, String(left)),
+      h("span", { class: "bar", style: `height: ${Math.round((left / most) * 72) + 2}px` }),
+      h("span", {}, String(tests)),
+    );
+  });
+  return h("div", { class: "stop-bars", role: "group", "aria-label": "How many tests to move" }, bars);
+}
+
 function planLine(app, step, index, effect) {
-  const { school, view: { plan } } = app;
+  const {
+    school,
+    view: { plan },
+  } = app;
   const moves = step.flatMap((move) => [
     h("strong", {}, nameOf(move, school)),
-    h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}, ${describeShift(move.from, move.to, school.closedDays)}`),
+    h(
+      "small",
+      {},
+      `${formatDate(move.from)} to ${formatDate(move.to)}, ${describeShift(move.from, move.to, school.closedDays)}`,
+    ),
   ]);
-  return h("li", {}, h("label", {},
-    h("input", { type: "checkbox", id: `move-${index}`, checked: plan.chosen.has(step), onchange: () => app.togglePlanned(step) }),
-    h("span", {}, moves, effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`))));
+  return h(
+    "li",
+    {},
+    h(
+      "label",
+      {},
+      h("input", {
+        type: "checkbox",
+        id: `move-${index}`,
+        checked: plan.chosen.has(step),
+        onchange: () => app.togglePlanned(step),
+      }),
+      h("span", {}, moves, effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`)),
+    ),
+  );
 }
 
 export function planPanel(app) {
   const { plan, month } = app.view;
   const { steps, chosen, swap, planDay, isTrade, laterOnly, counted } = plan;
   const title = heading(isTrade ? "Trade dates" : planDay ? `A lighter ${formatDate(planDay)}` : "Best moves", app);
-  const later = !planDay && !isTrade && h("label", { class: "tick" },
-    h("input", { type: "checkbox", id: "later-only", checked: laterOnly, onchange: (event) => app.showPlan(event.target.checked) }), "Only move tests later");
+  const later =
+    !planDay &&
+    !isTrade &&
+    h(
+      "label",
+      { class: "tick" },
+      h("input", {
+        type: "checkbox",
+        id: "later-only",
+        checked: laterOnly,
+        onchange: (event) => app.showPlan(event.target.checked),
+      }),
+      "Only move tests later",
+    );
   if (steps.length === 0) return [title, later, h("p", {}, nothingHelps(plan))];
 
   const picked = steps.filter((step) => chosen.has(step));
   const { school: after, effects } = followPlan(expectedSchool(app.school), picked);
-  const lines = steps.map((step, index) => ({ moves: step.length, line: planLine(app, step, index, effects.get(step)) }));
+  const lines = steps.map((step, index) => ({
+    moves: step.length,
+    line: planLine(app, step, index, effects.get(step)),
+  }));
   const trades = lines.filter(({ moves }) => moves > 1).map(({ line }) => line);
   const singles = lines.filter(({ moves }) => moves === 1).map(({ line }) => line);
   const tests = picked.flat().length;
   const scope = { planDay, month };
   return [
     title,
-    steps.length > 1 && h("p", { class: "soft" }, "Untick any that won't suit the teacher. After these, look again for more."),
     later,
-    app.school.closedDays.length === 0 && h("p", { class: "bad-news" }, "No holidays are marked yet. Select a day on the calendar to mark it as no school."),
-    h("p", { class: "before-after" }, h("strong", {}, countFor(app.school, scope)), planDay ? " students overloaded now, " : " crunch days now, ", h("strong", {}, countFor(after, scope)), " after"),
-    counted && h("p", { class: "soft" }, "This is on top of the moves you already asked about, as if those teachers say yes."),
-    trades.length > 0 && [!isTrade && h("h3", {}, "Trade dates"), swap && h("p", { class: "soft" }, `${describeAlone(swap.alone)}. Trading does.`), h("ul", { class: "moves" }, trades)],
-    singles.length > 0 && [trades.length > 0 && h("h3", {}, "Then move"), h("ul", { class: "moves" }, singles)],
-    h("div", { class: "actions" },
-      h("button", { class: "main", id: "ask-teachers", disabled: tests === 0, onclick: () => app.askTeachers() }, "Ask the teachers"),
-      h("button", { id: "apply-plan", disabled: tests === 0, onclick: () => app.applyPlan() }, isTrade ? "Make this trade" : tests === 1 ? "Make this move" : `Make these ${tests} moves`)),
+    app.school.closedDays.length === 0 &&
+      h(
+        "p",
+        { class: "bad-news" },
+        "No holidays are marked yet. Select a day on the calendar to mark it as no school.",
+      ),
+    h(
+      "p",
+      { class: "before-after" },
+      h("strong", {}, countFor(app.school, scope)),
+      planDay ? " students overloaded now, " : " crunch days now, ",
+      h("strong", {}, countFor(after, scope)),
+      " after",
+    ),
+    steps.length > 2 && [
+      h("p", { class: "soft" }, "How many tests to move? Each bar is what would be left."),
+      stopBars(app, scope),
+    ],
+    counted &&
+      h("p", { class: "soft" }, "This is on top of the moves you already asked about, as if those teachers say yes."),
+    steps.length > 1 && h("p", { class: "soft" }, "Untick any that won't suit the teacher."),
+    trades.length > 0 && [
+      !isTrade && h("h3", {}, "Trade dates"),
+      swap && h("p", { class: "soft" }, `${describeAlone(swap.alone)}. Trading does.`),
+      h("ul", { class: "moves" }, trades),
+    ],
+    singles.length > 0 && [trades.length > 0 && h("h3", {}, "Move one test"), h("ul", { class: "moves" }, singles)],
+    h(
+      "div",
+      { class: "actions" },
+      h(
+        "button",
+        { class: "main", id: "ask-teachers", disabled: tests === 0, onclick: () => app.askTeachers() },
+        "Ask the teachers",
+      ),
+      h(
+        "button",
+        { id: "apply-plan", disabled: tests === 0, onclick: () => app.applyPlan() },
+        isTrade ? "Make this trade" : tests === 1 ? "Make this move" : `Make these ${tests} moves`,
+      ),
+    ),
   ];
 }

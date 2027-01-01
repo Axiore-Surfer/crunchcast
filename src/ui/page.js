@@ -2,32 +2,42 @@
 
 import { askedIds, askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
-import { allStudents, crunchReport } from "../load.js";
+import { allStudents, classNames, crunchReport } from "../load.js";
 import { findSwap } from "../plan.js";
 import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
-import { classNames, clearPreview, drawCalendar, showPreview } from "./calendar.js";
+import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, describeChange, h, plural } from "./dom.js";
 import { drawPanel } from "./panel.js";
 import { drawStudents } from "./students.js";
 
 // Shows what moving this work to each visible day would do.
 export function previewFor(app, items) {
-  const visible = monthRows(app.view.month).flat().filter((date) => app.dateProblem(date) === null);
+  const visible = monthRows(app.view.month)
+    .flat()
+    .filter((date) => app.dateProblem(date) === null);
   const suggested = suggestDates(app.school, items, app.today).map((option) => option.date);
   const allowed = nearbyDates(app.school, items[0].date, app.today, Boolean(app.view.draft));
-  showPreview(tryDates(app.school, items, visible), { currentDate: app.view.draft ? null : items[0].date, suggested, allowed });
+  showPreview(tryDates(app.school, items, visible), {
+    currentDate: app.view.draft ? null : items[0].date,
+    suggested,
+    allowed,
+  });
 }
 
 export function previewSelected(app) {
   const selected = app.view.draft ? app.draftWork() : app.selectedWork();
-  if (selected.length > 0 && isRealDate(selected[0].date) && !selected.some((item) => item.fixed)) previewFor(app, selected);
+  if (selected.length > 0 && isRealDate(selected[0].date) && !selected.some((item) => item.fixed))
+    previewFor(app, selected);
 }
 
 // The best swap this month, for the line under the headline. It is worked out once for each
 // version of the school, and not at all for a very big one, where it would slow every click.
 const trades = new WeakMap();
 function bestTrade(app) {
-  const { school, view: { month } } = app;
+  const {
+    school,
+    view: { month },
+  } = app;
   if (app.studentCount > 400) return null;
   if (!trades.has(school)) trades.set(school, new Map());
   const found = trades.get(school);
@@ -38,24 +48,45 @@ function bestTrade(app) {
 function drawHeadline(app, report) {
   const inMonth = [...report.studentsByDay].filter(([date]) => monthOf(date) === app.view.month);
   const students = new Set(inMonth.flatMap(([, list]) => list)).size;
-  const worst = inMonth.filter(([date]) => !app.school.closedDays.includes(date)).sort((a, b) => b[1].length - a[1].length)[0];
+  const worst = inMonth
+    .filter(([date]) => !app.school.closedDays.includes(date))
+    .sort((a, b) => b[1].length - a[1].length)[0];
   const month = formatDate(app.view.month + "-01", { month: "long" });
   $("#headline").textContent = students
     ? `${students} of ${report.schoolSize} students are overloaded in ${month}`
     : `Nobody is overloaded in ${month}`;
   const hasWork = app.school.work.some((item) => monthOf(item.date) === app.view.month);
-  const hardest = worst ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} overloaded. ` : "";
+  const hardest = worst
+    ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}. `
+    : "";
   if (!hasWork) $("#headline").textContent = `No work is loaded for ${month}`;
   const swap = students > 0 ? bestTrade(app) : null;
-  $("#subline").replaceChildren(...[
-    !hasWork ? "Use the arrows to find a month with tests." : students ? `${hardest}${matchMedia("(pointer: coarse)").matches ? "Tap" : "Drag or select"} any test to try another date.` : "Every student's load stays within the limit.",
-    app.school.skipped?.length > 0 && h("button", { class: "link", id: "show-skipped", onclick: () => app.showSkipped() }, `${plural(app.school.skipped.length, "row")} could not be read`),
-  ].filter(Boolean).flatMap((part) => [part, " "]));
+  $("#subline").replaceChildren(
+    ...[
+      !hasWork
+        ? "Use the arrows to find a month with tests."
+        : students
+          ? `${hardest}${matchMedia("(pointer: coarse)").matches ? "Tap" : "Drag or select"} any test to try another date.`
+          : "Every student's load stays within the limit.",
+      app.school.skipped?.length > 0 &&
+        h(
+          "button",
+          { class: "link", id: "show-skipped", onclick: () => app.showSkipped() },
+          `${plural(app.school.skipped.length, "row")} could not be read`,
+        ),
+    ]
+      .filter(Boolean)
+      .flatMap((part) => [part, " "]),
+  );
   $("#trade").hidden = !swap;
   if (swap) {
-    const [first, second] = swap.step.map((move) => app.school.work.filter((item) => move.ids.includes(item.id)))
+    const [first, second] = swap.step
+      .map((move) => app.school.work.filter((item) => move.ids.includes(item.id)))
       .map((items) => `${items[0].title} (${classNames(items)})`);
-    $("#trade").replaceChildren(h("span", {}, `If ${first} and ${second} trade dates: `), h("strong", {}, describeChange(swap.change)));
+    $("#trade").replaceChildren(
+      h("span", {}, `If ${first} and ${second} trade dates: `),
+      h("strong", {}, describeChange(swap.change)),
+    );
     $("#trade").onclick = () => app.planTrade(swap);
   }
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
@@ -69,17 +100,24 @@ export function drawSmoothly(app, update = () => draw(app)) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!document.startViewTransition || calm) return update();
   nameWork(true);
-  const mine = document.startViewTransition(() => { update(); nameWork(true); });
+  const mine = document.startViewTransition(() => {
+    update();
+    nameWork(true);
+  });
   transition = mine;
   mine.ready.catch(() => {}); // a newer change skipped this one, which is fine
-  return mine.finished.finally(() => { if (transition === mine) nameWork(false); });
+  return mine.finished.finally(() => {
+    if (transition === mine) nameWork(false);
+  });
 }
 
 // The browser matches old and new positions by these names.
 function nameWork(on) {
   const items = $$("#calendar-page:not([hidden]) :is(.day, .work)");
   if (items.length > 120) return; // too many moving parts would stutter
-  items.forEach((item) => { item.style.viewTransitionName = on ? item.id || `cell-${item.dataset.date}` : ""; });
+  items.forEach((item) => {
+    item.style.viewTransitionName = on ? item.id || `cell-${item.dataset.date}` : "";
+  });
 }
 
 export function draw(app) {
@@ -106,7 +144,9 @@ export function draw(app) {
   // Redrawing replaces buttons, so put the keyboard back: on the same button, or on
   // whatever opened the panel, or on the month.
   if (focusedId && document.activeElement?.id !== focusedId) {
-    const target = [focusedId, app.opener, "find-moves", "previous"].map((id) => document.getElementById(id)).find((element) => element?.offsetParent);
+    const target = [focusedId, app.opener, "find-moves", "previous"]
+      .map((id) => document.getElementById(id))
+      .find((element) => element?.offsetParent);
     target?.focus({ preventScroll: true });
   }
 }
@@ -121,11 +161,14 @@ function drawInboxButton(school) {
     asks.length > 0 && `Answers (${asks.filter((ask) => ask.reply).length} of ${asks.length})`,
     requests > 0 && (asks.length > 0 ? plural(requests, "request") : `${plural(requests, "student")} asked`),
     asks.length + requests === 0 && `Tell people (${moved})`,
-  ].filter(Boolean).join(", ");
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 function drawRule(app) {
   const { limit, points, countDayBefore } = app.school.settings;
   const span = countDayBefore ? "across that day and the day before" : "that day";
-  $("#rule").textContent = `${app.school.isSample ? "This is a sample school set in February 2027, and all students are made up. " : ""}The number on a day is how many students have more than ${limit} points due ${span}. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.`;
+  $("#rule").textContent =
+    `${app.school.isSample ? "This is a sample school set in February 2027, and all students are made up. " : ""}The number on a day is how many students have more than ${limit} points due ${span}. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.`;
 }
