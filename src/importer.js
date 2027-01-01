@@ -254,6 +254,44 @@ export function columnsInOrder(/** @type {string[][]} */ rows, /** @type {Fields
   return Object.fromEntries(Object.keys(fields).map((field, index) => [field, index < width ? index : -1]));
 }
 
+// Some schools keep a grid: a date on every row, a class on every column, and the tests in between.
+// This turns it into the usual list. Any other table is left alone.
+/**
+ * @param {string[][]} rows
+ * @param {string[]} courses the classes this school has
+ * @param {string} [now]
+ */
+export function readGrid(rows, courses, now = today()) {
+  const isDate = (/** @type {string} */ cell = "") =>
+    Boolean(numberDate(cleanDate(cell)) ?? readDate(cleanDate(cell), "month", now));
+  const isMostly = (/** @type {string[]} */ cells, /** @type {(cell: string) => boolean} */ matches) => {
+    const filled = cells.filter(Boolean);
+    return filled.length > 0 && filled.filter(matches).length > filled.length / 2;
+  };
+  const names = new Map(courses.map((course) => [nameKey(course), course]));
+  const isClass = (/** @type {string} */ cell) =>
+    findCourses(cell.toLowerCase(), names).length > 0 || sectionsOf(cell, courses).length > 0;
+  const top = rows.findIndex((row) => row.filter(Boolean).length > 1);
+  if (top === -1) return rows;
+  const width = Math.max(...rows.map((row) => row.length));
+  const turned = Array.from({ length: width }, (_, column) => rows.slice(top).map((row) => row[column] ?? ""));
+  for (const [head, ...lines] of [rows.slice(top), turned]) {
+    const classes = head.slice(1);
+    const dates = lines.map((line) => line[0] ?? "");
+    if (classes.filter(Boolean).length < 2 || !isMostly(classes, isClass) || !isMostly(dates, isDate)) continue;
+    const tests = lines.flatMap((line) =>
+      classes.flatMap((name, index) =>
+        (line[index + 1] ?? "")
+          .split(/\s*[;\n]\s*/)
+          .filter((title) => name && title)
+          .map((title) => [title, name, "", line[0] ?? ""]),
+      ),
+    );
+    return [["title", "class", "type", "date"], ...tests];
+  }
+  return rows;
+}
+
 // Gives each usable row as { row, cells }, where row is its number in the spreadsheet.
 function dataRows(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
   return rows
@@ -271,8 +309,13 @@ function splitStudents(/** @type {string} */ text) {
   return parts.length > 1 && parts.every((part) => /\d/.test(part)) ? parts : [text];
 }
 
-// "Math 7A", "math 7a" and "Math-7A" are the same class. Student codes work the same way.
+// Class names are compared like codes, and "U.S. History" is "US History", and period "01" is "1".
 function nameKey(/** @type {string} */ name) {
+  return codeKey(name.replace(/(?<!\d)\.|\.(?!\d)/g, "").replace(/(?<![\d.])0+(?=\d)/g, ""));
+}
+
+// "S-001" and "s 001" are the same code.
+function codeKey(/** @type {string} */ name) {
   return name
     .toLowerCase()
     .replace(/[()]/g, " ") // "Math 7 (1)" and "Math 7 1" are the same class
@@ -298,6 +341,7 @@ export function sectionsOf(name, courses) {
 export const ALL_SECTIONS = "all sections"; // what the person can choose for a name like "Math 7"
 export const SKIP = "(skip)"; // or for rows they want left out
 
+const MOST_LETTERS = 150; // a longer title wouldn't fit in a link
 const MANY = 0.25; // of a course's students
 
 // The courses that need their section or period in the name, because they have more than one.
@@ -310,7 +354,7 @@ function coursesWithSections(/** @type {string[][]} */ rows, /** @type {Layout} 
   for (const { cells } of dataRows(rows, layout)) {
     const name = cells[layout.columns.course] ?? "";
     const period = cellAt(cells, layout.section);
-    const student = nameKey(studentIn(cells, layout));
+    const student = codeKey(studentIn(cells, layout));
     const list = lists.get(nameKey(name)) ?? { name, periods: new Set(), students: new Map() };
     lists.set(nameKey(name), list);
     const { periods, students } = list;
@@ -393,8 +437,8 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
     const students = splitStudents(typed)
       .filter(Boolean)
       .map((code) => {
-        if (!studentNames.has(nameKey(code))) studentNames.set(nameKey(code), code);
-        return studentNames.get(nameKey(code));
+        if (!studentNames.has(codeKey(code))) studentNames.set(codeKey(code), code);
+        return studentNames.get(codeKey(code));
       });
     const courses = split.has(nameKey(cells[courseColumn] ?? ""))
       ? [courseIn(cells, layout)]
@@ -467,7 +511,7 @@ export function importWork(
 
   for (const { row, cells } of dataRows(rows, layout)) {
     const cell = (/** @type {string} */ field) => cells[layout.columns[field]] ?? "";
-    const title = cell("title");
+    const title = cell("title").slice(0, MOST_LETTERS);
     const className = courseIn(cells, layout).toLowerCase();
     const known = findClasses(cells, layout, courseNames);
     const answer = Object.hasOwn(classes, className) ? classes[className] : null;

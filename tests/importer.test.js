@@ -12,6 +12,7 @@ import {
   guessLayout,
   importClassLists,
   importWork,
+  readGrid,
   readTicks,
   sectionsOf,
   SKIP,
@@ -545,4 +546,35 @@ test("a table with one row per student is read, however it shows the classes", (
   });
   // an email or a name is not a class
   assert.deepEqual(read("Student ID,Name,Email,Class\n1,Ann,a@x.org,Art\n2,Bo,b@x.org,Art"), { Art: ["1", "2"] });
+});
+
+test("a grid of dates and classes becomes a list, and any other table is left alone", () => {
+  const courses = ["Math 7A", "Science 7B", "Art 7"];
+  const down = parseTable("Date,Math 7A,Science 7B\n2/11/2027,Ratios test,\n2/16/2027,,Cells test; Cells quiz");
+  const across = parseTable("Class,2/11/2027,2/16/2027\nMath 7A,Ratios test,\nScience 7B,,Cells test; Cells quiz");
+  for (const table of [down, across]) {
+    const rows = readGrid(table, courses, NOW);
+    const { work, problems } = importWork(
+      rows,
+      guessLayout(rows, WORK_FIELDS),
+      { "Math 7A": ["S1"], "Science 7B": ["S1"] },
+      { order: "month", now: NOW },
+    );
+    assert.deepEqual(work.map(({ title, course, type, date }) => [title, course, type, date]).sort(), [
+      ["Cells quiz", "Science 7B", "quiz", "2027-02-16"],
+      ["Cells test", "Science 7B", "test", "2027-02-16"],
+      ["Ratios test", "Math 7A", "test", "2027-02-11"],
+    ]);
+    assert.deepEqual(problems, []);
+  }
+  const list = parseTable("When,What,For\n2027-02-11,Ratios test,Math 7A\n2027-02-12,Cells test,Science 7B");
+  assert.equal(readGrid(list, courses, NOW), list);
+});
+
+test("period 01 is period 1, and U.S. History is US History", () => {
+  const courses = { "US History (1)": ["S1"] };
+  const rows = parseTable("Title,Class,Section,Type,Date\nUnit test,U.S. History,01,test,2027-02-11");
+  assert.equal(importWork(rows, guessLayout(rows, WORK_FIELDS), courses, { now: NOW }).work.length, 1);
+  const lists = readLists("Student,Class\nS01,Art\nS1,Art");
+  assert.equal(lists.courses.Art.length, 2); // but two student codes stay two students
 });

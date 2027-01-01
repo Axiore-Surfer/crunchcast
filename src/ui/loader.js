@@ -16,6 +16,7 @@ import {
   guessLayout,
   importClassLists,
   importWork,
+  readGrid,
   readTicks,
   sectionsOf,
   SKIP,
@@ -471,7 +472,7 @@ function drawResult() {
 
 function readText(/** @type {string} */ text) {
   const table = parseTable(text);
-  const rows = state.step === 0 ? unstackClasses(readTicks(table)) : table;
+  const rows = state.step === 0 ? unstackClasses(readTicks(table)) : readGrid(table, Object.keys(listedCourses()));
   state.inputs[state.step] = { ...emptyInput(), text, rows, layout: guessLayout(rows, STEPS[state.step].fields) };
   nameButton();
   drawColumns();
