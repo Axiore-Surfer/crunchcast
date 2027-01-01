@@ -52,7 +52,7 @@ export function askingActions(app, store, page) {
       store.keep({ ...addAsks(app.school, asks), told: app.school.told ?? datesNow(app.school) });
     },
     showAsks: () => app.open({ asks: { qr: null } }),
-    showQr(/** @type {string} */ id) {
+    showQr(/** @type {string | null} */ id) {
       app.view.asks = { qr: id };
       page.draw(app);
     },

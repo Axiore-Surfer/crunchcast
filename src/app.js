@@ -17,8 +17,8 @@ import { describeChange, plural } from "./words.js";
 
 /** What the actions need from the page. main.js gives the real one, and the tests give one that
  * only writes down what it was told, so every action can be tested without a browser.
- * @typedef {{ draw: Function, drawSmoothly: Function, showPanel: Function, previewFor: Function,
- *   previewSelected: Function, clearPreview: () => void, tell: (message: string) => void,
+ * @typedef {{ draw: (app: App) => void, drawSmoothly: (app: App) => void, showPanel: (app: App) => void,
+ *   previewFor: (app: App, items: Work[]) => void, previewSelected: (app: App) => void, clearPreview: () => void, tell: (message: string) => void,
  *   copyText: (text: string) => void, tellWhile: <Result>(message: string, work: Promise<Result>) => Promise<Result>,
  *   runInBackground: typeof import("./ui/background.js").runInBackground }} Page */
 
@@ -50,8 +50,7 @@ function firstBusyMonth(/** @type {School} */ school) {
  * @returns {App}
  */
 export function createApp(store, page) {
-  /** @type {any} the actions are added at the end */
-  const app = {
+  const base = {
     get school() {
       return store.school;
     },
@@ -130,8 +129,10 @@ export function createApp(store, page) {
       return allStudents(app.school).length;
     },
   };
+  // The same object, known by its full type. The line that returns it checks that nothing is missing.
+  const app = /** @type {App} */ (/** @type {unknown} */ (base));
   return Object.assign(
-    app,
+    base,
     planningActions(app, page),
     askingActions(app, store, page),
     editingActions(app, store, page),

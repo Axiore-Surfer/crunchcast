@@ -21,6 +21,7 @@ import { plural } from "../words.js";
  * @param {Page} page
  */
 export function planningActions(app, page) {
+  let latest = 0; // the number of the last job somebody asked for
   return {
     // Student votes steer the plan unless "withVotes" is off. The panel compares both.
     showPlan({ laterOnly = false, withVotes = true } = {}) {
@@ -66,8 +67,9 @@ export function planningActions(app, page) {
       return step.some((move) => move.ids.some((id) => asked.has(id)));
     },
 
-    // Works something out in the background, and then uses it. If the calendar changed in the
-    // meantime the answer is for an old one, so it is dropped.
+    // Works something out in the background, and then uses it. The answer is dropped if somebody
+    // asked for something else, opened something or changed the calendar in the meantime, so it
+    // never replaces what they are doing now.
     /**
      * @template {import("../jobs.js").JobName} Name
      * @template Result
@@ -77,14 +79,15 @@ export function planningActions(app, page) {
      * @param {(result: import("../jobs.js").JobResult<Name>) => Result} use
      */
     async compute(name, school, options, use) {
-      const started = app.school;
+      const started = { school: app.school, view: app.view, number: (latest += 1) };
       let result;
       try {
         result = await page.tellWhile("Trying dates…", page.runInBackground(name, school, options));
       } catch {
         return page.tell("That didn't work. Please try again.");
       }
-      return app.school === started ? use(result) : page.tell("The calendar changed, so try that again.");
+      if (started.number !== latest || started.view !== app.view) return undefined;
+      return app.school === started.school ? use(result) : page.tell("The calendar changed, so try that again.");
     },
 
     // Every plan counts on a yes from the teachers who were asked.

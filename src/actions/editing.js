@@ -93,7 +93,7 @@ export function editingActions(app, store, page) {
         );
     },
 
-    startDraft(/** @type {string} */ date) {
+    startDraft(/** @type {string | undefined} */ date) {
       const inMonth = schoolDays(app.view.month + "-01", app.view.month + "-31", app.school.closedDays);
       const firstDay = inMonth.find((day) => day >= app.today) ?? inMonth[0];
       app.open({

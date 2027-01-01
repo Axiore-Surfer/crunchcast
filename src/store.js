@@ -5,6 +5,8 @@ import { isRealDate } from "./dates.js";
 import { DEFAULT_SETTINGS } from "./load.js";
 import { isDayNumber, isRotation } from "./timetable.js";
 
+/** @typedef {import("./types.js").School} School */
+
 export const KEY = "crunchcast-school-v1";
 const UNDO_LIMIT = 50;
 
@@ -85,7 +87,11 @@ export function repair(/** @type {any} */ saved) {
     school.requests = keep(
       saved.requests,
       (request) =>
-        isText(request.id) && isDate(request.date) && isText(request.pick ?? "") && isTexts(request.harms ?? []),
+        isText(request.id) &&
+        isDate(request.date) &&
+        isText(request.pick ?? "") &&
+        (!request.busy || isDate(request.busy)) &&
+        isTexts(request.harms ?? []),
     );
 
   const isMove = (/** @type {any} */ move) =>
@@ -114,21 +120,21 @@ export function repair(/** @type {any} */ saved) {
 }
 
 // Are the tests, classes and rule the same, whatever happened to the links?
-function hasSameCalendar(/** @type {import("./types.js").School} */ a, /** @type {import("./types.js").School} */ b) {
-  const calendar = (/** @type {import("./types.js").School} */ { courses, work, closedDays, settings }) =>
+function hasSameCalendar(/** @type {School} */ a, /** @type {School} */ b) {
+  const calendar = (/** @type {School} */ { courses, work, closedDays, settings }) =>
     JSON.stringify([courses, work, closedDays, settings]);
   return calendar(a) === calendar(b);
 }
 
 // onSaveFailed is called once if the browser won't keep changes, so nobody finds out after closing it.
 export function createStore(/** @type {() => void} */ onChange, onSaveFailed = () => {}) {
-  /** @type {any} */
-  let school = null; // a School, once one is opened
-  /** @type {import("./types.js").School[]} */
+  // Everything but "restore" is only used once a school is open, so this is typed as if it always were.
+  let school = /** @type {School} */ (/** @type {unknown} */ (null));
+  /** @type {School[]} */
   const past = [];
   let warned = false;
 
-  function remember(/** @type {import("./types.js").School} */ old) {
+  function remember(/** @type {School} */ old) {
     past.push(old);
     if (past.length > UNDO_LIMIT) past.shift();
   }
@@ -177,14 +183,14 @@ export function createStore(/** @type {() => void} */ onChange, onSaveFailed = (
     },
 
     // Every change makes a new school object, so the old one is safe to keep for undo.
-    change(/** @type {import("./types.js").School} */ nextSchool) {
+    change(/** @type {School} */ nextSchool) {
       if (school) remember(school);
       school = nextSchool;
       save();
     },
 
     // For links, answers and requests. Undo is about the calendar, so it skips these.
-    keep(/** @type {import("./types.js").School} */ nextSchool) {
+    keep(/** @type {School} */ nextSchool) {
       school = nextSchool;
       save();
     },
