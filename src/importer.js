@@ -48,6 +48,9 @@ export const CLASS_LIST_FIELDS = {
     "course code",
     "class code",
     "section",
+    "classes",
+    "courses",
+    "schedule",
   ],
 };
 export const WORK_FIELDS = {
@@ -82,6 +85,11 @@ const OTHER_HEADINGS = [
   "when",
   "day",
 ];
+// Columns that describe a student, so they never hold a class.
+const ABOUT_STUDENTS =
+  /^(name|.*\bname|surname|.*e-?mail|grade( level)?|year|age|gender|sex|birth.*|dob|homeroom|advisor|advisory|counsell?or|teacher|phone|notes?|status|house|form|tutor.*|parent.*|id|.*\b(id|number|code))$/;
+const TICK = /^(x|✓|✔|1|y|yes|true)$/i;
+const NO_TICK = /^(|-|0|n|no|false)$/i;
 
 // "Section_Number", "Sec #" and "Student Last Name" are ways to write "section" and "last name".
 function headingKey(/** @type {string} */ cell) {
@@ -163,9 +171,52 @@ export function guessLayout(/** @type {string[][]} */ rows, /** @type {Fields} *
     Object.values(columns).filter((position) => position !== -1).length;
   // Below the first row, one matching word could be a coincidence, so ask for two.
   const found = options.find((option) => known(option) >= (option.headerRow === 0 ? 1 : 2));
-  if (found) return found;
+  if (found) return "student" in fields && found.columns.course === -1 ? withSubjects(rows, found) : found;
   if (looksLikeHeadings(rows, fields)) return options[0];
   return { headerRow: -1, columns: columnsInOrder(rows, fields) };
+}
+
+// The columns that could hold classes: everything with a heading that isn't about the student.
+function possibleClasses(/** @type {string[]} */ headings, /** @type {number} */ student) {
+  return [...headings.keys()].filter(
+    (index) => index !== student && headings[index] && !ABOUT_STUDENTS.test(headingKey(headings[index])),
+  );
+}
+
+// "Student, Math, Science" with the classes in the cells is one row per student too. Different
+// students share a class, so a column where nothing ever repeats is something else.
+function withSubjects(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
+  const below = rows.slice(layout.headerRow + 1);
+  const classColumns = possibleClasses(rows[layout.headerRow], layout.columns.student).filter((index) => {
+    const cells = below.map((row) => row[index]).filter(Boolean);
+    return (
+      cells.length > 0 &&
+      cells.every((cell) => /[a-z]/i.test(cell)) &&
+      (cells.length < 4 || new Set(cells).size < cells.length)
+    );
+  });
+  if (classColumns.length < 2) return layout;
+  return { ...layout, wide: true, classColumns, columns: { ...layout.columns, course: classColumns[0] } };
+}
+
+// A table with a tick for every class a student takes: "Student, Math 7A, Art 7" over "S001, x, ".
+// It becomes the usual two columns. Any other table is left alone.
+export function readTicks(/** @type {string[][]} */ rows) {
+  const headerRow = rows.slice(0, ROWS_TO_SEARCH).findIndex((row) => row.filter(Boolean).length > 2);
+  if (headerRow === -1) return rows;
+  const headings = rows[headerRow];
+  const below = rows.slice(headerRow + 1);
+  const { columns } = readHeadings(headerRow, headings, CLASS_LIST_FIELDS);
+  const student = Math.max(columns.student, 0);
+  const classes = possibleClasses(headings, student).filter((index) => {
+    const cells = below.map((row) => row[index] ?? "");
+    return cells.some((cell) => TICK.test(cell)) && cells.every((cell) => TICK.test(cell) || NO_TICK.test(cell));
+  });
+  if (classes.length < 2 || TICK.test(headings[student])) return rows;
+  const pairs = below.flatMap((row) =>
+    classes.filter((index) => TICK.test(row[index] ?? "")).map((index) => [row[student], headings[index]]),
+  );
+  return [["student", "class"], ...pairs];
 }
 
 // Some lists have a column for each class, with its students underneath. The giveaway is
@@ -315,6 +366,17 @@ function findClasses(
   return joined.length > 0 ? joined : findCourses(course, courseNames);
 }
 
+// "Math 7A, Art" in one cell is two classes if the list has one row per student and most rows look
+// like that. Otherwise the comma is part of a name, such as "English, Honors".
+function splitsClasses(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
+  const all = dataRows(rows, layout).map(({ cells }) => cells);
+  const cells = all.map((row) => cellAt(row, layout.columns.course)).filter(Boolean);
+  const students = new Set(all.map((row) => nameKey(studentIn(row, layout))));
+  const lists = cells.filter((cell) => CLASS_SEPARATOR.test(cell)).length;
+  return !layout.wide && students.size === all.length && lists > cells.length / 2;
+}
+const CLASS_SEPARATOR = /\s*[,;|\n]\s*/;
+
 export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
   const { course: courseColumn } = layout.columns;
   const isClassColumn = (/** @type {number} */ column) =>
@@ -322,6 +384,7 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
     (layout.wide && (layout.classColumns ? layout.classColumns.includes(column) : column > courseColumn));
   const { split, merged } =
     layout.section === undefined ? { split: new Set(), merged: [] } : coursesWithSections(rows, layout);
+  const isListed = splitsClasses(rows, layout);
   const problems = [];
   const studentNames = new Map(); // student key -> the first spelling
   const lists = new Map(); // class key -> { name, students }, keeping the first spelling
@@ -335,7 +398,10 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
       });
     const courses = split.has(nameKey(cells[courseColumn] ?? ""))
       ? [courseIn(cells, layout)]
-      : cells.filter((cell, column) => cell !== "" && isClassColumn(column));
+      : cells
+          .filter((_, column) => isClassColumn(column))
+          .flatMap((cell) => (isListed ? cell.split(CLASS_SEPARATOR) : [cell]))
+          .filter(Boolean);
     if (students.length === 0 || courses.length === 0) {
       problems.push(`Row ${row}: needs both a student and a class.`);
       continue;

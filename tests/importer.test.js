@@ -12,6 +12,7 @@ import {
   guessLayout,
   importClassLists,
   importWork,
+  readTicks,
   sectionsOf,
   SKIP,
   unstackClasses,
@@ -522,4 +523,26 @@ test("a column for each class is read, even if no student is in two of them", ()
     "Math 7B": ["S003", "S004"],
   });
   assert.deepEqual(read("S001,Math 7A\nS002,Math 7B"), { "Math 7A": ["S001"], "Math 7B": ["S002"] });
+});
+
+test("a table with one row per student is read, however it shows the classes", () => {
+  const read = (/** @type {string} */ text) => {
+    const rows = unstackClasses(readTicks(parseTable(text)));
+    return importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses;
+  };
+  const expected = { "Math 7A": ["S1", "S2"], "Art 7": ["S1"], "Science 7B": ["S2"] };
+  // a subject in each heading
+  assert.deepEqual(read("Student,Grade,Math,Elective\nS1,7,Math 7A,Art 7\nS2,7,Math 7A,Science 7B"), expected);
+  // a tick under each class
+  assert.deepEqual(read("Student,Grade,Math 7A,Art 7,Science 7B\nS1,7,x,x,\nS2,7,X,,x"), expected);
+  assert.deepEqual(read("Student,Math 7A,Art 7,Science 7B\nS1,Yes,Yes,No\nS2,Yes,No,Yes"), expected);
+  // all of them in one cell
+  assert.deepEqual(read('Student,Classes\nS1,"Math 7A, Art 7"\nS2,"Math 7A; Science 7B"'), expected);
+  // a comma can also be part of a name
+  assert.deepEqual(read('Student,Class\nS1,"English, Honors"\nS1,Art\nS2,Art'), {
+    "English, Honors": ["S1"],
+    Art: ["S1", "S2"],
+  });
+  // an email or a name is not a class
+  assert.deepEqual(read("Student ID,Name,Email,Class\n1,Ann,a@x.org,Art\n2,Bo,b@x.org,Art"), { Art: ["1", "2"] });
 });

@@ -16,6 +16,7 @@ import {
   guessLayout,
   importClassLists,
   importWork,
+  readTicks,
   sectionsOf,
   SKIP,
   unstackClasses,
@@ -27,6 +28,10 @@ import { DEFAULT_SETTINGS, EVERYONE, TWO_TESTS, withEveryone } from "../load.js"
 import { importDays } from "../read-dates.js";
 import { $, h } from "./dom.js";
 import { plural } from "../words.js";
+
+/** @typedef {import("./dom.js").PageEvent} PageEvent */
+/** @typedef {import("../types.js").School} School */
+/** @typedef {import("../types.js").Work} Work */
 
 const STEPS = [
   {
@@ -88,19 +93,25 @@ let state = nothingYet();
 const listedCourses = () =>
   state.keepLists ? state.current.courses : importClassLists(state.inputs[0].rows, state.inputs[0].layout).courses;
 
-function columnLetter(index) {
+/** @returns {string} */
+function columnLetter(/** @type {number} */ index) {
   return index < 26
     ? String.fromCharCode(65 + index)
     : columnLetter(Math.floor(index / 26) - 1) + columnLetter(index % 26);
 }
 
-function columnName(index) {
+function columnName(/** @type {number} */ index) {
   const { rows, layout } = state.inputs[state.step];
   const first = rows[Math.max(layout.headerRow, 0)][index] || "empty";
   return layout.headerRow !== -1 ? first : `Column ${columnLetter(index)} (${first})`;
 }
 
-function tick(id, label, checked, onChange) {
+function tick(
+  /** @type {string} */ id,
+  /** @type {string} */ label,
+  /** @type {boolean} */ checked,
+  /** @type {(checked: boolean) => void} */ onChange,
+) {
   return h(
     "label",
     { class: "tick" },
@@ -134,7 +145,7 @@ function drawColumns() {
       },
     );
   if (rows.length === 0) return $("#load-columns").replaceChildren(...[keepTick].filter(Boolean));
-  const width = Math.max(...rows.slice(0, 50).map((row) => row.length));
+  const width = Math.max(...rows.slice(0, 50).map((/** @type {string[]} */ row) => row.length));
   const isLists = state.step === 0;
 
   const pickers = Object.entries(STEPS[state.step].labels)
@@ -214,11 +225,19 @@ function drawColumns() {
         ),
         isLists &&
           width > 2 &&
-          tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => {
-            layout.wide = checked;
-            delete layout.classColumns;
-            drawResult();
-          }),
+          tick(
+            "is-wide",
+            "Each student is one row, with classes in the columns after the student",
+            layout.wide,
+            (checked) => {
+              layout.wide = checked;
+              delete layout.classColumns;
+              // The classes start right after the student, unless somebody says otherwise.
+              if (checked && layout.columns.course === -1) layout.columns.course = layout.columns.student + 1;
+              drawColumns();
+              drawResult();
+            },
+          ),
       ),
       !isLists &&
         h(
@@ -263,14 +282,14 @@ function rulePicker() {
 }
 
 // "Homework" could be any size, so the person says what it counts as.
-function typePicker(name, choices) {
+function typePicker(/** @type {string} */ name, /** @type {Record<string, string | null>} */ choices) {
   const label = name ? `Count "${name}" as` : "Count work with no type as";
   // If every title says what it is, like "Ratios test", there is nothing left to ask.
   const isClear = !choices[name] && !state.result.unanswered.types.includes(name);
   return picker(label, name, choices, ["quiz", "project", "test"], isClear ? "What the title says" : "Choose one");
 }
 
-function classPicker(name, choices) {
+function classPicker(/** @type {string} */ name, /** @type {Record<string, string | null>} */ choices) {
   const courses = Object.keys(listedCourses())
     .filter((course) => course !== EVERYONE)
     .sort();
@@ -280,6 +299,13 @@ function classPicker(name, choices) {
 }
 
 // Every name needs an answer before anything is loaded, so no row goes missing unnoticed.
+/**
+ * @param {string} label
+ * @param {string} name
+ * @param {Record<string, string | null>} choices
+ * @param {(string | string[])[]} options a value, or a value with its text
+ * @param {string} [placeholder]
+ */
 function picker(label, name, choices, options, placeholder = "Choose one") {
   return h(
     "label",
@@ -307,7 +333,7 @@ function picker(label, name, choices, options, placeholder = "Choose one") {
 // that is already here get a new date?
 function questions() {
   if (state.step === 0 || state.result.work.length === 0) return [];
-  const dates = state.result.work.map((item) => item.date).sort();
+  const dates = state.result.work.map((/** @type {Work} */ item) => item.date).sort();
   const days = holidaysBetween(`${dates[0].slice(0, 7)}-01`, `${dates.at(-1).slice(0, 7)}-31`);
   const changed = state.keepWork ? changedDates(state.current, state.result.work).size : 0;
   return [
@@ -351,7 +377,13 @@ function drawResult() {
       h(
         "p",
         { class: "bad-news" },
-        `Choose a column for: ${missing.map((field) => STEPS[state.step].labels[field].toLowerCase()).join(", ")}.`,
+        `Choose a column for: ${missing
+          .map((field) =>
+            Object.entries(STEPS[state.step].labels)
+              .find(([name]) => name === field)?.[1]
+              .toLowerCase(),
+          )
+          .join(", ")}.`,
       ),
     );
   }
@@ -406,8 +438,8 @@ function drawResult() {
         h(
           "div",
           { class: "pickers" },
-          unknownClasses.slice(0, 40).map((name) => classPicker(name, classes)),
-          unknownTypes.slice(0, 40).map((name) => typePicker(name, types)),
+          unknownClasses.slice(0, 40).map((/** @type {string} */ name) => classPicker(name, classes)),
+          unknownTypes.slice(0, 40).map((/** @type {string} */ name) => typePicker(name, types)),
         ),
       open > 0 &&
         h(
@@ -429,7 +461,7 @@ function drawResult() {
           h(
             "ul",
             {},
-            problems.slice(0, 20).map((text) => h("li", {}, text)),
+            problems.slice(0, 20).map((/** @type {string} */ text) => h("li", {}, text)),
             problems.length > 20 && h("li", {}, `And ${problems.length - 20} more.`),
           ),
         ),
@@ -437,9 +469,9 @@ function drawResult() {
   );
 }
 
-function readText(text) {
+function readText(/** @type {string} */ text) {
   const table = parseTable(text);
-  const rows = state.step === 0 ? unstackClasses(table) : table;
+  const rows = state.step === 0 ? unstackClasses(readTicks(table)) : table;
   state.inputs[state.step] = { ...emptyInput(), text, rows, layout: guessLayout(rows, STEPS[state.step].fields) };
   nameButton();
   drawColumns();
@@ -456,7 +488,7 @@ function nameButton() {
         : STEPS[state.step].next;
 }
 
-function showStep(number) {
+function showStep(/** @type {number} */ number) {
   state.step = number;
   const { title, help, example } = STEPS[state.step];
   $("#load-title").textContent = title;
@@ -473,7 +505,7 @@ function showStep(number) {
   $("#paste-box").focus();
 }
 
-export function openLoader(school) {
+export function openLoader(/** @type {School} */ school) {
   state = nothingYet();
   state.current = school && !school.isSample ? school : null;
   if (state.current) state.rule = "keep";
@@ -481,10 +513,14 @@ export function openLoader(school) {
   showStep(0);
 }
 
-export function setUpLoader({ onLoad, onAdd, onBackup, onSample, download }) {
+/** What main.js does with what was loaded.
+ * @typedef {{ onLoad: (school: School & { skipped: string[] }) => void, onAdd: (result: ReturnType<typeof addToSchool>) => void,
+ *   onBackup: (text: string) => boolean, onSample: () => Promise<void>, download: (name: string, type: string, text: string) => void }} Handlers */
+
+export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, onSample, download }) {
   $("#load-example").onclick = () => download(STEPS[state.step].file, "text/csv", toCsv(STEPS[state.step].table));
-  $("#paste-box").oninput = (event) => readText(event.target.value);
-  $("#load-file").onchange = async (event) => {
+  $("#paste-box").oninput = (/** @type {PageEvent} */ event) => readText(event.target.value);
+  $("#load-file").onchange = async (/** @type {PageEvent} */ event) => {
     const [file] = event.target.files;
     if (!file) return;
     if (/\.json$/i.test(file.name)) {
@@ -511,7 +547,7 @@ export function setUpLoader({ onLoad, onAdd, onBackup, onSample, download }) {
     state.keepWork = true;
     showStep(1);
   };
-  $("#load-form").onsubmit = (event) => {
+  $("#load-form").onsubmit = (/** @type {PageEvent} */ event) => {
     event.preventDefault();
     if (state.step === 0) {
       state.keepLists = false;
@@ -534,7 +570,7 @@ export function setUpLoader({ onLoad, onAdd, onBackup, onSample, download }) {
           : { ...DEFAULT_SETTINGS, ...(state.rule === "two" ? TWO_TESTS : {}) },
       skipped: [
         ...lists.problems.map((text) => `Class lists. ${text}`),
-        ...state.result.problems.map((text) => `Tests. ${text}`),
+        ...state.result.problems.map((/** @type {string} */ text) => `Tests. ${text}`),
       ],
     };
     return state.keepWork
