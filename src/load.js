@@ -129,7 +129,8 @@ export function subjectOf(course) {
 
 // The course without its section, for classes that could sit the very same test: "Math 7A"
 // and "Math 7B" are both "Math 7". A number on its own means another course or grade, so
-// "Algebra 1" and "Algebra 2" stay apart, and so do "English 7" and "English 8".
+// "Algebra 1" and "Algebra 2" stay apart, and so do "English 7" and "English 8". The same goes for
+// "Spanish I" and "Spanish V", and for "AP Physics B" and "AP Physics C".
 /** @param {string} course */
 export function withoutSection(course) {
   if (PERIOD.test(course)) return course.replace(PERIOD, "");
@@ -137,7 +138,7 @@ export function withoutSection(course) {
   return (
     course.match(/^(.*\d)[\s-]?[a-z]$/i)?.[1] ??
     course.match(/^(.*\d)-\d+$/)?.[1] ??
-    course.match(/^(.*\S)[\s-]+[a-z]$/i)?.[1] ??
+    course.match(/^(?!AP )(.*\S)[\s-]+[a-hj-uwyz]$/i)?.[1] ??
     course
   );
 }

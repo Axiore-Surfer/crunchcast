@@ -651,6 +651,8 @@ test("periods with a word in front are sections of one course", () => {
   for (const name of ["Algebra P1", "Algebra Per. 2", "Algebra Period 3", "Algebra - Block 4", "Algebra Section 5"])
     assert.equal(withoutSection(name), "Algebra", name);
   assert.equal(withoutSection("Algebra 1"), "Algebra 1"); // another course
+  for (const name of ["Spanish I", "Spanish V", "AP Physics C"]) assert.equal(withoutSection(name), name);
+  assert.equal(withoutSection("Spanish I B"), "Spanish I");
   assert.equal(withoutSection("Group 2"), "Group 2");
 });
 
