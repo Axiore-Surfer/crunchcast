@@ -83,6 +83,7 @@ export function repair(/** @type {any} */ saved) {
         [null, "yes", "no", "days"].includes(ask.reply),
     );
   }
+  if (!["day", "month"].includes(saved.dateOrder)) delete school.dateOrder;
   if (saved.requests)
     school.requests = keep(
       saved.requests,

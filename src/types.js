@@ -13,9 +13,10 @@
 
 /** Everything that is saved. Courses are class lists: a class name and its student codes. "meets" holds
  * the days a class meets, only for classes that don't meet every day, and "rotation" is for A and B
- * days. See timetable.js. "openDays" are holidays on which this school is open.
+ * days. See timetable.js. "openDays" are holidays on which this school is open, and "dateOrder" says how its
+ * dates are written, so next month's don't need asking about.
  * @typedef {{ courses: Record<string, string[]>, work: Work[], closedDays: string[], settings: Settings,
- *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, rotation?: Rotation | null, openDays?: string[], isSample?: boolean }} School */
+ *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, rotation?: Rotation | null, openDays?: string[], dateOrder?: "day" | "month", isSample?: boolean }} School */
 
 /** One test moving, for all the classes that take it.
  * @typedef {{ ids: string[], from: string, to: string }} Move */
@@ -126,6 +127,7 @@
  *   markTold: () => void,
  *   dateProblem: (date: string) => string | null,
  *   move: (ids: string[], date: string) => void,
+ *   sayLocked: () => void,
  *   startDrag: (ids: string[]) => void,
  *   endDrag: () => void,
  *   drop: (ids: string[], date: string) => void,

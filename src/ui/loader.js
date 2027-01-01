@@ -23,7 +23,8 @@ function readText(/** @type {string} */ text) {
   const rows = state.step === 0 ? unstackClasses(readTicks(table)) : readGrid(table, Object.keys(readLists().courses));
   const layout =
     state.step === 0 ? guessLayout(rows, CLASS_LIST_FIELDS) : guessWorkLayout(rows, Object.keys(readLists().courses));
-  state.inputs[state.step] = { ...emptyInput(), text, rows, layout };
+  const order = state.step === 1 && dateOrder(rows, layout) === "unclear" ? state.current?.dateOrder : undefined;
+  state.inputs[state.step] = { ...emptyInput(), text, rows, layout, order };
   nameButton();
   drawColumns();
   drawResult();
@@ -101,14 +102,15 @@ export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, o
     }
     const lists = readLists();
     const days = rotatingDays(lists.meets);
-    const { rows, layout, order } = state.inputs[1];
-    const closedDays =
-      rows.length > 0 ? [...importDays(state.noSchool, order ?? dateOrder(rows, layout)).days, ...state.holidays] : [];
+    const { rows, layout } = state.inputs[1];
+    const order = state.inputs[1].order ?? dateOrder(rows, layout);
+    const closedDays = rows.length > 0 ? [...importDays(state.noSchool, order).days, ...state.holidays] : [];
     $("#load-dialog").close();
     const loaded = {
       courses: withEveryone(lists.courses, state.result.work),
       work: state.result.work,
       closedDays,
+      ...((order === "day" || order === "month") && { dateOrder: /** @type {"day" | "month"} */ (order) }),
       ...(Object.keys(lists.meets).length > 0 && { meets: lists.meets }),
       ...(days > 0 && { rotation: { days, first: state.firstADay } }),
       settings:

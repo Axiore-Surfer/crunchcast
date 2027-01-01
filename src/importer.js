@@ -679,13 +679,22 @@ export function importWork(
 // Returns { school, added, moved, repeats, dropped }, where dropped counts work whose class is gone.
 /**
  * @param {import("./types.js").School} old
- * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[], settings?: import("./types.js").Settings, meets?: Record<string, number[]>, rotation?: import("./types.js").Rotation | null }} loaded
+ * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[], settings?: import("./types.js").Settings, dateOrder?: "day" | "month", meets?: Record<string, number[]>, rotation?: import("./types.js").Rotation | null }} loaded
  * @param {string} stamp
  * @param {{ updateDates?: boolean }} [options]
  */
 export function addToSchool(
   old,
-  { courses, work, closedDays, skipped, settings = old.settings, meets, rotation = old.rotation },
+  {
+    courses,
+    work,
+    closedDays,
+    skipped,
+    settings = old.settings,
+    meets,
+    rotation = old.rotation,
+    dateOrder: written = old.dateOrder,
+  },
   stamp,
   { updateDates = false } = {},
 ) {
@@ -706,6 +715,7 @@ export function addToSchool(
     ...old,
     settings,
     rotation,
+    ...(written && { dateOrder: written }),
     ...((old.meets || meets) && { meets: { ...old.meets, ...meets } }),
     courses: withEveryone(courses, all),
     work: all,
