@@ -1,5 +1,7 @@
 // Wording that many places share.
 
+import { describeCount } from "./links.js";
+
 export function plural(/** @type {number} */ count, /** @type {string} */ word) {
   const ending = count === 1 ? "" : /(s|x|ch|sh)$/.test(word) ? "es" : "s";
   return `${count} ${word}${ending}`;
@@ -26,6 +28,21 @@ export function whoIsAffected(
   const moved = shifted ? `. For ${plural(shifted, "student")}, the overloaded day only moves` : "";
   if (helped) return `Better for ${plural(helped, "student")}, worse for ${hurt || "nobody"}${moved}`;
   return `${hurt ? `Worse for ${plural(hurt, "student")}` : "Nobody gets more overloaded days"}${moved}`;
+}
+
+// What a question to a teacher must say about the change, good and bad. The message and the page that
+// its link opens both use this, so neither can leave something out.
+export function askEffect(
+  /** @type {Pick<import("./types.js").Ask, "helped" | "hurt" | "shifted" | "together">} */ ask,
+) {
+  const { helped, hurt, shifted = 0, together } = ask;
+  return [
+    helped || hurt
+      ? `Fewer overloaded days for ${describeCount(helped)}, and more for ${describeCount(hurt)}.`
+      : "Students have too much on the old date. This makes that day lighter, without adding overloaded days.",
+    shifted > 0 && `For ${describeCount(shifted)}, the overloaded day only moves to another date.`,
+    together && "This counts on other tests moving too.",
+  ].filter((text) => text !== false);
 }
 
 export const capital = (/** @type {string} */ text) => text.charAt(0).toUpperCase() + text.slice(1);
