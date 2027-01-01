@@ -1,7 +1,7 @@
 // What a student sees after opening the shared calendar. They pick their own classes, which
 // stay on their device, and the same rule the school uses finds their overloaded days.
 
-import { formatDate, monthOf, today, LONG_DATE } from "../dates.js";
+import { addDays, formatDate, monthOf, schoolDays, today, LONG_DATE } from "../dates.js";
 import { describeCount, newId, requestLink } from "../links.js";
 import { crunchDays, EVERYONE } from "../load.js";
 import { OBJECTION, requestId } from "../requests.js";
@@ -12,6 +12,7 @@ import { countWeeks } from "../weeks.js";
 import { plural } from "../words.js";
 
 const KEY = "crunchcast-my-classes";
+const OWN = "own";
 const isText = (value) => typeof value === "string";
 
 // { school's shareId: { phone: random id, classes: [names], requests: { date: { id, pick, work } } } }
@@ -46,7 +47,9 @@ export function drawStudentPage(shared, { copy }) {
   mine.classes = mine.classes.filter((name) => shared.classes.includes(name));
   let isPicking = mine.classes.length === 0;
   let asking = null; // the day being asked about
-  let pick = ""; // the offer they chose for it
+  let pick = ""; // the offer they chose for it, or OWN
+  /** @type {any} */
+  let own = null; // the change they thought of: { item, to }
   const now = shared.isSample ? "" : today(); // the sample is always still ahead
 
   function toggleClass(name, isOn) {
@@ -107,6 +110,7 @@ export function drawStudentPage(shared, { copy }) {
     asking = day.date;
     const old = mine.requests[day.date]?.pick;
     pick = offers.some((offer) => offer.id === old) ? old : ""; // the calendar may have changed since
+    own = null;
     draw();
   }
 
@@ -122,7 +126,9 @@ export function drawStudentPage(shared, { copy }) {
     const harms = offers
       .filter((offer) => offer.date === date && tryOffer(myWork(), offer, settings).adds.length > 0)
       .map((offer) => offer.id);
-    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick, harms })}`;
+    const idea =
+      pick === OWN && own ? { title: own.item.title, course: own.item.course, from: own.item.date, to: own.to } : null;
+    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, own: idea })}`;
   }
 
   function describeOffer({ moves, clears, adds }) {
@@ -158,7 +164,7 @@ export function drawStudentPage(shared, { copy }) {
         h(
           "small",
           {},
-          `Helps ${describeCount(offer.helped)}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}`,
+          `${offer.own ? "A student thought of this. " : ""}Helps ${describeCount(offer.helped)}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}`,
         ),
       ),
     );
@@ -204,10 +210,11 @@ export function drawStudentPage(shared, { copy }) {
               choices.filter(({ result }) => rank(result) > 1).map(offerChoice),
             ),
         ),
+      ownIdea(day),
       h(
         "p",
         {},
-        "Send this to whoever shared the calendar. It says which day, which change you picked, and which would overload you on another day. It doesn't say your name or your classes.",
+        "Send this to whoever shared the calendar. It says which day, which change you picked, and which would overload you on another day. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.",
       ),
       h(
         "div",
@@ -232,6 +239,50 @@ export function drawStudentPage(shared, { copy }) {
         "p",
         { class: "bad-news" },
         `${count} tests and projects in the week of ${formatDate(monday)}. Your school's limit is ${weekLimit}.`,
+      ),
+    );
+  }
+
+  // ---- Suggesting a change ----
+  // None of the offers has to fit. A student can pick one of their tests and a day, see what it
+  // does to them, and everybody else can vote on it once the calendar is shared again.
+
+  function ownIdea(day) {
+    const ideas = day.work.flatMap((item) =>
+      schoolDays(addDays(item.date, -7), addDays(item.date, 7), shared.closedDays)
+        .filter((to) => to !== item.date && to > now)
+        .map((to) => ({ item, to }))
+        .filter((idea) => {
+          const result = tryOffer(myWork(), { date: day.date, moves: [{ test: item.test, to: idea.to }] }, settings);
+          return result.clears && result.adds.length === 0;
+        }),
+    );
+    if (ideas.length === 0) return null;
+    return h(
+      "label",
+      { class: "field" },
+      "Or suggest your own change",
+      h(
+        "select",
+        {
+          id: "own-idea",
+          onchange: (event) => {
+            own = ideas[Number(event.target.value)] ?? null;
+            pick = own ? OWN : "";
+            draw();
+          },
+        },
+        h("option", { value: "" }, "Choose a test and a day that clears this for you"),
+        ideas.map((idea, index) =>
+          h(
+            "option",
+            {
+              value: index,
+              selected: pick === OWN && own?.item.test === idea.item.test && own.to === idea.to,
+            },
+            `${idea.item.title} to ${formatDate(idea.to)}`,
+          ),
+        ),
       ),
     );
   }

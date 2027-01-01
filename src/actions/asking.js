@@ -14,7 +14,7 @@ import {
 import { formatDate } from "../dates.js";
 import { newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
-import { addOffers, addRequest, picksFor, removeRequests } from "../requests.js";
+import { addOffers, addRequest, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
 import { stepProblem } from "../suggest.js";
 import { plural } from "../words.js";
@@ -48,7 +48,7 @@ export function askingActions(app, store, page) {
       let { school } = app;
       let added = 0;
       for (const message of messages) {
-        const next = message.type === "request" ? addRequest(school, message) : addAnswer(school, message);
+        const next = message.type === "request" ? addRequest(school, message, app.today) : addAnswer(school, message);
         if (next) added += 1;
         school = next ?? school;
       }
@@ -97,7 +97,9 @@ export function askingActions(app, store, page) {
     // lets CrunchCast tell this school's requests from another's.
     prepareShare() {
       const options = { today: app.today, skip: askedIds(app.school) };
-      return app.compute("makeOffers", [app.school, options], (offers) => {
+      return app.compute("makeOffers", [app.school, options], (found) => {
+        const ideas = ideasToShare(app.school, options.today, options.skip);
+        const offers = [...new Map([...ideas, ...found].map((offer) => [offer.id, offer])).values()];
         store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId() });
         return offers.map((offer) => ({ ...offer, picks: picksFor(app.school, offer) }));
       });

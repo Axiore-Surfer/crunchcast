@@ -300,6 +300,38 @@ try {
     assert.match(await page.locator(".before-after").innerText(), /36 after/);
   });
 
+  await check("a student's own idea reaches the other students as a change to vote for", async (page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const share = async () => {
+      await page.evaluate(() => document.querySelector("#open-share").click());
+      await page.waitForSelector("#share-dialog[open]");
+      const link = await page.locator("#open-student").getAttribute("href");
+      await page.keyboard.press("Escape");
+      return link;
+    };
+    const student = await page.context().newPage();
+    const open = async (link) => {
+      await student.goto("about:blank");
+      await student.goto(link);
+    };
+    await open(await share());
+    for (const name of ["Art 8", "Math 8A"]) await student.locator(".class-picker label", { hasText: name }).click();
+    await student.click("#show-mine");
+    await student.click("#ask-2027-02-11");
+    const idea = await student
+      .locator("#own-idea option", { hasText: "Still life to Wed, Feb 17" })
+      .getAttribute("value");
+    await student.selectOption("#own-idea", idea);
+    await student.click("#copy-request");
+    const text = await student.evaluate(() => navigator.clipboard.readText());
+    await page.goto(text.match(/http\S+/)[0]);
+    assert.match(await page.locator(".requests").innerText(), /Still life \(Art 8\) to Wed, Feb 17/);
+    await open(await share());
+    await student.click("#ask-2027-02-11");
+    assert.match(await student.locator(".ask-box").innerText(), /A student thought of this/);
+    assert.equal(await student.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  });
+
   await check("a saved school, an ask and another tab don't trip over each other", async (page) => {
     await page.locator(".work", { hasText: "Still life" }).first().click();
     await page.locator("#panel .option").first().click();

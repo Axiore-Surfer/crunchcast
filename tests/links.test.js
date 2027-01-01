@@ -45,7 +45,15 @@ test("a damaged calendar link is refused", async () => {
 
 test("a request names a day and nothing else", () => {
   const link = requestLink(PAGE, { id: "r1", share: "abc", date: "2027-02-11" });
-  assert.deepEqual(readOne(link), { type: "request", id: "r1", share: "abc", date: "2027-02-11", pick: "", harms: [] });
+  assert.deepEqual(readOne(link), {
+    type: "request",
+    id: "r1",
+    share: "abc",
+    date: "2027-02-11",
+    pick: "",
+    harms: [],
+    own: null,
+  });
 });
 
 test("one phone counts once, and another school's requests are refused", () => {

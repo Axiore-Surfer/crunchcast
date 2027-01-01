@@ -7,9 +7,9 @@
 
 import { addDays } from "./dates.js";
 import { newId } from "./links.js";
-import { allStudents, crunchReport } from "./load.js";
+import { allStudents, crunchReport, groupWork } from "./load.js";
 import { dayOptions, stepKey } from "./plan.js";
-import { planProblem, pointsByStudent, rateOneDay } from "./suggest.js";
+import { planProblem, pointsByStudent, rateOneDay, rateStep } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */
@@ -128,17 +128,58 @@ export function countStudents(/** @type {School} */ school) {
   return { asked: count(asksFor(school)), wrote: count(school.requests ?? []) };
 }
 
+// Turns a student's own idea into an offer, so others can vote for it the next time the calendar
+// is shared. Returns null if that test isn't there any more, or the limits don't allow the move.
+/**
+ * @param {School} school
+ * @param {string} date the day they asked about
+ * @param {import("./types.js").OwnIdea} idea
+ * @param {string} today
+ * @returns {Offer | null}
+ */
+function offerFrom(school, date, { title, course, from, to }, today) {
+  const items = groupWork(
+    school.work.filter((item) => item.date === from),
+    school.courses,
+  ).find((group) => group.some((item) => item.title === title && item.course === course));
+  if (!items) return null;
+  const step = [{ ids: items.map((item) => item.id), from, to }];
+  if (planProblem(school, step, today)) return null;
+  const same = (school.offers ?? []).find((offer) => offer.date === date && stepKey(offer.step) === stepKey(step));
+  return same ?? { id: newId().slice(0, 5), date, step, helped: rateStep(school, step).helped, own: true };
+}
+
+const IDEAS_SHARED = 6;
+
+// Students' own ideas that can still be done, most votes first, to share with everybody else.
+/**
+ * @param {School} school
+ * @param {string} today
+ * @param {string[]} skip
+ * @returns {Offer[]}
+ */
+export function ideasToShare(school, today, skip) {
+  return (school.offers ?? [])
+    .filter((offer) => offer.own && !offer.step.some((move) => move.ids.some((id) => skip.includes(id))))
+    .filter((offer) => !planProblem(school, offer.step, today))
+    .sort((a, b) => picksFor(school, b) - picksFor(school, a))
+    .slice(0, IDEAS_SHARED);
+}
+
 // The id of a request is random, and only stops one phone from being counted twice.
 // Returns null if the request came from another school's calendar.
 /**
  * @param {School} school
  * @param {Request & { share: string }} request
+ * @param {string} [today] needed for a student's own idea
  * @returns {School | null}
  */
-export function addRequest(school, { id, share, date, pick, harms }) {
+export function addRequest(school, { id, share, date, pick, harms, own }, today = "") {
   if (!school.shareId || share !== school.shareId) return null;
   const others = (school.requests ?? []).filter((request) => request.id !== id);
-  return { ...school, requests: [...others, { id, date, pick, harms }] };
+  const idea = own && today ? offerFrom(school, date, own, today) : null;
+  const next = idea ? addOffers(school, [idea]) : school;
+  return { ...next, requests: [...others, { id, date, pick: idea?.id ?? pick, harms }] };
 }
 
 // A student whose days are fine now can still object to a change that would overload them.

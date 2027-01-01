@@ -11,9 +11,11 @@ import {
   addOffers,
   addRequest,
   countVotes,
+  ideasToShare,
   makeOffers,
   OBJECTION,
   objectionsOnly,
+  picksFor,
   requestedDays,
   requestId,
   votesFor,
@@ -188,6 +190,29 @@ test("each phone counts once for a change, and a student with no bad days can ob
   assert.equal(countVotes(school, SAMPLE_TODAY).unwanted.size, 1);
   assert.ok(!requestedDays(school).some(({ count }) => count > 1)); // objecting isn't asking
   assert.equal(objectionsOnly({ ...school, requests: school.requests?.slice(2) }, SAMPLE_TODAY)[0].harms, 4);
+});
+
+test("a student's own idea becomes a change others can vote for, if the limits allow it", () => {
+  const item = plain.work.find(({ title }) => title === "Still life");
+  const from = item?.date ?? "";
+  const ask = (/** @type {string} */ phone, /** @type {string} */ to) => ({
+    id: requestId(phone, from),
+    share: "abc",
+    date: from,
+    pick: "",
+    harms: [],
+    own: { title: "Still life", course: "Art 8", from, to },
+  });
+  const start = { ...plain, shareId: "abc" };
+  let school = addRequest(start, ask("p1", "2027-02-16"), SAMPLE_TODAY);
+  school = addRequest(school ?? start, ask("p2", "2027-02-16"), SAMPLE_TODAY) ?? start;
+  assert.equal(school.offers?.length, 1); // the same idea twice is one change with two votes
+  const [idea] = ideasToShare(school, SAMPLE_TODAY, []);
+  assert.deepEqual([idea.own, picksFor(school, idea)], [true, 2]);
+  assert.equal(ideasToShare(school, SAMPLE_TODAY, [item?.id ?? ""]).length, 0); // already asked about
+
+  const refused = addRequest(start, ask("p3", "2027-02-13"), SAMPLE_TODAY); // a Saturday
+  assert.deepEqual([refused?.offers, refused?.requests?.length], [undefined, 1]); // it still counts as asking
 });
 
 test("holidays land on the right dates", () => {

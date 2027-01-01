@@ -72,8 +72,9 @@ export function answerLink(page, { id, reply, dates = [] }) {
  * @param {string} page
  * @param {import("./types.js").Request & { share: string }} request
  */
-export function requestLink(page, { id, share, date, pick = "", harms = [] }) {
-  return `${page}#request=${pack([id, share, date, pick, harms])}`;
+export function requestLink(page, { id, share, date, pick = "", harms = [], own = null }) {
+  const idea = own ? [own.title, own.course, own.from, own.to] : [];
+  return `${page}#request=${pack([id, share, date, pick, harms, idea])}`;
 }
 
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
@@ -106,14 +107,17 @@ const READERS = {
   answer([id, reply, dates]) {
     return isText(id) && REPLIES.includes(reply) && areDates(dates) ? { type: "answer", id, reply, dates } : null;
   },
-  request([id, share, date, pick = "", harms = []]) {
+  request([id, share, date, pick = "", harms = [], idea = []]) {
     const valid =
       [id, share, pick].every(isText) &&
       areDates([date]) &&
       Array.isArray(harms) &&
       harms.length <= 20 &&
-      harms.every(isText);
-    return valid ? { type: "request", id, share, date, pick, harms } : null;
+      harms.every(isText) &&
+      Array.isArray(idea);
+    const [title, course, from, to] = idea;
+    const own = isText(title) && isText(course) && areDates([from, to]) ? { title, course, from, to } : null;
+    return valid ? { type: "request", id, share, date, pick, harms, own } : null;
   },
   ask([id, title, classes, from, to, helped, hurt, swap, dates, together = 0, wanted = 0, picked = 0, near = []]) {
     const valid =
@@ -160,7 +164,7 @@ const TYPES = ["quiz", "project", "test"];
 
 /** A test, and an offer, as the link holds them. See calendarLink.
  * @typedef {[string, number, number, ...number[]]} PackedTest
- * @typedef {[string, number, [number, number][], number?, number?]} PackedOffer */
+ * @typedef {[string, number, [number, number][], number?, number?, number?]} PackedOffer */
 
 // Squeezes bytes smaller, or back again, with the browser's own zip tools.
 /**
@@ -173,7 +177,8 @@ async function zip(bytes, Stream) {
 }
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
-// [id, its day, [[test number, new day], ...], students it helps, students who picked it]. Class lists are left out.
+// [id, its day, [[test number, new day], ...], students it helps, students who picked it, 1 if a
+// student thought of it]. Class lists are left out.
 /**
  * @param {string} page
  * @param {import("./types.js").School} school
@@ -203,12 +208,13 @@ export async function calendarLink(page, { shareId, work, courses, closedDays, s
     rows,
     closedDays,
     [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type]), weekLimit],
-    offers.map(({ id, date, step, helped = 0, picks = 0 }) => [
+    offers.map(({ id, date, step, helped = 0, picks = 0, own }) => [
       id,
       dayOf(date),
       step.map((move) => [numberOf(move), dayOf(move.to)]),
       roughly(helped),
       roughly(picks),
+      own ? 1 : 0,
     ]),
     isSample ? 1 : 0,
   ];
@@ -265,12 +271,13 @@ export async function readCalendar(/** @type {string} */ text) {
         weekLimit,
         maxEarlier: 0,
       },
-      offers: offers.map(([id, day, moves, helped = 0, picks = 0]) => ({
+      offers: offers.map(([id, day, moves, helped = 0, picks = 0, own = 0]) => ({
         id,
         date: dateOf(day),
         moves: moves.map(([test, to]) => ({ test, to: dateOf(to) })),
         helped,
         picks,
+        own: own === 1,
       })),
     };
   } catch {

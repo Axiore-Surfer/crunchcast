@@ -93,9 +93,12 @@ function drawHeadline(app, report) {
       .map((move) => app.school.work.filter((item) => move.ids.includes(item.id)))
       .map((items) => `${items[0].title} (${classNames(items)})`);
     $("#trade").replaceChildren(
-      h("span", {}, `If ${first} and ${second} trade dates: `),
-      h("strong", {}, describeChange(swap.change)),
-      wanted > 0 ? `. ${plural(wanted, "student")} picked this.` : "",
+      h("strong", {}, `Trade two dates: ${describeChange(swap.change)}`),
+      h(
+        "span",
+        {},
+        `${first} and ${second} swap days.${wanted > 0 ? ` ${plural(wanted, "student")} voted for it.` : ""}`,
+      ),
     );
     $("#trade").onclick = () => app.planTrade(swap);
   }
