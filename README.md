@@ -35,9 +35,9 @@ It opens with a made-up sample school of 120 students, some of whom have voted. 
 - **Drag any work** to another day, or tap it on a phone and pick one. The same test for several classes moves together, or you can pick one class. While you hold it, every day shows how many overloaded days that move would add or remove.
 - **Select any work** to get up to three better dates.
 - **Find better dates** for the month. In the sample, moving 7 tests can take 189 overloaded days to 36. A bar chart shows what is left after each one, so you can choose how many teachers to bother. Untick any move that won't suit one.
-- **Trade two dates.** The best trade is the first thing on the page. Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 overloaded days at best. Trading their dates saves 25. Without a trade, moving seven tests leaves 41 overloaded days. With it, 36.
-- **Let students vote.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and picks the change they want from up to five. If none fits, they can suggest one that others can vote for after the next share. They can also object to a change that would overload them. The request never says who asked.
-- **Let the votes shape the plan.** What students picked goes in first, and the rest is planned around it. Sometimes that costs something: in the sample, following the votes leaves 43 overloaded days, and ignoring them leaves 36. The page puts both side by side, and the planner decides. The rules are in [`src/votes.js`](src/votes.js): a change needs five votes to count, a phone counts once, and a change that would overload more voters than picked it is left out, unless the rest of the plan takes that problem away.
+- **Trade two dates.** The best trade is the first thing on the page, and a picture shows the two tests crossing over. Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 overloaded days at best. Trading their dates saves 25. Without a trade, moving seven tests leaves 41 overloaded days. With it, 36.
+- **Let students vote.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and picks the change they want from up to five. If none fits, they can suggest one that others can vote for after the next share. They can also object to a change that would overload them, or tick **I have a game, show or trip** when it would move one of their own tests to a day like that. No test calendar knows about those evenings. The request never says who asked.
+- **Let the votes shape the plan.** What students picked goes in first, and the rest is planned around it. Sometimes that costs something: in the sample, following the votes leaves 43 overloaded days, and ignoring them leaves 36. The page puts both side by side, and the planner decides. The rules are in [`src/votes.js`](src/votes.js): a change needs five votes to count, a phone counts once, and a change that more voters are against than for is left out. If they are against it because it would overload them, it can come back when the rest of the plan takes that problem away. A game or a show stays a reason. In the sample, the best single move puts an art test on a Monday when seven of its students have one, so the plan uses another day.
 - **Collect many requests at once.** Students can put theirs in a form or sheet your school already uses. Copy the column and paste it in one go.
 - **Ask the teachers.** Every planned move becomes a link or a QR code. The teacher sees what else their students have due around both dates, how many it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. A date a teacher agreed to is never moved again by a later plan. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
 - **Add a test** for one or more classes before announcing it.
@@ -65,6 +65,20 @@ At Wootton, teachers had a shared calendar for this, and the article above says 
 ## How it works
 
 Work has points: quiz 1, project 2, test 3. A student's load is the points due today plus the points due yesterday. If something is due and the load is above 4, that is an **overloaded day**. The day before counts because rest between tests matters: in [a study of AP exams](https://www.nber.org/papers/w18436), students with ten days between two exams passed both about 8% more often than students with one day. The exact points and the limit are a starting guess that a school can change, not a research result. Friday's work doesn't count toward Monday, because the weekend is time to catch up. A school that only limits one day at a time can switch the day before off. For "at most two tests a day", choose that in the same window. The choice matters: in the sample, 6 students break that looser rule, and 106 are overloaded once the day before counts.
+
+So is a plan only good because of the points we picked? Here is the sample's plan, made once with the usual rule and then counted with others ([tested](tests/suggest.test.js)):
+
+| If the rule were | Overloaded days now | After the same seven moves |
+| --- | --- | --- |
+| Above 4 points in two days (the usual rule) | 189 | 36 |
+| Above 3 points in two days | 230 | 144 |
+| Above 5 points in two days | 124 | 9 |
+| Projects count as much as tests | 217 | 90 |
+| At most two pieces of work in two days, of any kind | 25 | 0 |
+| Above 4 points in one day | 44 | 15 |
+| At most two tests a day | 6 | 0 |
+
+The moves help under every one of them, and a plan made for a school's own rule does better still. This is one made-up school, so it shows that the idea holds up, not what a real school would get.
 
 To rate a date, CrunchCast lifts the work out of the calendar and puts it down there, for every student in that class ([`src/suggest.js`](src/suggest.js)). A move can only change four days for a student: the old date, the new date and the day after each. Checking just those four is what keeps it quick. A test compares this shortcut with a full recount on random schools. The best date has the fewest overloaded days. Ties go to the date that is kindest to the student who has it worst, then to the one that leaves the fewest points over the limit, then to the one that piles least on students who are already overloaded, then to the one closest to the teacher's choice, and then to the later date.
 
@@ -102,7 +116,7 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 | `src/links.js` | Packs a question, an answer, a request or a calendar into a link, and checks what comes back |
 | `src/asks.js` | Keeps track of questions to teachers, and decides what to do with the answers |
 | `src/requests.js` | Counts what students ask for, vote for and suggest |
-| `src/votes.js` | What the votes do to a plan |
+| `src/votes.js` | What the votes and busy days do to a plan |
 | `src/weeks.js` | The weekly limit |
 | `src/timetable.js` | The days a class meets, and A and B days |
 | `src/jobs.js`, `src/worker.js` | The slow sums, and the worker that runs them away from the page |
