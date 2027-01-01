@@ -4,6 +4,7 @@ import { addDays, daysBetween, monthOf } from "./dates.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
 import {
   applyStep,
+  bestAlone,
   canBringForward,
   classWithoutLesson,
   countCrunches,
@@ -51,7 +52,7 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwan
     groupWork(school.work, school.courses).filter(
       (items) =>
         items[0].date.startsWith(month) &&
-        items[0].date >= today &&
+        items[0].date > today && // what is due today can't be asked about any more
         !items.some((item) => item.fixed || skip.includes(item.id)),
     ),
   );
@@ -156,7 +157,7 @@ export function isBetterMove(a, b, urgentFirst = true) {
 
 // ---- Swaps ----
 
-const SWAP_STARTS = 20; // a swap must fix a bad day, so start from the work with the most overloaded students
+const SWAP_STARTS = 20; // in a big school, start from the work with the most overloaded students only
 
 // Finds the best swap: two tests that trade dates, and together do more than either
 // could alone. Moving one test at a time never finds these.
@@ -184,7 +185,7 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
   const starts = groups
     .filter((items) => items[0].date.startsWith(month) && (!ids || items.some((item) => ids.includes(item.id))))
     .sort((a, b) => overloaded(b) - overloaded(a))
-    .slice(0, SWAP_STARTS);
+    .slice(0, sizeOf(school) > WORK_FOR_RESTARTS ? SWAP_STARTS : Infinity);
 
   const swaps = [];
   for (const first of starts) {
@@ -208,7 +209,7 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
   }
   swaps.sort((a, b) => a.change - b.change);
   for (const { change, pair } of swaps) {
-    const alone = pair.map((items) => Math.min(0, rankDates(school, items, today, everyone)[0]?.change ?? 0));
+    const alone = pair.map((items) => bestAlone(school, items, today, everyone));
     const step = pair.map((items, index) => ({
       ids: items.map((item) => item.id),
       from: items[0].date,
@@ -224,7 +225,8 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
 
 export const MOST_TESTS = 7; // every test that moves means asking a teacher
 const MOST_RESTARTS = 7;
-const WORK_FOR_RESTARTS = 60000; // students times tests. A bigger school gets fewer, so nobody waits long
+const WORK_FOR_RESTARTS = 60000; // a bigger school gets fewer, so nobody waits long
+const sizeOf = (/** @type {School} */ school) => allStudents(school).length * school.work.length;
 
 // A plan for the month, up to seven tests. What students voted for goes in first, as long as it
 // still helps. The rest is planned around it, twice: with single moves only, and starting with
@@ -273,7 +275,7 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
 export function strandedWork(school, { month, today }) {
   const onDaysOff = school.work.filter((item) => school.closedDays.includes(item.date) && monthOf(item.date) === month);
   return groupWork(onDaysOff, school.courses).filter(
-    (items) => items[0].date >= today && !items.some((item) => item.fixed),
+    (items) => items[0].date > today && !items.some((item) => item.fixed),
   );
 }
 
@@ -292,8 +294,7 @@ const comparePlans = (/** @type {Finished} */ a, /** @type {Finished} */ b) =>
  */
 function searchMoves(school, options, finish) {
   const first = planMoves(school, options);
-  const size = allStudents(school).length * school.work.length;
-  const restarts = Math.min(MOST_RESTARTS, Math.floor(WORK_FOR_RESTARTS / size));
+  const restarts = Math.min(MOST_RESTARTS, Math.floor(WORK_FOR_RESTARTS / sizeOf(school)));
   let best = improve(school, finish(first), options, finish);
   for (const { ids, to } of first.slice(0, restarts)) {
     if (best.left === 0 && best.stranded === 0) break;
@@ -391,6 +392,34 @@ function improve(school, plan, options, finish) {
     if (comparePlans(next, plan) < 0) return improve(school, next, options, finish); // go over the new plan
   }
   return plan;
+}
+
+// When nothing helps within the limits: the move that would do the most if they didn't count, and which
+// limit it breaks. Null if no move would help at all.
+/**
+ * @param {School} school
+ * @param {{ month: string, today: string, skip?: string[] }} options
+ * @returns {{ step: Step, change: number, heavy: number, overWeek: number } | null}
+ */
+export function blockedMove(school, { month, today, skip = [] }) {
+  const everyone = pointsByStudent(school);
+  const options = groupWork(school.work, school.courses)
+    .filter(
+      (items) =>
+        items[0].date.startsWith(month) &&
+        items[0].date > today &&
+        !items.some((item) => item.fixed || skip.includes(item.id)),
+    )
+    .map((items) => ({
+      items,
+      best: rankDates(school, items, today, everyone).find(({ date }) => date.startsWith(month)),
+    }))
+    .filter(({ best }) => best && best.change < 0)
+    .sort((a, b) => (a.best?.change ?? 0) - (b.best?.change ?? 0));
+  const [{ items, best } = { items: [], best: null }] = options;
+  if (!best) return null;
+  const step = [{ ids: items.map((item) => item.id), from: items[0].date, to: best.date }];
+  return { step, change: best.change, heavy: best.heavy, overWeek: weekChange(school, step) };
 }
 
 // Ways to make one day lighter, best first: [{ step, ...effect }]. Each works on its own.

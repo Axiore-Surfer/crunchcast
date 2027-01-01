@@ -5,10 +5,19 @@ import { parseTable } from "../src/csv.js";
 import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../src/importer.js";
 import { schoolDays, schoolDaysBetween } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork, TWO_TESTS } from "../src/load.js";
-import { findSwap, isBetterMove, planDay, planMonth, planMoves } from "../src/plan.js";
+import { blockedMove, findSwap, isBetterMove, planDay, planMonth, planMoves } from "../src/plan.js";
 import { findHighlights } from "../src/highlights.js";
 import { readSample, SAMPLE_TODAY } from "../src/sample.js";
-import { applyStep, compareDates, moveWork, rankDates, rateStep, suggestDates, tryDates } from "../src/suggest.js";
+import {
+  applyStep,
+  compareDates,
+  moveWork,
+  planProblem,
+  rankDates,
+  rateStep,
+  suggestDates,
+  tryDates,
+} from "../src/suggest.js";
 
 const TODAY = "2027-01-15";
 
@@ -565,4 +574,72 @@ test("a finished plan keeps every promise, on random schools with days off and c
       if (item.date < old) assert.ok(schoolDaysBetween(old, item.date, closedDays) <= DEFAULT_SETTINGS.maxEarlier);
     }
   }
+});
+
+test("no legal trade is missed, compared with trying every pair, on random schools", () => {
+  let seed = 5;
+  const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
+  const days = schoolDays("2027-02-01", "2027-02-26", []);
+  const options = { month: "2027-02", today: TODAY };
+  let trades = 0;
+  for (let round = 0; round < 20; round += 1) {
+    const names = ["Math", "English", "Science", "History", "Art", "Gym", "Music", "French"];
+    const courses = Object.fromEntries(names.map((name) => [name, /** @type {string[]} */ ([])]));
+    for (let student = 0; student < 40; student += 1)
+      for (const name of names) if (random(2)) courses[name].push(`S${student}`);
+    const work = Array.from({ length: 30 }, (_, index) => {
+      const type = ["quiz", "project", "test"][random(3)];
+      return { id: `w${index}`, title: `T${index}`, course: names[random(8)], type, date: days[random(days.length)] };
+    });
+    const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS };
+    const alone = new Map(
+      work.map((item) => [item.id, Math.min(0, suggestDates(school, [item], TODAY)[0]?.change ?? 0)]),
+    );
+    let best = 0;
+    for (const a of work)
+      for (const b of work) {
+        if (a.date >= b.date) continue;
+        const step = [
+          { ids: [a.id], from: a.date, to: b.date },
+          { ids: [b.id], from: b.date, to: a.date },
+        ];
+        if (Math.abs(Date.parse(b.date) - Date.parse(a.date)) > 7 * 864e5 || planProblem(school, step, TODAY)) continue;
+        const { change, heavy } = rateStep(school, step);
+        if (heavy === 0 && change < Math.min(alone.get(a.id) ?? 0, alone.get(b.id) ?? 0)) best = Math.min(best, change);
+      }
+    assert.equal(findSwap(school, options)?.change ?? 0, best, `round ${round}`);
+    if (best < 0) trades += 1;
+  }
+  assert.ok(trades > 10, `only ${trades} schools had a trade`);
+});
+
+test("a test that is due today stays where it is", () => {
+  const school = clash();
+  const { steps } = planMonth(school, { month: "2027-02", today: "2027-02-10" });
+  assert.deepEqual(
+    steps.flat().filter(({ from }) => from === "2027-02-10"),
+    [],
+  );
+});
+
+test("when only a limit stands in the way, the plan says which move and which limit", () => {
+  const school = clash();
+  const filler = schoolDays("2027-02-01", "2027-02-26", []).flatMap((date, day) =>
+    date === "2027-02-10"
+      ? []
+      : [0, 1].map((half) => ({
+          id: `f${day}${half}`,
+          title: `F${day}${half}`,
+          course: "Maths",
+          type: "test",
+          date,
+          fixed: true,
+        })),
+  );
+  const full = { ...school, work: [...school.work, ...filler] };
+  const options = { month: "2027-02", today: TODAY };
+  assert.equal(planMonth(full, options).steps.length, 0);
+  const blocked = blockedMove(full, options);
+  assert.ok(blocked && blocked.change < 0 && (blocked.heavy > 0 || blocked.overWeek > 0));
+  assert.equal(blockedMove({ ...school, work: [] }, options), null);
 });

@@ -8,7 +8,7 @@ import { includesChange, isBusyDay, objectionsIn } from "../../votes.js";
 import { applyStep } from "../../suggest.js";
 import { weekChange } from "../../weeks.js";
 import { h, heading } from "../dom.js";
-import { describeEffect, plural, whoIsAffected, whyAgainst } from "../../words.js";
+import { describeChange, describeEffect, plural, whoIsAffected, whyAgainst } from "../../words.js";
 import { describeAlone, describeShift, holidayQuestions, nameOf } from "./parts.js";
 
 /** @typedef {import("../../types.js").Effect} Effect */
@@ -24,7 +24,29 @@ import { describeAlone, describeShift, holidayQuestions, nameOf } from "./parts.
 
 function nothingHelps(/** @type {Plan} */ { counted, planDay }) {
   if (counted) return "Nothing more would help, on top of the moves you already asked about.";
-  return planDay ? "No move or swap would make this day lighter." : "No move or swap would help this month.";
+  return planDay
+    ? "No move or swap would make this day lighter."
+    : "No move or swap helps this month without breaking a limit.";
+}
+
+// A very full school can have moves that help most students and are still left out. Says why.
+function blockedBy(/** @type {App} */ app, /** @type {Plan} */ { blocked, planDay }) {
+  if (!blocked || planDay) return [];
+  const { step, change, heavy, overWeek } = blocked;
+  const reasons = [
+    heavy > 0 && `give ${plural(heavy, "student")} a day with more than two tests' worth`,
+    overWeek > 0 && `put ${plural(overWeek, "student")} over the weekly limit`,
+  ].filter(Boolean);
+  if (reasons.length === 0) return [];
+  const [{ ids, to }] = step;
+  return [
+    h(
+      "p",
+      {},
+      `Moving ${nameOf(step[0], app.school)} to ${formatDate(to)} would mean ${describeChange(change)}. It is left out, because it would ${reasons.join(" and ")}.`,
+    ),
+    h("button", { id: "open-blocked", onclick: () => app.selectWork(ids) }, "Look at this test"),
+  ];
 }
 
 // Crunch days in the month on screen, or overloaded students on the one day being planned.
@@ -287,7 +309,7 @@ export function planPanel(/** @type {App} */ app) {
   );
   if (steps.length === 0) {
     const isSame = !choices || choices.following.left === choices.ignoring.left;
-    return [title, holidays, later, !isSame && votes, h("p", {}, nothingHelps(plan))];
+    return [title, holidays, later, !isSame && votes, h("p", {}, nothingHelps(plan)), ...blockedBy(app, plan)];
   }
 
   const picked = steps.filter((step) => chosen.has(step));

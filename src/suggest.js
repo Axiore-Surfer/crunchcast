@@ -319,6 +319,20 @@ export function fitsWeek(school, items, date) {
   return weekChange(school, [{ ids: items.map((item) => item.id), from: items[0].date, to: date }]) <= 0;
 }
 
+// The best change this work can make by moving on its own, to a date that keeps every limit. 0 if none does.
+/**
+ * @param {School} school
+ * @param {Work[]} items
+ * @param {string} today
+ * @param {Map<string, Tally>} [everyone]
+ */
+export function bestAlone(school, items, today, everyone) {
+  const option = rankDates(school, items, today, everyone).find(
+    ({ date, heavy, change }) => change >= 0 || (heavy === 0 && fitsWeek(school, items, date)),
+  );
+  return Math.min(0, option?.change ?? 0);
+}
+
 // The few dates worth showing: the best ones that beat the current date.
 // Work that has already happened gets none.
 /**
