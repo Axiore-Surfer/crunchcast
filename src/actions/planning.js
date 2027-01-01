@@ -30,6 +30,13 @@ export function planningActions(app, page) {
       const options = { month: app.view.month, today: app.today, skip: askedIds(app.school), withVotes };
       return app.compute("planMonth", school, options, (plan) => app.openPlan({ ...plan, laterOnly, withVotes }));
     },
+    // Both plans were made together, so this only switches to the other one.
+    followVotes(/** @type {boolean} */ withVotes) {
+      const { choices, laterOnly, tradeSaves } = app.openedPlan();
+      if (!choices) return;
+      const { plan } = withVotes ? choices.following : choices.ignoring;
+      app.openPlan({ ...plan, choices, laterOnly, tradeSaves, withVotes });
+    },
     // Changes that more students objected to than picked.
     refusedOffers: () => countVotes(app.school, app.today).refused,
     // A plan for one day that is too full or that students asked about.
@@ -84,6 +91,7 @@ export function planningActions(app, page) {
       try {
         result = await page.tellWhile("Trying dates…", page.runInBackground(name, school, options));
       } catch {
+        if (started.number !== latest) return undefined; // a newer job took its place
         return page.tell("That didn't work. Please try again.");
       }
       if (started.number !== latest || started.view !== app.view) return undefined;

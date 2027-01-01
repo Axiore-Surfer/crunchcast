@@ -4,7 +4,9 @@
 import { addDays, isWeekend } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
 import { planMonth } from "../src/plan.js";
+import { addOffers, makeOffers, requestId } from "../src/requests.js";
 import { applyStep, nearbyDates } from "../src/suggest.js";
+import { planWithVotes } from "../src/votes.js";
 import { weekChange } from "../src/weeks.js";
 
 /** @typedef {import("../src/types.js").School} School */
@@ -103,6 +105,7 @@ if (planned > MOST_LEFT) {
   process.exitCode = 1;
 }
 
+const secondsSince = (/** @type {number} */ start) => ((performance.now() - start) / 1000).toFixed(1);
 const spread = daysOf("2027-01-25", 84); // about a term
 for (const [name, tests, days] of /** @type {const} */ ([
   ["900 tests over 12 weeks", 900, spread],
@@ -111,6 +114,16 @@ for (const [name, tests, days] of /** @type {const} */ ([
   const school = makeSchool(1500, tests, 20, days);
   const start = performance.now();
   const { steps } = planMonth(school, { month: MONTH, today: TODAY });
-  const seconds = ((performance.now() - start) / 1000).toFixed(1);
+  const seconds = secondsSince(start);
   console.log(`1,500 students, ${name}: planned in ${seconds} s, ${totalOf(school)} to ${after(school, steps)}.`);
+
+  // With votes it makes two plans, one that follows them and one that doesn't.
+  const offers = makeOffers(school, { today: TODAY });
+  const requests = Array.from({ length: 200 }, (_, index) => {
+    const { id, date } = oneOf(offers);
+    return { id: requestId(`p${index}`, date), date, pick: id, harms: [] };
+  });
+  const again = performance.now();
+  planWithVotes({ ...addOffers(school, offers), requests }, { month: MONTH, today: TODAY, skip: [], withVotes: true });
+  console.log(`  With 200 votes: ${secondsSince(again)} s.`);
 }

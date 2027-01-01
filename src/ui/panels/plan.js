@@ -131,7 +131,7 @@ function planLine(
 // Students can want something else than what clears the most days. The planner sees what each
 // choice leads to, side by side, and decides.
 function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choices"]>} */ choices) {
-  const { withVotes, laterOnly } = app.openedPlan();
+  const { withVotes } = app.openedPlan();
   const option = (
     /** @type {string} */ id,
     /** @type {boolean} */ follows,
@@ -143,7 +143,7 @@ function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choice
       {
         id,
         "aria-pressed": String(withVotes === follows),
-        onclick: () => app.showPlan({ laterOnly, withVotes: follows }),
+        onclick: () => app.followVotes(follows),
       },
       h("strong", {}, name),
       h("b", {}, String(left)),
@@ -152,7 +152,9 @@ function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choice
       overruled > 0 && h("small", {}, `${overruled} ignored`),
     );
   const { following, ignoring } = choices;
-  const isSame = JSON.stringify(following) === JSON.stringify(ignoring);
+  const isSame = /** @type {const} */ (["left", "granted", "overruled"]).every(
+    (name) => following[name] === ignoring[name],
+  );
   const more = following.granted - ignoring.granted;
   const notes = [
     !isSame &&

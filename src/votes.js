@@ -74,7 +74,8 @@ export function votesForStep(school, step, today) {
 }
 
 // The plan for a month. If students voted, it also says what each choice leads to, so the planner
-// can compare them: { following, ignoring }, each { left, granted, overruled }, or null without votes.
+// can switch between them at once: { following, ignoring }, each { plan, left, granted, overruled }, or
+// null without votes.
 /**
  * @param {School} school
  * @param {{ month: string, today: string, skip: string[], withVotes: boolean }} options
@@ -96,7 +97,8 @@ export function planWithVotes(school, { month, today, skip, withVotes }) {
     following = planAgain();
   }
 
-  const resultOf = (/** @type {{ steps: Step[] }} */ { steps }) => ({
+  const resultOf = (/** @type {ReturnType<typeof planMonth>} */ { swap, steps }) => ({
+    plan: { swap, steps },
     left: crunchReport(steps.reduce(applyStep, school)).total,
     granted: steps.reduce((total, step) => total + (picks.get(stepKey(step)) ?? 0), 0),
     overruled: stillHurts(steps).reduce((total, { harms }) => total + harms, 0),

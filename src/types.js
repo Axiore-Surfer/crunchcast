@@ -67,7 +67,7 @@
 
 /** What a whole plan leads to: overloaded days left, how many votes it grants, and
  * how many objections it goes against.
- * @typedef {{ left: number, granted: number, overruled: number }} PlanResult */
+ * @typedef {{ plan: { swap: Swap | null, steps: Step[] }, left: number, granted: number, overruled: number }} PlanResult */
 
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
  * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult } | null, planDay: string | null, picks: Map<string, number>,
@@ -90,10 +90,11 @@
  *   selectWork: (ids: string[]) => void,
  *   setScope: (id: string) => void,
  *   selectedWork: () => Work[],
- *   changeSettings: (settings: Settings) => void,
+ *   changeSettings: (settings: Settings, rotation?: Rotation | null) => void,
  *   changeAndTell: (next: School, message: string) => void,
  *   undo: () => void,
  *   showPlan: (options?: { laterOnly?: boolean, withVotes?: boolean }) => unknown,
+ *   followVotes: (isOn: boolean) => void,
  *   refusedOffers: () => { offer: Offer, picks: number, harms: number }[],
  *   lightenDay: (day: string) => unknown,
  *   planOffer: (offer: Offer, picks: number) => void,
@@ -118,7 +119,6 @@
  *   acceptAll: () => void,
  *   planAround: (ask: Ask) => void,
  *   removeAsk: (number: string) => void,
- *   setRotation: (rotation: Rotation | null) => void,
  *   confirmDay: (day: string, isOpen: boolean) => void,
  *   setMeetingDays: (courses: string[], days: number[], kind: "weekdays" | "letters") => void,
  *   removeRequests: (date: string) => void,

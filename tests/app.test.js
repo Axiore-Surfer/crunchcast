@@ -49,15 +49,21 @@ test("the planner can follow the votes or not, and sees what each choice leads t
   const { app } = start();
   await app.showPlan();
   const { choices, steps } = app.openedPlan();
-  assert.deepEqual(choices?.following, { left: 43, granted: 22, overruled: 0 });
-  assert.deepEqual(choices?.ignoring, { left: 36, granted: 13, overruled: 0 });
+  const counts = ({ left, granted, overruled }) => ({ left, granted, overruled });
+  assert.deepEqual(counts(choices?.following), { left: 43, granted: 22, overruled: 0 });
+  assert.deepEqual(counts(choices?.ignoring), { left: 36, granted: 13, overruled: 0 });
   // the change 9 students objected to is fine, because another test makes room
   const [objection] = objectionsIn(app.school, steps, app.refusedOffers());
   assert.deepEqual([objection.harms, objection.isSolved], [9, true]);
   const alone = objectionsIn(app.school, [objection.offer.step], app.refusedOffers());
   assert.equal(alone[0].isSolved, false);
-  await app.showPlan({ withVotes: false });
+  app.followVotes(false); // nothing is worked out again
   assert.equal(app.view.plan?.withVotes, false);
+  const switched = app.view.plan?.steps;
+  await app.showPlan({ withVotes: false });
+  assert.deepEqual(app.view.plan?.steps, switched);
+  app.followVotes(true);
+  assert.deepEqual(app.view.plan?.steps, steps);
 });
 
 test("a change teachers are being asked about stays on the students' calendar", async () => {
