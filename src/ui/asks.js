@@ -1,6 +1,6 @@
 // The "Answers" panel: the asks you made, what teachers said, and what to do next.
 
-import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
+import { askSteps, isCalledOff, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
@@ -47,6 +47,14 @@ function askCard(/** @type {Ask} */ ask, /** @type {App} */ app) {
         "This test has changed since you asked, so the question no longer fits. Remove it, and ask again if you still want to.",
       ),
     ];
+  if (isCalledOff(app.school, ask)) {
+    const text = `Never mind my question about ${name}. It can stay on ${formatDate(ask.from)}, because the other test isn't moving.`;
+    return [
+      ...parts,
+      h("p", {}, "No answer needed, because the other teacher said no. If you already asked, let this one know."),
+      h("button", { id: `cancel-${ask.id}`, onclick: () => app.copy(text) }, "Copy a message to cancel"),
+    ];
+  }
   if (!ask.reply) {
     const isShown = app.view.asks?.qr === ask.id;
     return [
@@ -265,7 +273,9 @@ function requestLine(/** @type {{ date: string, count: number }} */ { date, coun
 
 export function asksPanel(/** @type {App} */ app) {
   const steps = askSteps(app.school);
-  const waiting = steps.flat().filter((ask) => !ask.reply && !isOutOfDate(app.school, ask));
+  const waiting = steps
+    .flat()
+    .filter((ask) => !ask.reply && !isOutOfDate(app.school, ask) && !isCalledOff(app.school, ask));
   const requests = requestedDays(app.school);
   const objections = objectionsOnly(app.school, app.today);
   const agreed = app.agreedSteps();

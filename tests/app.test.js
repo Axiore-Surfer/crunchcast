@@ -5,7 +5,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createApp } from "../src/app.js";
-import { answerLink, calendarLink, readCalendar } from "../src/links.js";
+import { isCalledOff } from "../src/asks.js";
+import { answerLink, calendarLink, readCalendar, requestLink } from "../src/links.js";
 import { stepKey } from "../src/plan.js";
 import { runJob } from "../src/jobs.js";
 import { crunchReport } from "../src/load.js";
@@ -207,4 +208,28 @@ test("moving a test by hand to a day its class doesn't meet, or a day of a game,
   app.undo();
   app.move([art.id], "2027-02-08");
   assert.match(said.at(-1), /7 students have a game, show or trip then/);
+});
+
+test("when one teacher of a trade says no, nobody is asked to answer the other half", () => {
+  const { app } = start();
+  const trade = app.school.offers?.find(({ step }) => step.length === 2);
+  app.openPlan({ steps: [trade?.step ?? []] });
+  app.askTeachers();
+  const [first, second] = app.school.asks ?? [];
+  assert.equal(isCalledOff(app.school, second), false);
+  app.receive(answerLink("https://x.org/", { id: first.id, reply: "no" }));
+  const [refused, other] = app.school.asks ?? [];
+  assert.deepEqual([isCalledOff(app.school, refused), isCalledOff(app.school, other)], [false, true]);
+});
+
+test("a message that was here already is counted as that", () => {
+  const { app, said } = start();
+  const request = (/** @type {string} */ phone) =>
+    requestLink("https://x.org/", { id: `${phone}-2027-02-11`, share: app.school.shareId ?? "", date: "2027-02-11" });
+  app.receive(`${request("new1")} ${request("new1")}`);
+  assert.equal(said.at(-1), "1 message added. 1 already here.");
+  app.receive(request("new1"));
+  assert.equal(said.at(-1), "That request was already here.");
+  app.receive(request("new2"));
+  assert.equal(said.at(-1), "Request added.");
 });

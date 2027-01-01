@@ -142,7 +142,7 @@ function otherDates(school, step, index, today, everyone) {
       date,
       ...rateStep(school, replaceMove(date), everyone),
     }))
-    .filter(isBetter)
+    .filter((option) => isBetter(option) && option.heavy === 0)
     .filter((option) => !planProblem(school, replaceMove(option.date), today))
     .sort((a, b) => a.change - b.change || a.above - b.above)
     .slice(0, OFFERED)
@@ -236,6 +236,10 @@ export function isOutOfDate(school, ask) {
     item.date === ask.from && !item.fixed && item.title === ask.title && item.type === (ask.type ?? item.type);
   return items.length !== ask.ids.length || !items.every(isSame);
 }
+
+// The other teacher of this swap said no, so nobody needs to answer this one any more.
+export const isCalledOff = (/** @type {School} */ school, /** @type {Ask} */ ask) =>
+  !ask.reply && (school.asks ?? []).some((other) => other.step === ask.step && other.reply === "no");
 
 // ---- Deciding what to do with the answers ----
 

@@ -32,6 +32,17 @@ import { plural } from "../words.js";
 /** @typedef {import("../types.js").Step} Step */
 /** @typedef {import("../types.js").Work} Work */
 
+// Did a message change nothing? Adding a request again puts it last, so the order doesn't count.
+/**
+ * @param {School} a
+ * @param {School} b
+ * @param {"requests" | "asks"} name
+ */
+function sameItems(a, b, name) {
+  const textOf = (/** @type {School} */ school) => (school[name] ?? []).map((item) => JSON.stringify(item)).sort();
+  return textOf(a).join() === textOf(b).join();
+}
+
 /**
  * @param {App} app
  * @param {Store} store
@@ -67,12 +78,15 @@ export function askingActions(app, store, page) {
       if (messages.length === 0)
         return page.tell("That isn't an answer or a request from CrunchCast. Paste the whole message.");
       let { school } = app;
-      let added = 0;
-      const known = new Set((school.requests ?? []).map((request) => JSON.stringify(request)));
+      let added = 0; // or already here
+      let repeats = 0;
       const refused = []; // why a student's own idea can't be done
       for (const message of messages) {
         const next = message.type === "request" ? addRequest(school, message, app.today) : addAnswer(school, message);
         if (next) added += 1;
+        const isSame =
+          next && /** @type {const} */ (["requests", "asks"]).every((name) => sameItems(next, school, name));
+        if (isSame) repeats += 1;
         const problem = next && message.type === "request" ? ideaProblem(school, message, app.today) : null;
         if (problem) refused.push(`Their own idea can't be done: ${problem}`);
         school = next ?? school;
@@ -83,16 +97,16 @@ export function askingActions(app, store, page) {
       app.forgetOpen();
       app.view = { ...app.view, page: "calendar", asks: { qr: null } };
       store.keep(school);
-      const what =
-        messages.length === 1
-          ? messages[0].type === "request"
-            ? school.requests?.every((request) => known.has(JSON.stringify(request)))
-              ? "That request was already here."
-              : "Request added."
-            : "Answer added."
-          : `${plural(added, "message")} added.`;
+      const fresh = added - repeats;
+      const one = messages[0].type === "request" ? "Request" : "Answer";
+      const what = [
+        messages.length === 1 && fresh === 1 && `${one} added.`,
+        messages.length === 1 && repeats === 1 && `That ${one.toLowerCase()} was already here.`,
+        messages.length > 1 && fresh > 0 && `${plural(fresh, "message")} added.`,
+        messages.length > 1 && repeats > 0 && `${repeats} already here.`,
+      ].filter(Boolean);
       const others = strange ? [`${strange} belonged to a different school or browser.`] : [];
-      return page.tell([what, ...refused, ...others].join(" "));
+      return page.tell([...what, ...refused, ...others].join(" "));
     },
     // Carries out a step, on the days the teachers agreed to.
     acceptStep(/** @type {string} */ number, /** @type {Step} */ step) {
