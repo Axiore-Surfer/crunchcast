@@ -1,17 +1,19 @@
 // What the page is showing, and everything a person can do. The pieces that draw the
 // page get this object, read from it, and call its actions when something is clicked.
 
-import { addAnswer, addAsks, askedIds, askSteps, expectedSchool, keepDate, makeAsks, readLink, removeStep } from "./asks.js";
+import { addAnswer, addAsks, addRequest, askedIds, expectedSchool, keepDate, makeAsks, removeRequests, removeStep } from "./asks.js";
 import { formatDate, isRealDate, isWeekend, monthOf, schoolDays, today } from "./dates.js";
+import { newId, readLink } from "./links.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
-import { applyStep, findSwap, moveWork, planMoves } from "./suggest.js";
+import { applyStep, moveWork, planDay, planMonth } from "./suggest.js";
 import { classNames, clearPreview } from "./ui/calendar.js";
 import { describeChange, plural } from "./ui/dom.js";
 import { copyText, tell } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected } from "./ui/page.js";
 
 export const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
-const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null, asks: null };
+const NOTHING_OPEN = { workIds: null, scope: null, day: null, student: null, draft: null, plan: null, asks: null, skipped: false };
+const BIG_SCHOOL = 500; // planning for this many students takes about a second
 const todayFor = (school) => (school?.isSample ? SAMPLE_TODAY : today());
 
 // The first month that still has work ahead, or the last one if it is all over.
@@ -39,7 +41,7 @@ export function createApp(store) {
       app.view = { ...app.view, month, plan: null };
       drawSmoothly(app);
     },
-
+    showSkipped: () => app.open({ skipped: true }),
 
     // Opening the panel moves the keyboard to it. Closing it goes back to where you were.
     open(what) {
@@ -65,18 +67,25 @@ export function createApp(store) {
     },
 
     // ---- Planning a month ----
-    // Up to five single moves, then the best swap among the tests that are left. Tests a
-    // teacher was already asked about are left out, and their answers are taken as yes.
+    // Tests a teacher was already asked about are left out, and the plan counts on a yes.
     showPlan(laterOnly = false) {
-      const { month } = app.view;
+      app.openPlan({ laterOnly }, (school, skip) => planMonth(school, { month: app.view.month, today: app.today, skip }));
+    },
+    // The same, for one day that is too full or that students asked about.
+    lightenDay(day) {
+      app.view.month = monthOf(day);
+      app.openPlan({ day }, (school, skip) => ({ steps: planDay(school, day, { today: app.today, skip }) }));
+    },
+    openPlan(options, plan) {
+      if (app.studentCount < BIG_SCHOOL) return app.drawPlan(options, plan);
+      tell("Trying dates for the whole school.");
+      return setTimeout(() => app.drawPlan(options, plan), 50); // lets the message show first
+    },
+    drawPlan({ laterOnly = false, day = null }, plan) {
       const expected = expectedSchool(app.school);
-      const asked = askedIds(app.school);
-      const moves = planMoves(expected, { month, today: app.today, laterOnly, skip: asked });
-      const planned = applyStep(expected, moves);
-      // One half of a swap always moves earlier.
-      const swap = laterOnly ? null : findSwap(planned, { month, today: app.today, skip: [...asked, ...moves.flatMap((move) => move.ids)] });
-      const steps = [...moves.map((move) => [move]), ...(swap ? [swap.step] : [])];
-      app.open({ plan: { steps, swap, laterOnly, chosen: new Set(steps), counted: askSteps(app.school).length > 0 && expected !== app.school } });
+      const school = laterOnly ? { ...expected, settings: { ...expected.settings, maxEarlier: 0 } } : expected;
+      const { steps, swap = null } = plan(school, askedIds(app.school));
+      app.open({ plan: { steps, swap, laterOnly, planDay: day, chosen: new Set(steps), counted: expected !== app.school } });
     },
     togglePlanned(step) {
       const { chosen } = app.view.plan;
@@ -103,8 +112,9 @@ export function createApp(store) {
         const items = app.school.work.filter((item) => move.ids.includes(item.id));
         return { title: items[0].title, classes: classNames(items) };
       };
-      store.change(addAsks(app.school, makeAsks(app.school, app.pickedSteps(), app.today, describe)));
-      app.showAsks();
+      const asks = makeAsks(app.school, app.pickedSteps(), app.today, describe);
+      app.view = { ...app.view, ...NOTHING_OPEN, asks: { qr: null } };
+      store.change(addAsks(app.school, asks));
     },
     showAsks: () => app.open({ asks: { qr: null } }),
     showQr(id) {
@@ -113,13 +123,14 @@ export function createApp(store) {
     },
     copy: copyText,
     receive(text) {
-      const answer = readLink(text);
-      if (answer?.type !== "answer") return tell("That isn't an answer from CrunchCast. Paste the whole message.");
-      const next = addAnswer(app.school, answer);
-      if (!next) return tell("That answer belongs to a different school or browser. Open it where the ask was made.");
+      const message = readLink(text);
+      const isRequest = message?.type === "request";
+      if (!isRequest && message?.type !== "answer") return tell("That isn't an answer or a request from CrunchCast. Paste the whole message.");
+      const next = isRequest ? addRequest(app.school, message) : addAnswer(app.school, message);
+      if (!next) return tell(`That ${message.type} belongs to a different school or browser. Open it where the link was made.`);
+      app.view = { ...app.view, ...NOTHING_OPEN, page: "calendar", asks: { qr: null } };
       store.change(next);
-      app.showAsks();
-      return tell("Answer added.");
+      return tell(isRequest ? "Request added." : "Answer added.");
     },
     // Carries out a step, on the days the teachers agreed to.
     acceptStep(number, step) {
@@ -135,6 +146,16 @@ export function createApp(store) {
     },
     removeAsk: (number) => store.change(removeStep(app.school, number)),
 
+    removeRequests: (date) => store.change(removeRequests(app.school, date)),
+
+    // ---- Sharing the calendar with students ----
+    // The id lets CrunchCast tell this school's requests from another's.
+    shareId() {
+      if (!app.school.shareId) store.change({ ...app.school, shareId: newId() });
+      return app.school.shareId;
+    },
+
+    // ---- Changing work ----
     // Why work can't go on this date, or null if it can.
     dateProblem(date) {
       if (!isRealDate(date)) return "Choose a date.";
@@ -161,6 +182,10 @@ export function createApp(store) {
     toggleFixed(ids) {
       const isFixed = app.school.work.some((item) => ids.includes(item.id) && item.fixed);
       store.change({ ...app.school, work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, fixed: !isFixed } : item)) });
+    },
+    editWork(ids, change) {
+      store.change({ ...app.school, work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, ...change } : item)) });
+      tell("Saved.");
     },
     deleteWork(ids) {
       const { title } = app.school.work.find((item) => ids.includes(item.id));

@@ -1,9 +1,11 @@
 // The "Answers" panel: the asks you made, what teachers said, and what to do next.
 
-import { askLink, askSteps, describeCount, isOutOfDate, stepOptions } from "../asks.js";
+import { askSteps, isOutOfDate, requestedDays, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
+import { askLink, describeCount } from "../links.js";
+import { crunchReport } from "../load.js";
 import { isBetter } from "../suggest.js";
-import { describeEffect, h, heading, whoIsAffected } from "./dom.js";
+import { describeEffect, h, heading, plural, whoIsAffected } from "./dom.js";
 import { drawQr } from "./qr.js";
 
 const REPLIES = { yes: "Said yes", no: "Said no", days: "Suggested other days" };
@@ -12,7 +14,8 @@ export const thisPage = () => location.href.split("#")[0];
 
 function message(ask) {
   const swap = ask.swap ? ` ${ask.swap} would take the old date.` : "";
-  return `Could ${ask.title} (${ask.classes}) move from ${formatDate(ask.from)} to ${formatDate(ask.to)}?${swap} `
+  const wanted = ask.wanted ? ` ${describeCount(ask.wanted).replace(/^a/, "A")} asked for a lighter day.` : "";
+  return `Could ${ask.title} (${ask.classes}) move from ${formatDate(ask.from)} to ${formatDate(ask.to)}?${swap}${wanted} `
     + `${ask.helped ? `That would mean fewer overloaded days for ${describeCount(ask.helped)}. ` : ""}You can answer here: ${askLink(thisPage(), ask)}`;
 }
 
@@ -64,17 +67,28 @@ function nextStep(asks, app) {
   ];
 }
 
+function requestLine({ date, count }, app) {
+  const overloaded = crunchReport(app.school).studentsByDay.get(date)?.length ?? 0;
+  return h("li", {}, h("strong", {}, formatDate(date)), h("small", {}, `${plural(count, "student")} asked. ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`),
+    h("div", { class: "actions" },
+      overloaded > 0 && h("button", { id: `lighten-${date}`, onclick: () => app.lightenDay(date) }, "Find a fix"),
+      h("button", { class: "link soft", id: `done-${date}`, "aria-label": `Remove the requests about ${formatDate(date)}`, onclick: () => app.removeRequests(date) }, "Remove")));
+}
+
 export function asksPanel(app) {
   const steps = askSteps(app.school);
+  const waiting = steps.flat().filter((ask) => !ask.reply && !isOutOfDate(app.school, ask));
+  const requests = requestedDays(app.school);
   const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
   return [
-    heading("Answers", app),
-    h("p", { class: "soft" }, "Send each teacher their link. When they reply, open or paste their answer here."),
+    heading("Answers and requests", app),
+    h("p", { class: "soft" }, "When a teacher or a student sends you a link, open it or paste it here."),
     isLocal && h("p", { class: "bad-news" }, "This page is only on your computer, so these links won't open anywhere else."),
     h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.receive(event.target.elements.answer.value); } },
-      h("label", { class: "field" }, "Paste an answer", h("input", { id: "paste-answer", name: "answer", autocomplete: "off" })),
+      h("label", { class: "field" }, "Paste a link", h("input", { id: "paste-answer", name: "answer", autocomplete: "off" })),
       h("button", { id: "add-answer" }, "Add")),
-    steps.length === 0 && h("p", {}, "No asks yet. Find the best moves, then ask the teachers."),
+    requests.length > 0 && [h("h3", {}, "Students asked for a lighter day"), h("ul", { class: "requests" }, requests.map((entry) => requestLine(entry, app)))],
+    waiting.length > 1 && h("button", { id: "copy-all", onclick: () => app.copy(waiting.map(message).join("\n\n")) }, `Copy all ${waiting.length} messages`),
     steps.map((asks) => h("section", { class: "ask" },
       asks.length > 1 && h("p", { class: "soft" }, "A swap, so both teachers need to agree"),
       asks.map((ask) => askCard(ask, app)).flat(),

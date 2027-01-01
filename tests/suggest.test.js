@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { parseTable } from "../src/csv.js";
 import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "../src/importer.js";
 import { schoolDays } from "../src/dates.js";
-import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
-import { applyStep, findSwap, moveWork, planMoves, rankDates, rateStep, suggestDates, tryDates } from "../src/suggest.js";
+import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
+import { applyStep, compareDates, findSwap, isBetterMove, moveWork, planDay, planMonth, planMoves, rankDates, rateStep, suggestDates, tryDates } from "../src/suggest.js";
 
 const TODAY = "2027-01-15";
 
@@ -171,10 +171,46 @@ test("when dates tie, the student who has it worst is protected", () => {
   assert.deepEqual([onOne.worst, onTwo.worst], [2, 1]);
 });
 
-test("a plan can keep tests from moving earlier", () => {
+test("a suggestion never brings a test forward further than the school allows", () => {
   const school = moveWork(moveWork(clash(), ["m"], "2027-02-26"), ["h"], "2027-02-26");
+  const earliest = (maxEarlier) => rankDates({ ...school, settings: { ...school.settings, maxEarlier } }, [school.work[0]], TODAY).map(({ date }) => date).sort()[0];
+  assert.equal(earliest(3), "2027-02-23");
+  assert.equal(earliest(1), "2027-02-25");
+  assert.equal(earliest(0), "2027-02-26");
+  const never = { ...school, settings: { ...school.settings, maxEarlier: 0 } };
   assert.equal(planMoves(school, { month: "2027-02", today: TODAY }).length, 1);
-  assert.equal(planMoves(school, { month: "2027-02", today: TODAY, laterOnly: true }).length, 0);
+  assert.equal(planMoves(never, { month: "2027-02", today: TODAY }).length, 0);
+});
+
+test("a test never moves to a day that is almost here", () => {
+  const dates = rankDates(clash(), [clash().work[0]], "2027-02-05").map(({ date }) => date).sort();
+  assert.equal(dates[0], "2027-02-10"); // the 8th and 9th are less than three school days away
+});
+
+test("the same exam title in two grades is two exams", () => {
+  const work = ["English 7", "English 8", "Math 7A", "Math 7B"].map((course) => ({ id: course, title: "Final", course, type: "test", date: "2027-02-11" }));
+  assert.deepEqual(groupWork(work, {}).map((items) => items.map((item) => item.course)), [["English 7"], ["English 8"], ["Math 7A", "Math 7B"]]);
+});
+
+// Each rule for breaking ties, alone. Only the named number differs between two dates.
+test("ties between dates are broken in the order the README gives", () => {
+  const option = (date, change, worst, above, piled) => ({ date, change, worst, above, piled });
+  const best = (...options) => [...options].sort(compareDates("2027-02-10")).map(({ date }) => date)[0];
+  const [near, far] = ["2027-02-11", "2027-02-16"];
+  assert.equal(best(option(near, 1, 0, 0, 0), option(far, 0, 9, 9, 9)), far); // fewest crunch days
+  assert.equal(best(option(near, 0, 1, 0, 0), option(far, 0, 0, 9, 9)), far); // kindest to the worst off
+  assert.equal(best(option(near, 0, 0, 1, 0), option(far, 0, 0, 0, 9)), far); // lightest bad days
+  assert.equal(best(option(near, 0, 0, 0, 1), option(far, 0, 0, 0, 0)), far); // least piled on
+  assert.equal(best(option(near, 0, 0, 0, 0), option(far, 0, 0, 0, 0)), near); // closest
+  assert.equal(best(option("2027-02-08", 0, 0, 0, 0), option("2027-02-12", 0, 0, 0, 0)), "2027-02-12"); // later
+});
+
+test("the plan takes no-school days first, then the biggest drop, then the lightest day, then the shortest move", () => {
+  const move = (urgent, change, above, shift) => ({ urgent, change, above, shift });
+  assert.ok(isBetterMove(move(true, 5, 5, 5), move(false, 0, 0, 0)));
+  assert.ok(isBetterMove(move(false, -2, 5, 5), move(false, -1, 0, 0)));
+  assert.ok(isBetterMove(move(false, -1, -2, 5), move(false, -1, -1, 0)));
+  assert.ok(isBetterMove(move(false, -1, -1, 1), move(false, -1, -1, 2)));
 });
 
 test("if one class is fixed, the same test for the others stays too", () => {
@@ -229,4 +265,21 @@ test("three tests on one day are spread out, even though the first move clears n
 test("the plan leaves skipped work alone", () => {
   const moves = planMoves(clash(), { month: "2027-02", today: TODAY, skip: ["m"] });
   assert.deepEqual(moves.map((move) => move.ids), [["h"]]);
+});
+
+test("in the sample, a swap and five moves take 189 crunch days to 36", () => {
+  const school = sample();
+  const { swap, steps } = planMonth(school, { month: "2027-02", today: "2027-01-29" });
+  assert.equal(swap.change, -25);
+  assert.equal(steps.length, 6);
+  const after = steps.reduce(applyStep, school);
+  assert.deepEqual([crunchReport(school).total, crunchReport(after).total], [189, 36]);
+});
+
+test("a day students asked about gets lighter, and no other month is touched", () => {
+  const school = sample();
+  const steps = planDay(school, "2027-02-11", { today: "2027-01-29" });
+  const count = (result) => crunchReport(result).studentsByDay.get("2027-02-11")?.length ?? 0;
+  assert.ok(steps.length > 0 && count(steps.reduce(applyStep, school)) < count(school) / 2);
+  assert.deepEqual(planDay(school, "2027-02-02", { today: "2027-01-29" }), []); // nobody is overloaded that day
 });

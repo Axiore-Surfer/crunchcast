@@ -20,33 +20,44 @@ export function repair(saved) {
   const isNumber = (value) => Number.isFinite(value) && value >= 0;
   const types = Object.keys(DEFAULT_SETTINGS.points);
   const isText = (value) => typeof value === "string";
+  const isDate = (value) => isText(value) && isRealDate(value);
+  const isCount = (value) => Number.isInteger(value) && value >= 0;
+  const ids = new Set();
+  const isNew = ({ id }) => !ids.has(id) && ids.add(id); // two pieces with one id would move together
+  for (const students of Object.values(courses)) if (!Array.isArray(students)) lost += 1;
   const school = {
     ...saved,
     courses: Object.fromEntries(Object.entries(courses).map(([name, students]) => [name, keep(students, isText)])),
-    work: keep(work, (item) => [item.id, item.title].every(isText) && Object.hasOwn(courses, item.course) && types.includes(item.type) && isText(item.date) && isRealDate(item.date)),
-    closedDays: keep(saved.closedDays, (day) => isText(day) && isRealDate(day)),
+    work: keep(work, (item) => [item.id, item.title].every(isText) && Object.hasOwn(courses, item.course) && types.includes(item.type) && isDate(item.date) && isNew(item)),
+    closedDays: keep(saved.closedDays, isDate),
     settings: {
       limit: isNumber(settings.limit) ? settings.limit : DEFAULT_SETTINGS.limit,
+      maxEarlier: isNumber(settings.maxEarlier) ? settings.maxEarlier : DEFAULT_SETTINGS.maxEarlier,
       countDayBefore: settings.countDayBefore ?? DEFAULT_SETTINGS.countDayBefore,
       points: Object.fromEntries(types.map((type) => [type, isNumber(settings.points[type]) ? settings.points[type] : DEFAULT_SETTINGS.points[type]])),
     },
   };
   if (saved.asks) {
-    school.asks = keep(saved.asks, (ask) => [ask.id, ask.step, ask.title, ask.classes].every(isText) && Array.isArray(ask.ids) && Array.isArray(ask.replyDates)
-      && [ask.from, ask.to, ...ask.replyDates].every((date) => isText(date) && isRealDate(date)));
+    school.asks = keep(saved.asks, (ask) => [ask.id, ask.step, ask.title, ask.classes].every(isText) && Array.isArray(ask.ids) && Array.isArray(ask.replyDates) && Array.isArray(ask.dates)
+      && [ask.from, ask.to, ...ask.replyDates, ...ask.dates].every(isDate) && [ask.helped, ask.hurt].every(isCount) && [null, "yes", "no", "days"].includes(ask.reply));
   }
+  if (saved.requests) school.requests = keep(saved.requests, (request) => isText(request.id) && isDate(request.date));
   return { school, lost };
 }
 
-export function createStore(onChange) {
+// onSaveFailed is called once if the browser won't keep changes, so nobody finds out after closing it.
+export function createStore(onChange, onSaveFailed = () => {}) {
   let school = null;
   const past = [];
+  let warned = false;
 
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify(school));
     } catch {
-      // Private windows can block storage. The app still works, it just won't remember.
+      // Private windows can block storage, and it can be full. The app still works.
+      if (!warned) onSaveFailed();
+      warned = true;
     }
     onChange();
   }
@@ -64,8 +75,8 @@ export function createStore(onChange) {
         if (text === null) return "nothing";
         const repaired = repair(JSON.parse(text));
         if (repaired) {
+          if (school) past.push(school); // another tab changed it, which can be undone like anything else
           school = repaired.school;
-          past.length = 0; // undoing would throw away what the other tab did
           return repaired.lost > 0 ? "repaired" : "ok";
         }
       } catch {

@@ -197,7 +197,7 @@ export function setUpLoader({ onLoad, onSample }) {
     const { rows, layout, order } = inputs[1];
     const closedDays = importDays(noSchool, order ?? dateOrder(rows, layout)).days;
     $("#load-dialog").close();
-    return onLoad({ courses: lists.courses, work: result.work, closedDays, skippedRows: lists.problems.length + result.problems.length });
+    return onLoad({ courses: lists.courses, work: result.work, closedDays, skipped: [...lists.problems.map((text) => `Class lists. ${text}`), ...result.problems.map((text) => `Tests. ${text}`)] });
   };
   $("#use-sample").onclick = async () => { await onSample(); $("#load-dialog").close(); };
 }

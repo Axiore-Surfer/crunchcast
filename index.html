@@ -21,6 +21,7 @@
       <summary>School <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <div>
         <button id="open-load">Load your school</button>
+        <button id="open-share">Share with students</button>
         <button id="export">Download dates</button>
         <button id="open-settings">Change the rule</button>
       </div>
@@ -32,6 +33,7 @@
     <div>
       <h1 id="headline">Loading the calendar</h1>
       <p id="subline" class="soft"></p>
+      <button id="trade" hidden></button>
     </div>
     <div class="actions">
       <button id="open-asks" hidden></button>
@@ -58,6 +60,7 @@
   <main id="students-page" class="wrap" hidden>
     <div class="list-bar">
       <h1>Students</h1>
+      <button id="share-students" class="main">Share with students</button>
       <input type="search" id="student-search" placeholder="Search by student or class" aria-label="Search by student or class">
     </div>
     <p id="student-count" class="soft" aria-live="polite"></p>
@@ -73,6 +76,7 @@
   </main>
 
   <main id="ask-page" class="wrap" hidden></main>
+  <main id="student-page" class="wrap" hidden></main>
 
   <div id="toast" role="status"></div>
 
@@ -95,6 +99,21 @@
     </form>
   </dialog>
 
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <div class="share">
+      <h2 id="share-title">Share with students</h2>
+      <p>Students open this link, pick their classes, and see which of their own days are overloaded. They can ask for a lighter day without saying who they are.</p>
+      <p class="soft">The link holds your tests, dates and rule. It has no class lists and no student codes. Share it again after dates change.</p>
+      <p id="share-local" class="bad-news" hidden>This page is only on your computer, so the link won't open anywhere else.</p>
+      <div class="actions">
+        <button class="main" id="copy-share">Copy link</button>
+        <a class="button" id="open-student" target="_blank">Open it as a student</a>
+        <button class="close-dialog">Close</button>
+      </div>
+      <div id="share-qr"></div>
+    </div>
+  </dialog>
+
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <form id="settings-form" method="dialog">
       <h2 id="settings-title">Change the rule</h2>
@@ -103,7 +122,9 @@
       <label class="field">Project points <input type="number" id="points-project" min="0" max="10" required></label>
       <label class="field">Test points <input type="number" id="points-test" min="0" max="10" required></label>
       <label class="field">Most points allowed <input type="number" id="limit" min="1" max="30" required></label>
+      <label class="field">Most school days a test may move earlier <input type="number" id="max-earlier" min="0" max="10" required></label>
       <label class="tick"><input type="checkbox" id="count-day-before"> Count work due the day before too</label>
+      <p id="settings-result" class="good-news" aria-live="polite"></p>
       <button type="button" class="link soft" id="two-tests">Use "at most two tests a day"</button>
       <div class="actions">
         <button class="main">Save</button>

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addAnswer, addAsks, answerLink, askedIds, askLink, askSteps, describeCount, expectedSchool, isOutOfDate, keepDate, makeAsks, readLink, removeStep, stepOptions } from "../src/asks.js";
+import { answerLink, askLink, describeCount, readLink } from "../src/links.js";
+import { addAnswer, addAsks, askedIds, askSteps, expectedSchool, isOutOfDate, keepDate, makeAsks, removeStep, stepOptions } from "../src/asks.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
 import { rateStep } from "../src/suggest.js";
 
@@ -10,7 +11,7 @@ const school = { courses: { "Art 8": ["S1"] }, work: [{ id: "w1", title: "Dicté
 
 test("an ask survives the trip through its link, in any language", () => {
   const { id, title, classes, from, to, helped, hurt, dates } = ask;
-  assert.deepEqual(readLink(askLink(PAGE, ask)), { type: "ask", id, title, classes, from, to, helped, hurt, swap: "", dates, together: false });
+  assert.deepEqual(readLink(askLink(PAGE, ask)), { type: "ask", id, title, classes, from, to, helped, hurt, swap: "", dates, together: false, wanted: 0 });
 });
 
 test("an answer is found inside a whole pasted message", () => {

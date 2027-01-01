@@ -10,12 +10,18 @@
 //   courses:    { "Maths 8A": ["S001", "S002"] },
 //   work:       [{ id, title, course, type, date, fixed }],
 //   closedDays: ["2027-02-15"],
-//   settings:   { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true }
+//   settings:   { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3 }
 // }
 
 import { addDays } from "./dates.js";
 
-export const DEFAULT_SETTINGS = { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true };
+/** @typedef {import("./types.js").School} School */
+/** @typedef {import("./types.js").Settings} Settings */
+/** @typedef {import("./types.js").Work} Work */
+
+// maxEarlier is how many school days sooner a suggestion may put a test, because moving it
+// sooner takes away time to prepare.
+export const DEFAULT_SETTINGS = { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3 };
 
 export function allStudents(school) {
   return [...new Set(Object.values(school.courses).flat())].sort();
@@ -34,6 +40,12 @@ export function workByStudent(school) {
 
 // The rule itself. Both numbers are points: due that day, and due the day before.
 // Returns how many points above the limit the day is, or 0 if it is fine.
+/**
+ * @param {number} due
+ * @param {number} dueDayBefore
+ * @param {Settings} settings
+ * @returns {number}
+ */
 export function pointsAbove(due, dueDayBefore, settings) {
   if (due === 0) return 0;
   return Math.max(0, due + (settings.countDayBefore ? dueDayBefore : 0) - settings.limit);
@@ -44,6 +56,11 @@ export function isCrunch(due, dueDayBefore, settings) {
 }
 
 // Map of date -> points due, for one student's work.
+/**
+ * @param {Work[]} studentWork
+ * @param {Settings} settings
+ * @returns {Map<string, number>}
+ */
 export function pointsByDate(studentWork, settings) {
   const points = new Map();
   for (const item of studentWork) {
@@ -53,6 +70,11 @@ export function pointsByDate(studentWork, settings) {
 }
 
 // One student's crunch days: [{ date, load, work }].
+/**
+ * @param {Work[]} studentWork
+ * @param {Settings} settings
+ * @returns {{ date: string, load: number, work: Work[] }[]}
+ */
 export function crunchDays(studentWork, settings) {
   const points = pointsByDate(studentWork, settings);
   const result = [];
@@ -72,13 +94,25 @@ export function subjectOf(course) {
   return course.replace(/[\s-]+([a-z]?\d+[a-z]?|[a-z])$/i, "");
 }
 
+// Classes that could sit the very same test. "English 7" and "English 8" are two grades,
+// so they never do, but "Math 7A" and "Math 7B" might.
+export function yearGroupOf(course) {
+  const grade = course.match(/[\s-](6|7|8|9|10|11|12)[a-z]?$/i)?.[1];
+  return grade ? `${subjectOf(course)} ${grade}` : subjectOf(course);
+}
+
 // The same test for several classes on one day is one group, and moves together.
 // Two classes that share a student can't be sitting the same test, so a "Unit 3 test"
 // in each of them is two different tests. If any class in a group is fixed, all of it stays.
+/**
+ * @param {Work[]} work
+ * @param {Record<string, string[]>} courses
+ * @returns {Work[][]}
+ */
 export function groupWork(work, courses) {
   const groups = [];
   for (const item of work) {
-    const key = JSON.stringify([item.title, item.type, item.date, subjectOf(item.course)]);
+    const key = JSON.stringify([item.title, item.type, item.date, yearGroupOf(item.course)]);
     const students = courses[item.course] ?? [];
     const group = groups.find((other) => other.key === key && !students.some((student) => other.students.has(student)));
     if (group) {
@@ -90,6 +124,10 @@ export function groupWork(work, courses) {
 }
 
 // The whole school at once.
+/**
+ * @param {School} school
+ * @returns {{ studentsByDay: Map<string, string[]>, daysByStudent: Map<string, { date: string, load: number, work: Work[] }[]>, total: number }}
+ */
 export function crunchReport(school) {
   const studentsByDay = new Map(); // date -> students in a crunch that day
   const daysByStudent = new Map(); // student -> their crunch days (only if they have any)

@@ -28,10 +28,11 @@ export const WORK_FIELDS = {
 };
 
 // Words that tell us the type, so "Unit Test" and "Lab report" work. The first match wins.
+/** @type {[import("./types.js").WorkType, RegExp][]} */
 const TYPE_WORDS = [
   ["quiz", /\bquiz/],
-  ["project", /\b(project|essay|presentation|lab|report|paper)s?\b/],
-  ["test", /\b(test|exam|examination|midterm|final)s?\b/],
+  ["project", /\b(project|essay|presentation|lab|report|paper|performance task)s?\b/],
+  ["test", /\b(test|exam|examination|midterm|final|assessment|benchmark)s?\b/],
 ];
 const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
 
@@ -48,11 +49,12 @@ function looksLikeHeadings([first = [], ...others], fields) {
 
 // Finds the known headings in one row. A column that isn't there is -1.
 // "Period 1, Period 2" means one row per student, with a class under each period.
+/** @returns {{ headerRow: number, columns: any, wide?: boolean, classColumns?: number[], lastName?: number }} */
 function readHeadings(headerRow, row, fields) {
   const cells = row.map((cell) => cell.toLowerCase());
   const columns = Object.fromEntries(Object.entries(fields)
     .map(([field, names]) => [field, cells.indexOf(names.find((name) => cells.includes(name)))]));
-  const classColumns = [...cells.keys()].filter((index) => /^(period|block|class|course) ?\d+$/.test(cells[index]));
+  const classColumns = [...cells.keys()].filter((index) => /^(p|per|period|block|hour|class|course) ?\d+$/.test(cells[index]));
   if ("student" in fields && columns.course === -1 && classColumns.length > 1) {
     return { headerRow, wide: true, classColumns, columns: { ...columns, course: classColumns[0] } };
   }

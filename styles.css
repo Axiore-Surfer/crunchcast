@@ -100,6 +100,8 @@ summary::-webkit-details-marker { display: none; }
 .verdict { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px 32px; padding-block: 28px 40px; }
 .verdict > div:first-child { flex: 1 1 320px; }
 #subline { margin-top: 6px; }
+#trade { margin-top: 14px; background: var(--better); font-weight: 400; text-align: left; }
+#trade:hover { background: var(--best); }
 
 .list-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding-top: 28px; }
 .list-bar input { flex: 0 1 340px; }
@@ -191,12 +193,18 @@ small { font-size: 14px; color: var(--soft); }
 
 .ask { display: grid; justify-items: start; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .ask .options { width: 100%; }
+.requests { display: grid; gap: 14px; } .requests strong, .requests small { display: block; }
+.requests .actions { align-items: center; margin-top: 8px; gap: 8px 16px; }
+.plain-list { display: grid; gap: 8px; }
+.edit { display: grid; gap: 12px; }
+.share { display: grid; gap: 16px; }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 8px; background: var(--line); font-weight: 600; text-decoration: none; }
 .qr { width: 220px; max-width: 100%; border-radius: 8px; image-rendering: pixelated; }
 
 #reply-result > *, #ask-page fieldset, .qr { animation: appear 0.24s ease; }
 
-/* The page a teacher sees after opening an ask */
-.asking header nav, .asking #menu, .asking #calendar-page, .asking #students-page { display: none; }
+/* The pages a teacher or a student sees after opening a link */
+.visiting header nav, .visiting #menu, .visiting #calendar-page, .visiting #students-page { display: none; }
 #ask-page:not([hidden]), #reply-result, #ask-page fieldset { display: grid; gap: 16px; }
 #ask-page { max-width: 640px; padding-block: 28px 64px; }
 #ask-page fieldset { margin: 0; padding: 0; border: 0; }
@@ -204,6 +212,18 @@ small { font-size: 14px; color: var(--soft); }
 .ask-dates { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 20px; }
 #ask-page [aria-pressed="true"] { background: var(--ink); color: var(--page); }
 .small { font-size: 14px; }
+#student-page:not([hidden]) { display: grid; justify-items: start; gap: 20px; max-width: 720px; padding-block: 28px 64px; }
+.class-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.class-picker label { padding: 10px 16px; border-radius: 8px; background: var(--cell); cursor: pointer; transition: background-color 0.18s ease, color 0.18s ease; }
+.class-picker label:has(:checked) { background: var(--ink); color: var(--page); }
+.class-picker label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.class-picker input { position: absolute; opacity: 0; width: 1px; min-height: 1px; }
+.my-days, .my-work { display: grid; gap: 12px; width: 100%; }
+.my-day { display: grid; justify-items: start; gap: 8px; padding: 18px 20px; border-radius: 12px; background-color: var(--heat-2); background-image: linear-gradient(165deg, var(--sheen), transparent 65%), var(--grain); }
+.my-day .soft { color: inherit; }
+.my-day > button { background: var(--raised); }
+.ask-box { display: grid; gap: 12px; animation: appear 0.24s ease; }
+.my-work li { display: grid; grid-template-columns: 110px 1fr; }
 
 #toast { position: fixed; left: 50%; bottom: 24px; z-index: 6; width: max-content; max-width: calc(100% - 32px); padding: 12px 18px; border-radius: 8px; background: var(--ink); color: var(--page); transform: translate(-50%, 100px); visibility: hidden; transition: transform 0.2s ease-out, visibility 0.2s; }
 #toast.show { transform: translate(-50%, 0); visibility: visible; }

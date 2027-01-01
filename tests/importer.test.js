@@ -228,3 +228,8 @@ test("no-school days can be written as two whole dates", () => {
   assert.deepEqual(read("Feb 22–Feb 24"), ["2027-02-22", "2027-02-23", "2027-02-24"]);
   assert.equal(read("12/21/2026-1/1/2027").length, 10);
 });
+
+test("a stray quote doesn't swallow the rows below it", () => {
+  assert.deepEqual(parseTable('"Hamlet essay\tEnglish\n"Hamlet" quiz\tEnglish\n"two\nlines"\tArt'),
+    [['"Hamlet essay', "English"], ['"Hamlet" quiz', "English"], ["two\nlines", "Art"]]);
+});

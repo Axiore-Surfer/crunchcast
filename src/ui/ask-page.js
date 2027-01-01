@@ -1,7 +1,7 @@
 // What a teacher sees after opening an ask. It needs nothing but the link:
 // no account, no class lists and no saved school.
 
-import { answerLink, describeCount } from "../asks.js";
+import { answerLink, describeCount } from "../links.js";
 import { daysBetween, formatDate, isRealDate, isWeekend, today } from "../dates.js";
 import { h } from "./dom.js";
 import { thisPage } from "./asks.js";
@@ -58,6 +58,7 @@ export function drawAskPage(ask, { copy }) {
       h("p", {}, ask.helped || ask.hurt ? `Fewer overloaded days for ${describeCount(ask.helped)}, and more for ${describeCount(ask.hurt)}.`
         : "Students have too much on the old date. This makes that day lighter, without adding overloaded days."),
       ask.together && h("p", {}, "This counts on other tests moving too."),
+      ask.wanted > 0 && h("p", {}, `${describeCount(ask.wanted).replace(/^a/, "A")} asked for a lighter day.`),
       ask.swap && h("p", {}, `It is a swap: ${ask.swap} would move to ${formatDate(ask.from)}. The numbers are for both moves together.`),
       ask.to < ask.from && h("p", {}, "The new date is earlier, so students would have less time to prepare."),
       h("div", { class: "actions" }, choice("yes", "Yes, move it"), choice("days", "Another day"), choice("no", "Keep the date")),

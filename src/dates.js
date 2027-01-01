@@ -40,6 +40,12 @@ export function schoolDays(first, last, closedDays = []) {
   return days;
 }
 
+// How many school days it takes to get from one date to another.
+export function schoolDaysBetween(from, to, closedDays = []) {
+  const [first, last] = [from, to].sort();
+  return schoolDays(first, last, closedDays).filter((day) => day !== first).length;
+}
+
 export function monthOf(date) {
   return date.slice(0, 7);
 }
@@ -63,6 +69,10 @@ export function monthRows(month) {
   return rows;
 }
 
+/**
+ * @param {string} date
+ * @param {Intl.DateTimeFormatOptions} [options]
+ */
 export function formatDate(date, options = { weekday: "short", day: "numeric", month: "short" }) {
   return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(toTime(date));
 }

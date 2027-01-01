@@ -11,7 +11,8 @@ await new Promise((resolve) => server.stdout.once("data", resolve));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }); // unset means the one Playwright installed
 
 async function check(name, run, options = {}) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options }); // motion has its own check below
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options }); // motion has its own check below
+  const page = await context.newPage();
   const errors = [];
   page.setDefaultTimeout(5000);
   page.on("pageerror", (error) => errors.push(error.message));
@@ -19,7 +20,7 @@ async function check(name, run, options = {}) {
   await page.waitForSelector(".work");
   await run(page);
   assert.deepEqual(errors, []);
-  await page.close();
+  await context.close();
   console.log(`ok  ${name}`);
 }
 
@@ -124,7 +125,7 @@ try {
 
     // Each teacher opens their link in a browser that has never seen this school.
     const answer = async (index, reply, day) => {
-      await page.locator("[id^=copy-]").nth(index).click();
+      await page.locator(".ask [id^=copy-]").nth(index).click();
       const text = await clipboard();
       assert.doesNotMatch(text, /S\d{3}/);
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
@@ -138,7 +139,7 @@ try {
       await phone.close();
       return back;
     };
-    const answers = [await answer(0, "yes"), await answer(1, "no"), await answer(2, "days", true), await answer(5, "yes"), await answer(6, "yes")];
+    const answers = [await answer(0, "yes"), await answer(1, "yes"), await answer(2, "yes"), await answer(3, "no"), await answer(4, "days", true)];
     for (const text of answers) {
       await page.fill("#paste-answer", text);
       await page.click("#add-answer");
@@ -161,13 +162,14 @@ try {
       await page.fill("#paste-answer", `http://localhost/#answer=${Buffer.from(JSON.stringify([ask.id, value, dates])).toString("base64url")}`);
       await page.click("#add-answer");
     };
-    await reply(asks[0], "yes");
-    await reply(asks[1], "no");
-    await page.click(`#replan-${asks[1].step}`);
+    const [first, second] = asks.filter((ask) => !ask.swap);
+    await reply(first, "yes");
+    await reply(second, "no");
+    await page.click(`#replan-${second.step}`);
     await page.click("#ask-teachers");
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
-    assert.equal(after.find((ask) => ask.id === asks[0].id).reply, "yes");
-    assert.ok(!after.some((ask) => ask.ids[0] === asks[1].ids[0]));
+    assert.equal(after.find((ask) => ask.id === first.id).reply, "yes");
+    assert.ok(!after.some((ask) => ask.ids[0] === second.ids[0]));
 
     await reply(swap[0], "yes");
     await reply(swap[1], "days", ["2027-02-10", "2027-02-17", "2027-02-22"]);
@@ -179,13 +181,79 @@ try {
   await check("an answer opened as a link is added, and a strange one is refused", async (page) => {
     await page.click("#find-moves");
     await page.click("#ask-teachers");
-    const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks[0].id);
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks.find((ask) => !ask.swap).id);
     const link = (value) => `http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify(value)).toString("base64url")}`;
     await page.goto(link([id, "yes", []]));
     await page.waitForSelector("[id^=accept-]");
     assert.equal(new URL(page.url()).hash, "");
     await page.goto(link(["nobody", "yes", []]));
     await page.waitForFunction(() => /different school/.test(document.querySelector("#toast").textContent));
+  });
+
+  await check("a student sees their own days and asks for a lighter one, without saying who they are", async (page) => {
+    await page.click("#tab-students");
+    await page.click("#share-students");
+    const link = await page.locator("#open-student").getAttribute("href");
+    await page.keyboard.press("Escape");
+
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["clipboard-read", "clipboard-write"] });
+    const student = await phone.newPage();
+    await student.goto(link);
+    assert.equal(await student.locator("#calendar-page").isVisible(), false);
+    for (const name of ["Math 7A", "Science 7A", "Spanish 7"]) await student.locator(".class-picker label", { hasText: name }).click();
+    await student.click("#show-mine");
+    assert.match(await student.locator("h1:visible").innerText(), /You have 1 overloaded day/);
+    await student.click("#ask-2027-02-11");
+    await student.click("#copy-request");
+    const request = await student.evaluate(() => navigator.clipboard.readText());
+    assert.doesNotMatch(request, /Math|Science|Spanish/);
+    assert.equal(await student.evaluate(() => document.documentElement.scrollWidth), 390);
+    await student.reload(); // the classes are remembered on this device
+    assert.match(await student.locator("h1:visible").innerText(), /You have 1 overloaded day/);
+    await phone.close();
+
+    await page.goto(request.match(/http\S+/)[0]);
+    await page.click("#lighten-2027-02-11");
+    const [now, after] = (await page.locator(".before-after").innerText()).match(/\d+/g).map(Number);
+    assert.ok(after < now / 2);
+    await page.click("#ask-teachers");
+    const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
+    assert.ok(asks.some((ask) => ask.wanted === 1));
+  });
+
+  await check("a saved school, an ask and another tab don't trip over each other", async (page) => {
+    await page.click("#find-moves");
+    await page.click("#ask-teachers");
+    const teacher = await page.context().newPage();
+    const errors = [];
+    teacher.on("pageerror", (error) => errors.push(error.message));
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks[0].id);
+    await teacher.goto(`http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify([id, "yes", []])).toString("base64url")}`);
+    await page.waitForFunction(() => /1 of/.test(document.querySelector("#open-asks").textContent));
+    assert.ok(await page.locator("#undo").isVisible());
+    assert.ok(await page.locator("#panel").isVisible());
+    const ask = Buffer.from(JSON.stringify(["a", "Cells", "Bio", "2027-02-11", "2027-02-12", 9, 0, "", []])).toString("base64url");
+    await teacher.goto(`http://localhost:${PORT}/?teacher#ask=${ask}`);
+    await teacher.waitForSelector("#reply-yes");
+    await page.click("#undo");
+    assert.match(await teacher.locator("h1:visible").innerText(), /Could Cells move/);
+    assert.deepEqual(errors, []);
+  });
+
+  await check("loaded work can be corrected, and left out rows are listed", async (page) => {
+    await page.locator(".work", { hasText: "Still life" }).first().click();
+    await page.click("#more-options");
+    await page.fill("#edit-title", "Still life painting");
+    await page.selectOption("#edit-type", "quiz");
+    await page.click("#save-edit");
+    assert.match(await page.locator(".work", { hasText: "Still life painting" }).first().innerText(), /Art 8/);
+    await openMenu(page, "#open-load");
+    await paste(page, "Student\tClass\nS1\tBio");
+    await page.click("#load-next");
+    await paste(page, "Title\tClass\tType\tDate\nCells\tBio\ttest\t2027-02-11\nTrip\tBio\ttest\tsoon");
+    await page.click("#load-next");
+    await page.click("#show-skipped");
+    assert.match(await page.locator("#panel").innerText(), /Row 3/);
   });
 
   await check("with motion on, fast clicks still end in the right place", async (page) => {
