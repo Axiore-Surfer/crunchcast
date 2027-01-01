@@ -51,9 +51,8 @@
  * @typedef {{ title: string, course: string, from: string, to: string }} OwnIdea */
 
 /** A student asking for a lighter day. "pick" is the offer they chose, and "harms" are offers
- * that would give them another overloaded day. "later" means they need the time to study,
- * and "busy" is a day on which they have something else, such as a game or a show.
- * @typedef {{ id: string, date: string, pick?: string, harms?: string[], own?: OwnIdea | null, later?: boolean, busy?: string }} Request */
+ * that would give them another overloaded day.
+ * @typedef {{ id: string, date: string, pick?: string, harms?: string[], own?: OwnIdea | null }} Request */
 
 /** What is open on the page. Most of these are null when nothing of that kind is open.
  * @typedef {{ page: string, month: string, workIds: string[] | null, scope: string | null, day: string | null,
@@ -70,16 +69,8 @@
  * how many objections it goes against.
  * @typedef {{ left: number, granted: number, overruled: number }} PlanResult */
 
-/** A test that students kept off a date: where it would have gone, where it goes now (null if it
- * stays), how many of them, and why: they need the time to study, or have something else that day.
- * @typedef {{ ids: string[], from: string, instead: string, to: string | null, count: number, why: Wish["why"] }} SavedTest */
-
-/** What enough students told us that no class list can: about the day "date", "time" means they need
- * the time to study for it, and "busy" that they have something else on it.
- * @typedef {{ why: "time" | "busy", date: string, count: number }} Wish */
-
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
- * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult, saved: SavedTest[] } | null, planDay: string | null, picks: Map<string, number>,
+ * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult } | null, planDay: string | null, picks: Map<string, number>,
  *   isTrade: boolean, counted: boolean, left?: number[] }} Plan */
 
 /** Everything the page can read and do, as app.js makes it. "ids" always name the work that is meant.

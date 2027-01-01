@@ -87,11 +87,7 @@ export function repair(/** @type {any} */ saved) {
     school.requests = keep(
       saved.requests,
       (request) =>
-        isText(request.id) &&
-        isDate(request.date) &&
-        isText(request.pick ?? "") &&
-        (!request.busy || isDate(request.busy)) &&
-        isTexts(request.harms ?? []),
+        isText(request.id) && isDate(request.date) && isText(request.pick ?? "") && isTexts(request.harms ?? []),
     );
 
   const isMove = (/** @type {any} */ move) =>

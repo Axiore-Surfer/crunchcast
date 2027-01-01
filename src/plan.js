@@ -42,10 +42,10 @@ import { weekChange } from "./weeks.js";
 // Work in "skip" is left alone, such as tests a teacher has already been asked about.
 /**
  * @param {School} school
- * @param {{ month: string, today: string, maxMoves?: number, skip?: string[], unwanted?: Set<string>, notEarlier?: Set<string>, keepFree?: Set<string> }} options
+ * @param {{ month: string, today: string, maxMoves?: number, skip?: string[], unwanted?: Set<string> }} options
  * @returns {Move[]}
  */
-export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwanted, notEarlier, keepFree }) {
+export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwanted }) {
   const moves = [];
   const movable = new Set(
     groupWork(school.work, school.courses).filter(
@@ -63,8 +63,7 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwan
     /** @type {BestMove | null} */
     let best = null;
     for (const items of movable) {
-      if (!found.has(items))
-        found.set(items, bestMove(plan, items, { month, today, everyone, unwanted, notEarlier, keepFree }));
+      if (!found.has(items)) found.set(items, bestMove(plan, items, { month, today, everyone, unwanted }));
       const move = found.get(items);
       if (move && (!best || isBetterMove(move, best))) best = move;
     }
@@ -88,21 +87,16 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwan
 /**
  * @param {School} school
  * @param {import("./types.js").Work[]} items
- * @param {{ month: string, today: string, everyone: Map<string, Tally>, unwanted?: Set<string>, notEarlier?: Set<string>, keepFree?: Set<string> }} options
+ * @param {{ month: string, today: string, everyone: Map<string, Tally>, unwanted?: Set<string> }} options
  * @returns {BestMove | null}
  */
-function bestMove(
-  school,
-  items,
-  { month, today, everyone, unwanted = new Set(), notEarlier = new Set(), keepFree = new Set() },
-) {
+function bestMove(school, items, { month, today, everyone, unwanted = new Set() }) {
   const from = items[0].date;
   const urgent = mustMove(school, items);
   const options = rankDates(school, items, today, everyone).filter(
     (choice) =>
       choice.date.startsWith(month) &&
-      !keepFree.has(choice.date) &&
-      (urgent || (isBetter(choice) && !(choice.date < from && notEarlier.has(from)))) &&
+      (urgent || isBetter(choice)) &&
       !unwanted.has(
         moveKey(
           items.map((item) => item.id),
@@ -170,13 +164,10 @@ const SWAP_STARTS = 20; // a swap must fix a bad day, so start from the work wit
 // One half has to be in the month. The other can be just across its edge.
 /**
  * @param {School} school
- * @param {{ month: string, today: string, ids?: string[] | null, skip?: string[], unwanted?: Set<string>, notEarlier?: Set<string>, keepFree?: Set<string> }} options
+ * @param {{ month: string, today: string, ids?: string[] | null, skip?: string[], unwanted?: Set<string> }} options
  * @returns {{ step: Step, change: number, alone: number[] } | null}
  */
-export function findSwap(
-  school,
-  { month, today, ids = null, skip = [], unwanted = new Set(), notEarlier = new Set(), keepFree = new Set() },
-) {
+export function findSwap(school, { month, today, ids = null, skip = [], unwanted = new Set() }) {
   const everyone = pointsByStudent(school);
   const { studentsByDay } = crunchReport(school);
   const overloaded = (/** @type {import("./types.js").Work[]} */ items) => {
@@ -200,9 +191,9 @@ export function findSwap(
       const [a, b] = [first[0].date, second[0].date];
       if (a === b || Math.abs(daysBetween(a, b)) > SEARCH_DAYS) continue;
       const [sooner, later] = [a, b].sort();
-      if (notEarlier.has(later) || !canBringForward(school, later, sooner, today)) continue; // one half always comes forward
+      if (!canBringForward(school, later, sooner, today)) continue; // one half always comes forward
       if (classWithoutLesson(school, first, b) || classWithoutLesson(school, second, a)) continue;
-      if ([a, b].some((date) => isUnsure(school, date) || keepFree.has(date))) continue;
+      if (isUnsure(school, a) || isUnsure(school, b)) continue;
       const { change } = rateMoves(
         school,
         [
@@ -238,25 +229,20 @@ const WORK_FOR_RESTARTS = 60000; // students times tests. A bigger school gets f
 // still helps. The rest is planned around it, twice: with single moves only, and starting with
 // the best swap. The plan that leaves fewer crunch days wins.
 // "voted" lists the steps students picked, most votes first. "unwanted" names moves that more
-// students voted against than for, so those are left out. "notEarlier" holds dates whose students
-// need the time to study, so work on them only moves later, and "keepFree" holds dates on which
-// students have something else, so nothing moves there.
+// students voted against than for, so those are left out.
 /**
  * @param {School} school
- * @param {{ month: string, today: string, skip?: string[], voted?: Step[], unwanted?: Set<string>, notEarlier?: Set<string>, keepFree?: Set<string> }} options
+ * @param {{ month: string, today: string, skip?: string[], voted?: Step[], unwanted?: Set<string> }} options
  * @returns {{ swap: Swap | null, steps: Step[] }}
  */
-export function planMonth(
-  school,
-  { month, today, skip = [], voted = [], unwanted = new Set(), notEarlier = new Set(), keepFree = new Set() },
-) {
+export function planMonth(school, { month, today, skip = [], voted = [], unwanted = new Set() }) {
   const picks = stepsToKeep(school, voted, { month, today, skip });
   const start = picks.reduce(applyStep, school);
   const room = MOST_TESTS - picks.flat().length;
   const taken = [...skip, ...idsOf(picks.flat())];
   const planFrom = (/** @type {Swap | null} */ swap) => {
     const first = swap?.step ?? [];
-    const options = { month, today, unwanted, notEarlier, keepFree, skip: [...taken, ...idsOf(first)] };
+    const options = { month, today, unwanted, skip: [...taken, ...idsOf(first)] };
     const finish = (/** @type {Move[]} */ moves) => {
       const steps = inOrder(school, picks, [...(swap ? [first] : []), ...moves.map((move) => [move])]);
       return { moves, steps, left: crunchReport(steps.reduce(applyStep, school)).total };
@@ -264,7 +250,7 @@ export function planMonth(
     const { steps, left } = searchMoves(applyStep(start, first), { ...options, maxMoves: room - first.length }, finish);
     return { swap: steps.includes(first) ? swap : null, steps, left };
   };
-  const swap = room < 2 ? null : findSwap(start, { month, today, skip: taken, unwanted, notEarlier, keepFree });
+  const swap = room < 2 ? null : findSwap(start, { month, today, skip: taken, unwanted });
   const plans = [planFrom(null), ...(swap ? [planFrom(swap)] : [])];
   const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
@@ -272,7 +258,7 @@ export function planMonth(
 }
 
 /** @typedef {{ moves: Move[], steps: Step[], left: number }} Finished a plan in order, and the overloaded days it leaves */
-/** @typedef {{ month: string, today: string, skip: string[], unwanted: Set<string>, notEarlier: Set<string>, keepFree: Set<string>, maxMoves: number }} SearchOptions */
+/** @typedef {{ month: string, today: string, skip: string[], unwanted: Set<string>, maxMoves: number }} SearchOptions */
 
 // Always taking the best next move can lead to a dead end. So this starts again a few times, each
 // time without one of the moves it took first, and keeps the best plan of all. "finish" puts a
@@ -297,8 +283,8 @@ function searchMoves(school, options, finish) {
   return best;
 }
 
-// A test on a no-school day has to move whatever happens, so it comes before everything. Then
-// what students picked, and then the rest, best first.
+// What students picked comes first, in the order it was checked. Then tests on a no-school day, which
+// have to move whatever happens, and then the rest, best first.
 /**
  * @param {School} school
  * @param {Step[]} picks
@@ -307,7 +293,7 @@ function searchMoves(school, options, finish) {
 function inOrder(school, picks, others) {
   const mustGo = (/** @type {Step} */ step) => step.some((move) => school.closedDays.includes(move.from));
   const isFree = (/** @type {Step} */ step) => !mustGo(step);
-  const begin = [...[...picks, ...others].filter(mustGo), ...picks.filter(isFree)];
+  const begin = [...picks, ...others.filter(mustGo)];
   return [...begin, ...bestFirst(begin.reduce(applyStep, school), others.filter(isFree))];
 }
 

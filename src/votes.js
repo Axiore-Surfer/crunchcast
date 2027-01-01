@@ -1,0 +1,101 @@
+// What the student votes do to a plan. Every rule about them is here:
+// 1. A change counts from five votes up. Fewer is one or two friends.
+// 2. What more students want than not goes into the plan first, as long as it still helps.
+// 3. What would overload more of them than picked it is left out, unless the rest of the plan
+//    takes that problem away.
+
+import { crunchReport } from "./load.js";
+import { planMonth, stepKey } from "./plan.js";
+import { offeredDays, votesFor } from "./requests.js";
+import { applyStep, newlyOverloaded, pointsByStudent } from "./suggest.js";
+
+/** @typedef {import("./types.js").Offer} Offer */
+/** @typedef {import("./types.js").School} School */
+/** @typedef {import("./types.js").Step} Step */
+
+const MIN_VOTES = 5;
+
+// What the votes mean for a plan: { voted, unwanted, picks, refused }. "voted" lists the steps more
+// students want than not, most votes first, "unwanted" names steps that more students
+// would be hurt by, and "picks" says how many picked each voted step, by stepKey. Both need a few votes.
+/**
+ * @param {School} school
+ * @param {string} today
+ */
+export function countVotes(school, today) {
+  const all = offeredDays(school).flatMap((date) => votesFor(school, date, today));
+  const votes = [...new Map(all.map((vote) => [stepKey(vote.offer.step), vote])).values()]; // each change once
+  const score = (/** @type {{ picks: number, harms: number }} */ { picks, harms }) => picks - harms;
+  const wanted = votes.filter((vote) => score(vote) > 0 && vote.picks >= MIN_VOTES).sort((a, b) => score(b) - score(a));
+  const refused = votes.filter((vote) => score(vote) < 0 && vote.harms >= MIN_VOTES);
+  return {
+    refused,
+    voted: wanted.map(({ offer }) => offer.step),
+    picks: new Map(wanted.map(({ offer, picks }) => [stepKey(offer.step), picks])),
+    unwanted: new Set(refused.map(({ offer }) => stepKey(offer.step))),
+  };
+}
+
+// The changes in a plan that students objected to. isSolved says that the other steps take the
+// problem away: nobody that change would overload on its own gets a new overloaded day.
+/**
+ * @template {{ offer: Offer }} Objection
+ * @param {School} school
+ * @param {Step[]} steps
+ * @param {Objection[]} refused from countVotes
+ * @returns {(Objection & { isSolved: boolean })[]}
+ */
+export function objectionsIn(school, steps, refused) {
+  const keys = new Set(steps.map(stepKey));
+  const used = refused.filter(({ offer }) => keys.has(stepKey(offer.step)));
+  if (used.length === 0) return [];
+  const everyone = pointsByStudent(school);
+  const hurt = newlyOverloaded(school, steps.flat(), everyone);
+  return used.map((objection) => {
+    const alone = newlyOverloaded(school, objection.offer.step, everyone);
+    return { ...objection, isSolved: ![...alone].some((student) => hurt.has(student)) };
+  });
+}
+
+// How many students voted for this very change, wherever it was found.
+/**
+ * @param {School} school
+ * @param {import("./types.js").Step} step
+ * @param {string} today
+ * @returns {number}
+ */
+export function votesForStep(school, step, today) {
+  return countVotes(school, today).picks.get(stepKey(step)) ?? 0;
+}
+
+// The plan for a month. If students voted, it also says what each choice leads to, so the planner
+// can compare them: { following, ignoring }, each { left, granted, overruled }, or null without votes.
+/**
+ * @param {School} school
+ * @param {{ month: string, today: string, skip: string[], withVotes: boolean }} options
+ */
+export function planWithVotes(school, { month, today, skip, withVotes }) {
+  const { voted, picks, refused } = countVotes(school, today);
+  const ignoring = planMonth(school, { month, today, skip });
+  if (voted.length + refused.length === 0) return { ...ignoring, choices: null };
+
+  const stillHurts = (/** @type {Step[]} */ steps) =>
+    objectionsIn(school, steps, refused).filter(({ isSolved }) => !isSolved);
+  const unwanted = new Set();
+  const planAgain = () => planMonth(school, { month, today, skip, voted, unwanted });
+  let following = planAgain();
+  for (let broken = stillHurts(following.steps); broken.length > 0; broken = stillHurts(following.steps)) {
+    for (const { offer } of broken) unwanted.add(stepKey(offer.step));
+    following = planAgain();
+  }
+
+  const resultOf = (/** @type {{ steps: Step[] }} */ { steps }) => ({
+    left: crunchReport(steps.reduce(applyStep, school)).total,
+    granted: steps.reduce((total, step) => total + (picks.get(stepKey(step)) ?? 0), 0),
+    overruled: stillHurts(steps).reduce((total, { harms }) => total + harms, 0),
+  });
+  return {
+    ...(withVotes ? following : ignoring),
+    choices: { following: resultOf(following), ignoring: resultOf(ignoring) },
+  };
+}

@@ -14,15 +14,13 @@ import {
   setMeetingDays,
 } from "../src/asks.js";
 import { weekdayOf } from "../src/dates.js";
-import { calendarLink, readCalendar, readLinks, requestLink } from "../src/links.js";
+import { calendarLink, readCalendar } from "../src/links.js";
 import { holidaysBetween } from "../src/holidays.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
 import { moveKey, planMonth, stepKey } from "../src/plan.js";
 import {
   addOffers,
   addRequest,
-  busyDays,
-  countVotes,
   ideaProblem,
   ideasToShare,
   makeOffers,
@@ -35,6 +33,7 @@ import {
   votesFor,
 } from "../src/requests.js";
 import { addSampleVotes, readSample, SAMPLE_TODAY } from "../src/sample.js";
+import { countVotes, objectionsIn, planWithVotes } from "../src/votes.js";
 import { applyStep, canBringForward, dateProblem, planProblem, stepProblem } from "../src/suggest.js";
 
 const read = (name) => readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8");
@@ -48,10 +47,10 @@ test("what students voted for goes into the plan first, and the rest is planned 
   const votes = countVotes(sample, SAMPLE_TODAY);
   const { steps } = planMonth(sample, { ...options, ...votes });
   assert.equal(steps[0], votes.voted[0]);
-  assert.equal(steps[0].length, 2); // a trade
+  assert.ok(steps.some((step) => step.length === 2 && votes.voted.includes(step))); // a trade
   assert.ok((votes.picks.get(stepKey(steps[0])) ?? 0) >= 10);
   assert.ok(steps.flat().length <= 7);
-  assert.equal(left(sample, steps), 49); // following them costs 13 overloaded days here
+  assert.equal(left(sample, steps), 49); // if every objection ruled its change out
   assert.equal(left(sample, planMonth(sample, options).steps), 36);
   assert.equal(votes.unwanted.size, 1);
   assert.ok(!steps.flat().some(({ ids, to }) => votes.unwanted.has(moveKey(ids, to))));
@@ -276,17 +275,33 @@ test("nothing is suggested for a day the class doesn't meet, and a teacher can s
   assert.deepEqual(setMeetingDays(school ?? plain, courses, [1, 2, 3, 4, 5]).meets, {}); // every day is the usual case
 });
 
-test("a day on which enough students have something else stays free, and a phone counts once", () => {
-  const today = "2027-01-29";
-  const ask = (phone, busy) => ({ id: `${phone}-2027-02-11`, date: "2027-02-11", pick: "", busy });
-  const five = ["a", "b", "c", "d", "e"].map((phone) => ask(phone, "2027-02-16"));
-  const school = { courses: {}, work: [], closedDays: [], settings: DEFAULT_SETTINGS, requests: five };
-  assert.deepEqual(busyDays(school, today), [{ date: "2027-02-16", count: 5 }]);
-  assert.deepEqual(busyDays({ ...school, requests: five.slice(1) }, today), []);
-  const twice = [...five.slice(1), { ...ask("b", "2027-02-16"), id: "b-2027-02-12", date: "2027-02-12" }];
-  assert.deepEqual(busyDays({ ...school, requests: twice }, today), []);
-  const link = requestLink("http://x/", { ...five[0], share: "abc", busy: "2027-02-16" });
-  const [message] = readLinks(link);
-  assert.equal(addRequest({ ...school, shareId: "abc", requests: [] }, message)?.requests?.[0].busy, "2027-02-16");
-  assert.deepEqual(readLinks(requestLink("http://x/", { ...five[0], share: "abc", busy: "soon" })), []);
+test("no plan breaks the vote rules, whatever random students say", () => {
+  let seed = 5;
+  const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
+  const offers = makeOffers(plain, { today: SAMPLE_TODAY });
+  for (let round = 0; round < 25; round += 1) {
+    let school = addOffers({ ...plain, shareId: "abc" }, offers);
+    for (let phone = 0; phone < 30; phone += 1) {
+      const { id: pick, date } = offers[random(6)];
+      const harms = [offers[random(6)].id, offers[random(6)].id].filter((id) => id !== pick);
+      const request = { id: requestId(`p${phone}`, date), share: "abc", date, pick, harms };
+      school = addRequest(school, request) ?? school;
+    }
+    const votes = countVotes(school, SAMPLE_TODAY);
+    const { steps, choices } = planWithVotes(school, { ...options, skip: [], withVotes: true });
+    assert.equal(choices?.following.left ?? left(school, steps), left(school, steps));
+    assert.equal(choices?.following.overruled ?? 0, 0); // every objection is respected or solved
+    assert.ok(objectionsIn(school, steps, votes.refused).every(({ isSolved }) => isSolved));
+    const followed = steps.reduce((total, step) => total + (votes.picks.get(stepKey(step)) ?? 0), 0);
+    assert.equal(choices?.following.granted ?? 0, followed);
+  }
+});
+
+test("a phone that asks about two days in a row counts once in what the teacher sees", () => {
+  const work = [{ id: "a", title: "Essay", course: "Art", type: /** @type {const} */ ("test"), date: "2027-02-10" }];
+  const ask = (/** @type {string} */ phone, /** @type {string} */ date) => ({ id: requestId(phone, date), date });
+  const requests = ["p1", "p2", "p3", "p4"].flatMap((phone) => [ask(phone, "2027-02-10"), ask(phone, "2027-02-11")]);
+  const school = { courses: { Art: ["S1"] }, work, closedDays: [], settings: DEFAULT_SETTINGS, requests };
+  const [made] = makeAsks(school, [[{ ids: ["a"], from: "2027-02-10", to: "2027-02-12" }]], SAMPLE_TODAY, describe);
+  assert.equal(made.wanted, 4);
 });

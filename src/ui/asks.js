@@ -4,7 +4,7 @@ import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
-import { busyDays, datesCounted, objectionsOnly, requestedDays, timeToStudy, votesFor } from "../requests.js";
+import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading } from "./dom.js";
 import { describeEffect, plural, whoIsAffected } from "../words.js";
@@ -162,15 +162,13 @@ function describeMove(/** @type {Move} */ move, /** @type {School} */ school) {
 function voteButton(
   /** @type {{ offer: Offer, picks: number, harms: number }} */ { offer, picks, harms },
   /** @type {App} */ app,
-  needTime = 0, // students who need the time to study, if this brings their test forward
 ) {
   const votes = [
     picks > 0 && `${picks} picked this`,
     harms > 0 && `${picks > 0 ? "it" : "It"} would overload ${plural(harms, "student")} on another day`,
   ]
     .filter(Boolean)
-    .join(", but ")
-    .concat(needTime > 0 ? `. It is earlier, and ${plural(needTime, "student")} need the time to study` : "");
+    .join(", but ");
   const names = offer.step.map((move) => h("strong", {}, describeMove(move, app.school)));
   // Asking again would throw away the answer a teacher may be writing now.
   if (app.isAsked(offer.step)) {
@@ -221,11 +219,7 @@ function newsSection(/** @type {App} */ app) {
   );
 }
 
-function requestLine(
-  /** @type {{ date: string, count: number }} */ { date, count },
-  /** @type {number} */ needTime,
-  /** @type {App} */ app,
-) {
+function requestLine(/** @type {{ date: string, count: number }} */ { date, count }, /** @type {App} */ app) {
   const overloaded = crunchReport(app.school).studentsByDay.get(date)?.length ?? 0;
   return h(
     "li",
@@ -234,17 +228,12 @@ function requestLine(
     h(
       "small",
       {},
-      `${plural(count, "student")} asked.${needTime > 0 ? ` ${needTime} of them need the time to study, so plans won't move those tests earlier.` : ""} ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`,
+      `${plural(count, "student")} asked. ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`,
     ),
     h(
       "ul",
       { class: "options" },
-      votesFor(app.school, date, app.today).map((vote) => {
-        const isEarlier = vote.offer.step.some(
-          (move) => move.to < move.from && datesCounted(app.school, date).includes(move.from),
-        );
-        return voteButton(vote, app, isEarlier ? needTime : 0);
-      }),
+      votesFor(app.school, date, app.today).map((vote) => voteButton(vote, app)),
     ),
     h(
       "div",
@@ -274,7 +263,6 @@ export function asksPanel(/** @type {App} */ app) {
   const waiting = steps.flat().filter((ask) => !ask.reply && !isOutOfDate(app.school, ask));
   const requests = requestedDays(app.school);
   const objections = objectionsOnly(app.school, app.today);
-  const needTime = new Map(timeToStudy(app.school, app.today).map(({ date, count }) => [date, count]));
   const agreed = app.agreedSteps();
   const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
   return [
@@ -309,16 +297,9 @@ export function asksPanel(/** @type {App} */ app) {
       h(
         "ul",
         { class: "requests" },
-        requests.map((entry) => requestLine(entry, needTime.get(entry.date) ?? 0, app)),
+        requests.map((entry) => requestLine(entry, app)),
       ),
     ],
-    busyDays(app.school, app.today).map(({ date, count }) =>
-      h(
-        "p",
-        { class: "soft" },
-        `${plural(count, "student")} have a game, a show or something else on ${formatDate(date)}, so plans keep tests off it.`,
-      ),
-    ),
     objections.length > 0 && [
       h("h3", {}, "Changes some students can't do"),
       h(

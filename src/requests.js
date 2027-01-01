@@ -9,15 +9,7 @@ import { addDays } from "./dates.js";
 import { newId } from "./links.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
 import { dayOptions, stepKey } from "./plan.js";
-import {
-  nearbyDates,
-  newlyOverloaded,
-  planProblem,
-  pointsByStudent,
-  rateOneDay,
-  rateStep,
-  tryDates,
-} from "./suggest.js";
+import { nearbyDates, planProblem, pointsByStudent, rateOneDay, rateStep, tryDates } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */
@@ -30,7 +22,6 @@ const DAYS_WITH_TRADES = 4; // looking for a trade is slow, so only the very wor
 const OFFERS_A_DAY = 5;
 const OFFERS_IN_A_BIG_SCHOOL = 3;
 const ALL_OPTIONS = 30; // every change that helps a day, to choose the offers from
-const MIN_VOTES = 5; // fewer than this is one or two friends, so it doesn't steer the plan
 const MOST_OFFERS = 100; // old links still name old offers, so keep those for a while
 
 // The same change keeps the same id every time, so votes from an old link and a new one add up.
@@ -115,7 +106,7 @@ function countVoters(school, offer) {
   const key = stepKey(offer.step);
   const same = new Set((school.offers ?? []).filter(({ step }) => stepKey(step) === key).map(({ id }) => id));
   const phones = (/** @type {(request: Request) => boolean} */ matches) =>
-    new Set((school.requests ?? []).filter(matches).map((request) => phoneOf(request.id))).size;
+    countPhones((school.requests ?? []).filter(matches));
   return {
     picks: phones(({ pick }) => same.has(pick ?? "")),
     harms: phones(({ harms }) => Boolean(harms?.some((id) => same.has(id)))),
@@ -125,6 +116,7 @@ function countVoters(school, offer) {
 // A request's id is its phone's random number and the day: "k3f9-2027-02-11".
 export const requestId = (/** @type {string} */ phone, /** @type {string} */ about) => `${phone}-${about}`;
 const phoneOf = (/** @type {string} */ id) => id.split("-")[0];
+const countPhones = (/** @type {Request[]} */ requests) => new Set(requests.map(({ id }) => phoneOf(id))).size;
 
 // How many students picked this change so far.
 /**
@@ -138,8 +130,7 @@ export function picksFor(school, offer) {
 
 // How many students asked for a lighter day, and how many wrote at all.
 export function countStudents(/** @type {School} */ school) {
-  const count = (/** @type {Request[]} */ requests) => new Set(requests.map(({ id }) => phoneOf(id))).size;
-  return { asked: count(asksFor(school)), wrote: count(school.requests ?? []) };
+  return { asked: countPhones(asksFor(school)), wrote: countPhones(school.requests ?? []) };
 }
 
 const MOST_TESTS_OPEN = 150; // keeps the link short enough to send
@@ -216,12 +207,12 @@ export function ideasToShare(school, today, skip) {
  * @param {string} [today] needed for a student's own idea
  * @returns {School | null}
  */
-export function addRequest(school, { id, share, date, pick, harms, own, later, busy }, today = "") {
+export function addRequest(school, { id, share, date, pick, harms, own }, today = "") {
   if (!school.shareId || share !== school.shareId) return null;
   const others = (school.requests ?? []).filter((request) => request.id !== id);
   const { offer } = own && today ? offerFrom(school, date, own, today) : {};
   const next = offer ? addOffers(school, [offer]) : school;
-  const request = { id, date, pick: offer?.id ?? pick, harms, ...(later && { later }), ...(busy && { busy }) };
+  const request = { id, date, pick: offer?.id ?? pick, harms };
   return { ...next, requests: [...others, request] };
 }
 
@@ -270,7 +261,8 @@ export function votesFor(school, date, today) {
     .sort((a, b) => b.picks - b.harms - (a.picks - a.harms) || b.picks - a.picks);
 }
 
-// How many students asked about a test on this date. It also weighs on the day after.
+// How many students asked about a test on this date. It also weighs on the day after, and somebody
+// who asked about both days counts once.
 /**
  * @param {School} school
  * @param {string} date
@@ -278,7 +270,7 @@ export function votesFor(school, date, today) {
  */
 export function requestsAbout(school, date) {
   const days = school.settings.countDayBefore ? [date, addDays(date, 1)] : [date];
-  return asksFor(school).filter((request) => days.includes(request.date)).length;
+  return countPhones(asksFor(school).filter((request) => days.includes(request.date)));
 }
 
 // Objections stay, because they are about changes on any day.
@@ -310,120 +302,6 @@ export function objectionsOnly(school, today) {
     .filter(({ offer, harms }) => harms > 0 && !shown.has(stepKey(offer.step)));
 }
 
-const offeredDays = (/** @type {School} */ school) => [...new Set((school.offers ?? []).map((offer) => offer.date))];
-
-// Days whose students need the time to study, so nothing on them should move earlier:
-// [{ date, count }]. It takes the usual few votes, and most of those who asked about that day.
-/**
- * @param {School} school
- * @param {string} today
- */
-export function timeToStudy(school, today) {
-  return requestedDays(school)
-    .map(({ date, count }) => ({
-      date,
-      asked: count,
-      count: asksFor(school).filter((request) => request.date === date && request.later).length,
-    }))
-    .filter(({ date, asked, count }) => date > today && count >= MIN_VOTES && count > asked / 2)
-    .map(({ date, count }) => ({ date, count }));
-}
-
-// Days on which enough students have something else, such as a game or a show, soonest first:
-// [{ date, count }]. Nothing in a class list could say so. A phone counts once for each day.
-/**
- * @param {School} school
- * @param {string} today
- * @returns {{ date: string, count: number }[]}
- */
-export function busyDays(school, today) {
-  /** @type {Map<string, Set<string>>} */
-  const phones = new Map();
-  for (const { id, busy } of asksFor(school)) {
-    if (busy) phones.set(busy, (phones.get(busy) ?? new Set()).add(phoneOf(id)));
-  }
-  return [...phones]
-    .map(([date, { size }]) => ({ date, count: size }))
-    .filter(({ date, count }) => date > today && count >= MIN_VOTES)
-    .sort((a, b) => a.date.localeCompare(b.date));
-}
-
-// Everything students told us that a plan should respect: see Wish in types.js.
-/**
- * @param {School} school
- * @param {string} today
- * @returns {import("./types.js").Wish[]}
- */
-export function allWishes(school, today) {
-  return [
-    ...timeToStudy(school, today).map((wish) => ({ ...wish, why: /** @type {const} */ ("time") })),
-    ...busyDays(school, today).map((wish) => ({ ...wish, why: /** @type {const} */ ("busy") })),
-  ];
-}
-
-// Does this move go against what those students said?
-/**
- * @param {School} school
- * @param {import("./types.js").Wish} wish
- * @param {{ from: string, to: string }} move
- */
-export function goesAgainst(school, { why, date }, { from, to }) {
-  return why === "busy" ? to === date : to < from && datesCounted(school, date).includes(from);
-}
-
-// Work due on a day counts toward it, and so does work due the day before.
-export const datesCounted = (/** @type {School} */ school, /** @type {string} */ date) =>
-  school.settings.countDayBefore ? [addDays(date, -1), date] : [date];
-
-// What the votes mean for a plan: { voted, unwanted, picks, refused }. "voted" lists the steps more
-// students want than not, most votes first, "unwanted" names steps that more students
-// would be hurt by, and "picks" says how many picked each voted step, by stepKey. Both need a few votes.
-/**
- * @param {School} school
- * @param {string} today
- */
-export function countVotes(school, today) {
-  const all = offeredDays(school).flatMap((date) => votesFor(school, date, today));
-  const votes = [...new Map(all.map((vote) => [stepKey(vote.offer.step), vote])).values()]; // each change once
-  const score = (/** @type {{ picks: number, harms: number }} */ { picks, harms }) => picks - harms;
-  const wanted = votes.filter((vote) => score(vote) > 0 && vote.picks >= MIN_VOTES).sort((a, b) => score(b) - score(a));
-  const refused = votes.filter((vote) => score(vote) < 0 && vote.harms >= MIN_VOTES);
-  return {
-    refused,
-    voted: wanted.map(({ offer }) => offer.step),
-    picks: new Map(wanted.map(({ offer, picks }) => [stepKey(offer.step), picks])),
-    unwanted: new Set(refused.map(({ offer }) => stepKey(offer.step))),
-  };
-}
-
-// The changes in a plan that students objected to. isSolved says that the other steps take the
-// problem away: nobody that change would overload on its own gets a new overloaded day.
-/**
- * @template {{ offer: Offer }} Objection
- * @param {School} school
- * @param {Step[]} steps
- * @param {Objection[]} refused from countVotes
- * @returns {(Objection & { isSolved: boolean })[]}
- */
-export function objectionsIn(school, steps, refused) {
-  const keys = new Set(steps.map(stepKey));
-  const used = refused.filter(({ offer }) => keys.has(stepKey(offer.step)));
-  if (used.length === 0) return [];
-  const everyone = pointsByStudent(school);
-  const hurt = newlyOverloaded(school, steps.flat(), everyone);
-  return used.map((objection) => {
-    const alone = newlyOverloaded(school, objection.offer.step, everyone);
-    return { ...objection, isSolved: ![...alone].some((student) => hurt.has(student)) };
-  });
-}
-
-// How many students voted for this very change, wherever it was found.
-/**
- * @param {School} school
- * @param {import("./types.js").Step} step
- * @param {string} today
- * @returns {number}
- */
-export function votesForStep(school, step, today) {
-  return countVotes(school, today).picks.get(stepKey(step)) ?? 0;
-}
+export const offeredDays = (/** @type {School} */ school) => [
+  ...new Set((school.offers ?? []).map((offer) => offer.date)),
+];

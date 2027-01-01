@@ -3,8 +3,8 @@
 import { askedIds, expectedSchool } from "../asks.js";
 import { monthOf } from "../dates.js";
 import { stepKey } from "../plan.js";
-import { countVotes } from "../requests.js";
 import { applyStep, stepProblem } from "../suggest.js";
+import { countVotes } from "../votes.js";
 import { plural } from "../words.js";
 
 /** @typedef {import("../types.js").School} School */
