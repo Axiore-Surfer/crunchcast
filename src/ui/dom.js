@@ -83,3 +83,12 @@ export function heading(/** @type {string} */ text, /** @type {App} */ app) {
     h("button", { id: "close-panel", onclick: () => app.closePanel() }, "Close"),
   );
 }
+
+// Saves a text as a file on this computer.
+export function download(/** @type {string} */ name, /** @type {string} */ type, /** @type {string} */ text) {
+  const link = /** @type {HTMLAnchorElement} */ (
+    h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name })
+  );
+  link.click();
+  URL.revokeObjectURL(link.href);
+}

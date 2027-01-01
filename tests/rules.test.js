@@ -4,9 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeAsks } from "../src/asks.js";
 import { schoolDays } from "../src/dates.js";
+import { calendarLink, readCalendar } from "../src/links.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
 import { findSwap, planMonth } from "../src/plan.js";
-import { addOffers, addRequest, votedOffers } from "../src/requests.js";
+import { addOffers, addRequest, objectionsOnly, votedOffers } from "../src/requests.js";
 import { rateStep } from "../src/suggest.js";
 import { isBusyDay } from "../src/votes.js";
 import { askEffect } from "../src/words.js";
@@ -99,4 +100,47 @@ test("a question to a teacher says every downside it knows about", () => {
   const text = askEffect({ helped: 13, hurt: 6, shifted: 22, together: true }).join(" ");
   for (const part of ["13 students", "more for 6", "22 students", "other tests moving"]) assert.ok(text.includes(part));
   assert.equal(askEffect({ helped: 9, hurt: 0, shifted: 0, together: false }).length, 1);
+});
+
+test("the dates a student may suggest are the same after the trip through the link", async () => {
+  const school = many[0];
+  const [item] = school.work;
+  const open = [{ id: item.id, date: "2027-02-24", helped: 9, hurt: 0 }];
+  const shared = await readCalendar(await calendarLink("", school, [], open));
+  assert.deepEqual(
+    shared?.ideas.map(({ to }) => to),
+    ["2027-02-24"],
+  );
+});
+
+test("changes nobody asked about but someone objects to are listed once, and quiet ones are not", () => {
+  const school = many.find((one) => planMonth(one, options).steps.length > 1);
+  const offers = planMonth(school, options).steps.map((step, index) => ({ id: `o${index}`, date: step[0].from, step }));
+  const against = addRequest(addOffers(school, offers), {
+    id: "p-no",
+    share: "abc",
+    date: offers[0].date,
+    pick: "-",
+    harms: ["o0"],
+  });
+  assert.deepEqual(
+    objectionsOnly(against, TODAY).map(({ offer }) => offer.id),
+    ["o0"],
+  );
+});
+
+test("two tests in two days are allowed, and a point more is a terrible day", () => {
+  const base = { id: "a", title: "A", course: "X", type: "test", date: "2027-02-10" };
+  const school = (type) => ({
+    ...many[0],
+    courses: { X: ["S"], Y: ["S"], Z: ["S"] },
+    work: [
+      { ...base, date: "2027-02-22" },
+      { ...base, id: "b", course: "Y" },
+      ...(type ? [{ ...base, id: "c", course: "Z", type }] : []),
+    ],
+  });
+  const step = [{ ids: ["a"], from: "2027-02-22", to: "2027-02-10" }];
+  assert.equal(rateStep(school(null), step).heavy, 0);
+  assert.equal(rateStep(school("quiz"), step).heavy, 1);
 });

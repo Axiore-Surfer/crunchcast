@@ -105,8 +105,9 @@ export function planningActions(app, page) {
       let result;
       try {
         result = await page.tellWhile("Trying dates…", page.runInBackground(name, school, options));
-      } catch {
+      } catch (error) {
         if (started.number !== latest) return undefined; // a newer job took its place
+        console.error(error);
         return page.tell("That didn't work. Please try again.");
       }
       if (started.number !== latest || started.view !== app.view) return undefined;

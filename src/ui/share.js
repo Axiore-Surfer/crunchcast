@@ -12,19 +12,30 @@ import { readMine, saveMine } from "./student-memory.js";
 
 /** @typedef {import("../types.js").App} App */
 
-// Saves the form that collects messages, and makes the link again so that it holds the form.
+// Saves the form that collects messages as soon as its link is pasted, and makes the calendar's link
+// again with the form in it. Until that is done, the old link can't be copied.
 function setUpForm(/** @type {App} */ app) {
   const box = /** @type {HTMLInputElement} */ ($("#form-link"));
   const say = (/** @type {string} */ text) => ($("#form-problem").textContent = text);
-  box.value = app.school.formLink ?? "";
-  say(app.school.formLink ? "In use. Students and teachers get a Send button." : "");
-  box.onchange = async () => {
-    const link = box.value.trim();
-    const problem = link && formProblem(link);
-    if (problem) return say(problem);
+  const use = async (/** @type {string} */ link) => {
+    if (link === (app.school.formLink ?? "")) return;
+    $("#copy-share").disabled = true;
+    $("#open-student").removeAttribute("href");
+    $("#show-share-qr").hidden = true;
+    $("#share-qr").hidden = true;
     app.setFormLink(link);
     await openShare(app);
-    return undefined;
+  };
+  box.value = app.school.formLink ?? "";
+  say(app.school.formLink ? "In use. Students and teachers get a Send button." : "");
+  box.oninput = () => {
+    const link = box.value.trim();
+    say("");
+    if (link === "" || formProblem(link) === "") use(link);
+  };
+  box.onchange = () => {
+    const link = box.value.trim();
+    if (link) say(formProblem(link) || "In use. Students and teachers get a Send button.");
   };
 }
 
@@ -33,6 +44,7 @@ async function openShare(/** @type {App} */ app) {
   if (!found) return; // the calendar changed while it was being worked out
   const link = await calendarLink(thisPage(), app.school, found.offers, found.moves);
   // Nobody has heard the new dates until the link is used, so opening this window isn't enough.
+  $("#copy-share").disabled = false;
   $("#copy-share").onclick = () => {
     app.copy(link);
     app.markTold();

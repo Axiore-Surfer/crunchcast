@@ -1,26 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classNames, DEFAULT_SETTINGS, groupWork, withEveryone, withoutSection } from "../src/load.js";
+import { calendarLink, readCalendar } from "../src/links.js";
 import { decodeFile, parseTable, toCsv } from "../src/csv.js";
+import { changedDates, addToSchool, exportWork } from "../src/merge.js";
+import { ALL_SECTIONS, dateOrder, importClassLists, importWork, SKIP, UNTYPED } from "../src/importer.js";
 import {
-  changedDates,
-  addToSchool,
-  ALL_SECTIONS,
   CLASS_LIST_FIELDS,
-  dateOrder,
   mayBeHeadings,
   withKnownHeadings,
-  exportWork,
   findType,
   guessLayout,
   guessWorkLayout,
-  importClassLists,
-  importWork,
-  sectionsOf,
-  SKIP,
-  UNTYPED,
   WORK_FIELDS,
-} from "../src/importer.js";
+} from "../src/layout.js";
+import { sectionsOf } from "../src/class-names.js";
 import { isNamedLists, isWeekGrid, readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
 import { cleanDate, importDays, readDate } from "../src/read-dates.js";
 
@@ -741,4 +735,26 @@ test("Spanish 2 and Spanish II are the same class", () => {
   assert.deepEqual(sectionsOf("spanish 2", ["Spanish I", "Spanish II", "Spanish III"]), ["Spanish II"]);
   assert.deepEqual(sectionsOf("spanish iii", ["Spanish 1", "Spanish 2", "Spanish 3"]), ["Spanish 3"]);
   assert.deepEqual(sectionsOf("math 7", ["Math 7A", "Math 7B"]), ["Math 7A", "Math 7B"]);
+});
+
+test("first and last names beside a column for each period are one student", () => {
+  const rows = [
+    ["Last Name", "First Name", "Period 1", "Period 2"],
+    ["Lee", "Ann", "Math", "Art"],
+    ["Lee", "Bo", "Math", "Gym"],
+  ];
+  const { courses } = importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS));
+  assert.deepEqual(courses, { Math: ["Ann Lee", "Bo Lee"], Art: ["Ann Lee"], Gym: ["Bo Lee"] });
+});
+
+test("a class with a very long name still opens from the students' link", async () => {
+  const rows = [
+    ["Student", "Class"],
+    ["A1", "Advanced ".repeat(30)],
+  ];
+  const { courses } = importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS));
+  const [course] = Object.keys(courses);
+  const work = [{ id: "w", title: "Exam", course, type: "test", date: "2027-02-11" }];
+  const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS, shareId: "s" };
+  assert.deepEqual((await readCalendar(await calendarLink("", school)))?.classes, [course]);
 });

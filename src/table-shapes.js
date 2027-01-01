@@ -3,15 +3,8 @@
 // table is left alone.
 
 import { today } from "./dates.js";
-import {
-  CLASS_LIST_FIELDS,
-  findCourses,
-  nameKey,
-  possibleClasses,
-  readHeadings,
-  ROWS_TO_SEARCH,
-  sectionsOf,
-} from "./importer.js";
+import { CLASS_LIST_FIELDS, possibleClasses, readHeadings, ROWS_TO_SEARCH } from "./layout.js";
+import { findCourses, nameKey, sectionsOf } from "./class-names.js";
 import { cleanDate, numberDate, readDate } from "./read-dates.js";
 
 const TICK = /^(x|✓|✔|1|y|yes|true)$/i;

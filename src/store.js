@@ -55,7 +55,8 @@ export function repair(/** @type {any} */ saved) {
       limit: isNumber(settings.limit) ? settings.limit : DEFAULT_SETTINGS.limit,
       maxEarlier: isNumber(settings.maxEarlier) ? settings.maxEarlier : DEFAULT_SETTINGS.maxEarlier,
       weekLimit: isNumber(settings.weekLimit) ? settings.weekLimit : DEFAULT_SETTINGS.weekLimit,
-      countDayBefore: settings.countDayBefore ?? DEFAULT_SETTINGS.countDayBefore,
+      countDayBefore:
+        typeof settings.countDayBefore === "boolean" ? settings.countDayBefore : DEFAULT_SETTINGS.countDayBefore,
       points: Object.fromEntries(
         types.map((type) => [
           type,
@@ -84,6 +85,8 @@ export function repair(/** @type {any} */ saved) {
         [null, "yes", "no", "days"].includes(ask.reply),
     );
   }
+  if (!isText(saved.shareId)) delete school.shareId;
+  if (saved.isSample !== true) delete school.isSample;
   if (!isFormLink(saved.formLink)) delete school.formLink;
   if (!["day", "month"].includes(saved.dateOrder)) delete school.dateOrder;
   if (saved.requests)

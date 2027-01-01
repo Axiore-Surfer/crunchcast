@@ -144,6 +144,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     saveMine(shared.shareId, mine);
     const harms = offers
       .filter((offer) => offer.date === date && tryOffer(myWork(), offer, settings).adds.length > 0)
+      .slice(0, 20)
       .map((offer) => offer.id);
     const busy = offers
       .filter(isBusy)
@@ -180,6 +181,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     adds.length > 0 || isBusy(offer) ? 3 : clears ? 0 : moves.length > 0 ? 1 : 2;
 
   function offerChoice(/** @type {{ offer: SharedOffer, result: Result }} */ { offer, result }) {
+    const hasChosen = pick !== "";
     const names = offer.moves.map((move) => h("strong", {}, nameMove(move)));
     return h(
       "label",
@@ -204,12 +206,13 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         h(
           "small",
           {},
-          `${offer.asked ? "The teachers are being asked about this. " : offer.own ? "A student thought of this. " : ""}${effectOf(offer).replace(/^h/, "H")}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}${offer.busy ? ` ${describeCount(offer.busy).replace(/^a/, "A")} have a game, show or trip then.` : ""}`,
+          `${offer.asked ? "The teachers are being asked about this. " : offer.own ? "A student thought of this. " : ""}${effectOf(offer).replace(/^h/, "H")}.${hasChosen && offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}${offer.busy ? ` ${describeCount(offer.busy).replace(/^a/, "A")} have a game, show or trip then.` : ""}`,
         ),
       ),
     );
   }
 
+  // How many picked each change is only shown after choosing one, so nobody just follows the crowd.
   function askBox(/** @type {Day} */ day) {
     const choices = offers
       .filter((offer) => offer.date === day.date)

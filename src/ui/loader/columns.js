@@ -1,6 +1,7 @@
 // The choices under the pasted table: which column is which, and a few questions about it.
 
-import { columnsInOrder, dateOrder, guessLayout } from "../../importer.js";
+import { columnsInOrder, guessLayout } from "../../layout.js";
+import { dateOrder } from "../../importer.js";
 import { plural } from "../../words.js";
 import { $, h } from "../dom.js";
 import { drawResult } from "./result.js";

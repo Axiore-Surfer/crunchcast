@@ -3,7 +3,8 @@
 // does it.
 
 import { parseTable } from "./csv.js";
-import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
+import { CLASS_LIST_FIELDS, guessLayout, WORK_FIELDS } from "./layout.js";
+import { importClassLists, importWork } from "./importer.js";
 import { newId } from "./links.js";
 import { crunchReport, DEFAULT_SETTINGS } from "./load.js";
 import { tryOffer } from "./my-days.js";

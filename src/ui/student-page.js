@@ -4,7 +4,8 @@
 import { formatDate, monthOf, today, LONG_DATE } from "../dates.js";
 import { crunchDays, EVERYONE } from "../load.js";
 import { whatHappened } from "../my-days.js";
-import { $, h } from "./dom.js";
+import { calendarFile } from "../calendar-file.js";
+import { $, download, h } from "./dom.js";
 import { createAsking } from "./student-asking.js";
 import { readMine, saveMine } from "./student-memory.js";
 import { countWeeks } from "../weeks.js";
@@ -170,6 +171,18 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
           },
           `Change my ${plural(mine.classes.length, "class")}`,
         ),
+        work.length > 0 &&
+          h(
+            "button",
+            {
+              id: "save-calendar",
+              onclick: () => {
+                const madeAt = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
+                download("my-tests.ics", "text/calendar", calendarFile(work, madeAt));
+              },
+            },
+            "Add to my calendar",
+          ),
       ),
       answers.length > 0 && h("ul", { class: "my-news" }, answers),
       asking.busyDays(),

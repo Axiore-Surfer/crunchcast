@@ -5,7 +5,9 @@
 // takes one paste.
 
 import { decodeFile, parseTable, toCsv } from "../csv.js";
-import { addToSchool, CLASS_LIST_FIELDS, dateOrder, guessLayout, guessWorkLayout } from "../importer.js";
+import { addToSchool } from "../merge.js";
+import { CLASS_LIST_FIELDS, guessLayout, guessWorkLayout } from "../layout.js";
+import { dateOrder } from "../importer.js";
 import { newId } from "../links.js";
 import { DEFAULT_SETTINGS, TWO_TESTS, withEveryone } from "../load.js";
 import { importDays } from "../read-dates.js";

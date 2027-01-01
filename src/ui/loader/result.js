@@ -2,23 +2,17 @@
 
 import { formatDate } from "../../dates.js";
 import { holidaysBetween } from "../../holidays.js";
+import { ALL_SECTIONS, dateOrder, importWork, SKIP, TWO_DATES, UNTYPED } from "../../importer.js";
+import { changedDates } from "../../merge.js";
 import {
-  ALL_SECTIONS,
-  changedDates,
   countBlanks,
-  dateOrder,
   findSpareSection,
-  importWork,
   mayBeHeadings,
   withKnownHeadings,
   guessLayout,
   CLASS_LIST_FIELDS,
-  sectionsOf,
-  withDigits,
-  SKIP,
-  TWO_DATES,
-  UNTYPED,
-} from "../../importer.js";
+} from "../../layout.js";
+import { sectionsOf, withDigits } from "../../class-names.js";
 import { EVERYONE, withoutSection } from "../../load.js";
 import { importDays } from "../../read-dates.js";
 import { isNamedLists, isWeekGrid } from "../../table-shapes.js";

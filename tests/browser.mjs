@@ -723,7 +723,7 @@ try {
     await page.keyboard.press("Tab");
     assert.match(await page.locator("#form-problem").innerText(), /pre-filled link/);
     await page.fill("#form-link", form);
-    await page.keyboard.press("Tab");
+    await page.click("#copy-share"); // at once, which waits until the link has the form in it
     await page.locator("#form-problem", { hasText: "In use" }).waitFor();
     const link = await page.locator("#open-student").getAttribute("href");
     await page.locator("#share-dialog .close-dialog").click();
@@ -737,6 +737,8 @@ try {
     await student.locator(".class-picker label", { hasText: "Algebra 1" }).click();
     await student.locator(".class-picker label", { hasText: "English 7B" }).click();
     await student.click("#show-mine");
+    const [file] = await Promise.all([student.waitForEvent("download"), student.click("#save-calendar")]);
+    assert.equal(file.suggestedFilename(), "my-tests.ics");
     await student.locator("[id^=ask-2]").first().click();
     assert.match(await sent(student, "#send-request"), /#request=/);
     const [teacher] = await Promise.all([page.context().waitForEvent("page"), page.click("#try-teacher")]);

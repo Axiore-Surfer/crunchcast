@@ -112,7 +112,7 @@ export function crunchDays(studentWork, settings) {
   return result.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-// A section or period that came from its own column, as in "Biology (6)". See courseIn in importer.js.
+// A section or period that came from its own column, as in "Biology (6)". See courseIn in layout.js.
 const PERIOD = / \((\w{1,2}|[^()]*\d[^()]*)\)$/;
 
 // "Algebra P1", "Algebra Per. 2" and "Algebra Period 3" are three periods of one course.

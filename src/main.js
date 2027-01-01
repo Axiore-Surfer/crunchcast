@@ -2,14 +2,14 @@
 
 import { createApp } from "./app.js";
 import { addMonths, monthOf } from "./dates.js";
-import { exportWork } from "./importer.js";
+import { exportWork } from "./merge.js";
 import { readCalendar, readLinks } from "./links.js";
 import { addSampleVotes, readSample } from "./sample.js";
 import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
 import { runInBackground } from "./ui/background.js";
 import { clearPreview } from "./ui/calendar.js";
-import { $, $$, h } from "./ui/dom.js";
+import { $, $$, download, h } from "./ui/dom.js";
 import { plural } from "./words.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
 import { copyText, tell, tellWhile } from "./ui/messages.js";
@@ -62,7 +62,7 @@ function useLoaded(/** @type {School & { skipped: string[] }} */ loaded) {
 }
 
 function addLoaded(
-  /** @type {ReturnType<typeof import("./importer.js").addToSchool>} */ { school, added, moved, repeats, dropped },
+  /** @type {ReturnType<typeof import("./merge.js").addToSchool>} */ { school, added, moved, repeats, dropped },
 ) {
   const old = new Set(app.school.work.map(({ id }) => id));
   const fresh = school.work.filter(({ id, date }) => !old.has(id) && date >= app.today).map(({ date }) => date);
@@ -93,14 +93,6 @@ function openBackup(/** @type {string} */ text) {
   app.openSchool(backup.school);
   tell(`Backup opened.${backup.lost ? ` ${plural(backup.lost, "piece")} could not be read.` : ""}`);
   return true;
-}
-
-function download(/** @type {string} */ name, /** @type {string} */ type, /** @type {string} */ text) {
-  const link = /** @type {HTMLAnchorElement} */ (
-    h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name })
-  );
-  link.click();
-  URL.revokeObjectURL(link.href);
 }
 
 // ---- Buttons ----

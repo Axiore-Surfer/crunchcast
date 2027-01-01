@@ -123,7 +123,12 @@ function drawHighlights(/** @type {App} */ app) {
           "button",
           { id: "trade", onclick: () => app.planTrade(trade) },
           h("strong", {}, `Trade two dates: ${describeChange(trade.change)}`),
-          h("span", {}, `${trade.step.map(nameOf).join(" and ")} swap days. ${alone}${votes(trade.step)}`),
+          h(
+            "span",
+            { class: "swap" },
+            trade.step.map((move) => h("span", {}, h("b", {}, formatDate(move.from)), ` ${nameOf(move)}`)),
+          ),
+          h("span", {}, `${alone}${votes(trade.step)}`),
         ),
     ].filter((item) => item instanceof Node),
   );

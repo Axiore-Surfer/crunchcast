@@ -1,12 +1,13 @@
 // What the "Load your school" window asks in its two steps, and what it knows so far.
 
-import { CLASS_LIST_FIELDS, importClassLists, WORK_FIELDS } from "../../importer.js";
+import { CLASS_LIST_FIELDS, WORK_FIELDS } from "../../layout.js";
+import { importClassLists } from "../../importer.js";
 import { isLetterDay, letterNumber } from "../../timetable.js";
 import { $ } from "../dom.js";
 
 /** @typedef {import("../../types.js").School} School */
 /** @typedef {import("../../types.js").Work} Work */
-/** @typedef {import("../../importer.js").Layout} Layout */
+/** @typedef {import("../../layout.js").Layout} Layout */
 /** @typedef {{ title: string, help: string, example: string, fields: Record<string, string[]>, labels: Record<string, string>,
  *   next: string, file: string, table: string[][] }} StepText */
 /** One pasted table, how it is read, and what the person chose for words we don't know.
