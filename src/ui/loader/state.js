@@ -114,7 +114,9 @@ export function nameButton() {
   const isEmpty = state.step === 1 && state.inputs[1].rows.length === 0;
   $("#load-next").textContent =
     state.step === 1 && state.keepWork
-      ? "Add to my school"
+      ? isEmpty && !state.keepLists
+        ? "Change only the class lists"
+        : "Add to my school"
       : isEmpty
         ? "Skip, I'll add tests by hand"
         : STEPS[state.step].next;

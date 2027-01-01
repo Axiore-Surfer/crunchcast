@@ -14,7 +14,7 @@ import {
 } from "../../importer.js";
 import { EVERYONE } from "../../load.js";
 import { importDays } from "../../read-dates.js";
-import { isWeekGrid } from "../../table-shapes.js";
+import { isNamedLists, isWeekGrid } from "../../table-shapes.js";
 import { plural } from "../../words.js";
 import { $, h } from "../dom.js";
 import { letterName } from "../../timetable.js";
@@ -161,7 +161,9 @@ export function drawResult() {
     $("#load-next").disabled = !onlyLists && !byHand;
     nameButton();
     return $("#load-result").replaceChildren(
-      ...(onlyLists ? [h("p", { class: "soft" }, "Nothing to add? Load now to change only the class lists.")] : []),
+      ...(onlyLists
+        ? [h("p", { class: "soft" }, "Your tests, votes and answers stay. Paste more tests if you have any.")]
+        : []),
     );
   }
   if (state.step === 1 && isWeekGrid(rows)) {
@@ -170,6 +172,15 @@ export function drawResult() {
         "p",
         { class: "bad-news" },
         "This looks like a wall calendar, with a weekday above each column. Paste a list instead, with one row for each test: title, class, type and date.",
+      ),
+    );
+  }
+  if (state.step === 0 && isNamedLists(rows)) {
+    return $("#load-result").replaceChildren(
+      h(
+        "p",
+        { class: "bad-news" },
+        "This looks like a class with its students on one line. Paste one row for each student instead: student, then class.",
       ),
     );
   }

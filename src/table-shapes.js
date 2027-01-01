@@ -111,3 +111,9 @@ export function isWeekGrid(/** @type {string[][]} */ rows) {
   const isWeekday = (/** @type {string} */ cell) => /^(mon|tue|wed|thu|fri)[a-z]*\.?$/i.test(cell.trim());
   return rows.slice(0, ROWS_TO_SEARCH).some((row) => row.filter(isWeekday).length > 2);
 }
+
+// "Math 7A: Ana, Ben" on one line. Read as columns, it would say that a class takes a student.
+export function isNamedLists(/** @type {string[][]} */ rows) {
+  const filled = rows.filter((row) => row[0]?.trim());
+  return filled.length > 0 && filled.every((row) => /\S:\s+\S/.test(row[0]));
+}

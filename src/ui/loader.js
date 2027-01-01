@@ -46,6 +46,12 @@ function showStep(/** @type {number} */ number) {
   $("#paste-box").focus();
 }
 
+// Most of the new classes are in the school that is open now, so this is a corrected list for it.
+function isSameSchool(/** @type {string[]} */ classes) {
+  const known = classes.filter((name) => state.current && Object.hasOwn(state.current.courses, name));
+  return known.length >= classes.length / 2 && known.length > 0;
+}
+
 export function openLoader(/** @type {School} */ school) {
   startAgain(school && !school.isSample ? school : null);
   $("#load-dialog").showModal();
@@ -90,6 +96,7 @@ export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, o
     event.preventDefault();
     if (state.step === 0) {
       state.keepLists = false;
+      state.keepWork = isSameSchool(Object.keys(readLists().courses)); // corrected lists keep the tests
       return showStep(1);
     }
     const lists = readLists();

@@ -14,7 +14,7 @@ import { EVERYONE, subjectOf, withEveryone } from "./load.js";
 import { cleanDate, numberDate, readDate } from "./read-dates.js";
 import { toCsv } from "./csv.js";
 import { readMeets } from "./timetable.js";
-import { daysBetween, isWeekend, today } from "./dates.js";
+import { formatDate, daysBetween, isWeekend, today } from "./dates.js";
 
 /** How to read a table, as explained above.
  * @typedef {{ headerRow: number, columns: Record<string, number>, section?: number, meets?: number, fill?: boolean, wide?: boolean, classColumns?: number[], lastName?: number }} Layout */
@@ -522,14 +522,20 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
 
 // Is 2/3/2027 in February or March? A number above 12 can only be a day,
 // so one such date tells us the order for the whole table.
+// A weekday in front, as in "Thu 2/11", tells us too when only one of the two dates falls on it.
 // Returns "day", "month", "unclear", or null if no date is written this way.
-export function dateOrder(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
-  const dates = dataRows(rows, layout)
-    .map(({ cells }) => numberDate(cleanDate(cells[layout.columns.date] ?? "")))
-    .filter((date) => date !== null);
-  if (dates.length === 0) return null;
-  const dayFirst = dates.some(({ first }) => first > 12);
-  const monthFirst = dates.some(({ second }) => second > 12);
+export function dateOrder(/** @type {string[][]} */ rows, /** @type {Layout} */ layout, now = today()) {
+  const texts = dataRows(rows, layout)
+    .map(({ cells }) => cells[layout.columns.date] ?? "")
+    .filter((text) => numberDate(cleanDate(text)));
+  if (texts.length === 0) return null;
+  const fits = (/** @type {string} */ text, /** @type {string} */ order) => {
+    const date = readDate(cleanDate(text), order, now);
+    const name = text.match(/^(mon|tue|wed|thu|fri|sat|sun)/i)?.[0].toLowerCase();
+    return date !== null && (!name || formatDate(date).toLowerCase().startsWith(name));
+  };
+  const dayFirst = texts.some((text) => fits(text, "day") && !fits(text, "month"));
+  const monthFirst = texts.some((text) => fits(text, "month") && !fits(text, "day"));
   if (dayFirst === monthFirst) return "unclear"; // no clue, or clues that disagree
   return dayFirst ? "day" : "month";
 }
@@ -558,7 +564,7 @@ export function importWork(
   rows,
   layout,
   courses,
-  { order = dateOrder(rows, layout), types = {}, classes = {}, now = today() } = {},
+  { now = today(), order = dateOrder(rows, layout, now), types = {}, classes = {} } = {},
 ) {
   const courseNames = new Map(Object.keys(courses).map((course) => [nameKey(course), course]));
   const problems = [];

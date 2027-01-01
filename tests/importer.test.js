@@ -17,7 +17,7 @@ import {
   SKIP,
   WORK_FIELDS,
 } from "../src/importer.js";
-import { isWeekGrid, readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
+import { isNamedLists, isWeekGrid, readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
 import { importDays } from "../src/read-dates.js";
 
 const NOW = "2026-12-31"; // fixed, so the tests still pass next year
@@ -602,4 +602,22 @@ test("a table of tests is read by what is in its columns, whatever the headings 
 test("a wall calendar is recognised, so the page can say what to paste instead", () => {
   assert.equal(isWeekGrid([["Mon", "Tue", "Wed", "Thu", "Fri"]]), true);
   assert.equal(isWeekGrid([["Title", "Class", "Type", "Date"]]), false);
+});
+
+test("a weekday in front of a date says if the month or the day comes first", () => {
+  const layout = { headerRow: -1, columns: { title: 0, course: 1, date: 2 } };
+  const order = (...dates) =>
+    dateOrder(
+      dates.map((date) => ["Quiz", "Math", date]),
+      layout,
+      "2027-01-29",
+    );
+  assert.equal(order("Thurs 2/11"), "month"); // November 2 is a Tuesday
+  assert.equal(order("Tue 2/11/2027"), "day");
+  assert.equal(order("2/11", "3/2"), "unclear");
+});
+
+test("a class with its students on one line isn't read as a student's classes", () => {
+  assert.ok(isNamedLists(parseTable("Math 7A: Ana, Ben, Cy\nArt 7: Ana, Cy")));
+  assert.ok(!isNamedLists(parseTable("Student,Class\nS001,Math: Honors")));
 });
