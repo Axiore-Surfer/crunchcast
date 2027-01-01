@@ -5,12 +5,15 @@ import {
   addOffers,
   addRequest,
   makeOffers,
+  openMoves,
   picksFor,
   removeRequests,
   requestedDays,
   votesFor,
 } from "../src/requests.js";
+import { addDays } from "../src/dates.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
+import { MOST_IN_A_QR_CODE, shortLink } from "../src/short-link.js";
 
 const readOne = (text) => readLinks(text)[0] ?? null;
 const PAGE = "https://example.org/";
@@ -155,4 +158,32 @@ test("an offer somebody voted for is never forgotten", () => {
   const later = addOffers(asked, many);
   assert.ok(later.offers.some((offer) => offer.id === voted.id));
   assert.equal(later.offers.length, 101);
+});
+
+test("the QR code of a big school still has changes to vote on, and every one of them is whole", async () => {
+  const courses = Object.fromEntries(
+    Array.from({ length: 40 }, (_, index) => [
+      `Subject ${index}`,
+      Array.from({ length: 30 }, (unused, s) => `S${(s * 7 + index * 11) % 300}`),
+    ]),
+  );
+  const work = Array.from({ length: 200 }, (_, index) => ({
+    id: `w${index}`,
+    title: `Chapter ${index} test`,
+    course: `Subject ${(index * 17) % 40}`,
+    type: /** @type {const} */ ("test"),
+    date: addDays("2027-02-01", Math.floor(index / 5) + 2 * Math.floor(index / 25)),
+  }));
+  const big = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS, shareId: "abc" };
+  const offers = makeOffers(big, { today: "2027-01-20" });
+  const choices = { offers, moves: openMoves(big, { today: "2027-01-20" }) };
+  assert.ok((await calendarLink(PAGE, big, offers, choices.moves)).length > MOST_IN_A_QR_CODE);
+  const short = await shortLink(PAGE, big, choices, "2027-01-20");
+  assert.ok(short && short.hasVotes && short.link.length <= MOST_IN_A_QR_CODE);
+  const shared = await readCalendar(short.link);
+  assert.ok(shared && shared.offers.length > 0);
+  for (const { moves } of shared.offers)
+    for (const { test: number } of moves) assert.ok(shared.work.some((item) => item.test === number));
+  const none = await shortLink(PAGE, big, { offers: [], moves: [] }, "2027-01-20");
+  assert.equal(none?.hasVotes, false); // the page says so
 });
