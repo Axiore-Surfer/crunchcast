@@ -3,7 +3,7 @@
 
 import { addDays, daysBetween, isRealDate, isWeekend, today } from "./dates.js";
 
-const MONTHS = [
+export const MONTHS = [
   "january",
   "february",
   "march",

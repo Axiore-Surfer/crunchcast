@@ -11,7 +11,8 @@ import { dateOrder } from "../importer.js";
 import { newId } from "../links.js";
 import { DEFAULT_SETTINGS, TWO_TESTS, withEveryone } from "../load.js";
 import { importDays } from "../read-dates.js";
-import { readGrid, readTicks, unstackClasses } from "../table-shapes.js";
+import { readLines, readWall } from "../wall-calendar.js";
+import { isWeekGrid, readGrid, readTicks, unstackClasses } from "../table-shapes.js";
 import { $, h } from "./dom.js";
 import { drawColumns } from "./loader/columns.js";
 import { drawResult } from "./loader/result.js";
@@ -22,9 +23,13 @@ import { emptyInput, nameButton, readLists, rotatingDays, startAgain, state, STE
 
 function readText(/** @type {string} */ text) {
   const table = parseTable(text);
-  const rows = state.step === 0 ? unstackClasses(readTicks(table)) : readGrid(table, Object.keys(readLists().courses));
-  const layout =
-    state.step === 0 ? guessLayout(rows, CLASS_LIST_FIELDS) : guessWorkLayout(rows, Object.keys(readLists().courses));
+  const courses = state.step === 1 ? Object.keys(readLists().courses) : [];
+  const wall = state.step === 1 && isWeekGrid(table) ? readWall(table, courses) : null;
+  const rows =
+    state.step === 0 ? unstackClasses(readTicks(table)) : (wall?.rows ?? readGrid(readLines(table, courses), courses));
+  state.guessedDate = wall?.guessed ?? null;
+  if (wall && wall.daysOff.length > 0) state.noSchool ||= wall.daysOff.join(", ");
+  const layout = state.step === 0 ? guessLayout(rows, CLASS_LIST_FIELDS) : guessWorkLayout(rows, courses);
   const order = state.step === 1 && dateOrder(rows, layout) === "unclear" ? state.current?.dateOrder : undefined;
   state.inputs[state.step] = { ...emptyInput(), text, rows, layout, order };
   nameButton();

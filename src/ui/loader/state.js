@@ -16,7 +16,7 @@ import { $ } from "../dom.js";
 /** What one step understood. Class lists fill in the first few, and tests the others.
  * @typedef {{ problems: string[], ranges?: string[], courses?: Record<string, string[]>, merged?: string[], meets?: Record<string, number[]>,
  *   work: Work[], unknownTypes?: string[], unknownClasses?: string[], unanswered?: { types: string[], classes: string[] } }} Result */
-/** @typedef {{ step: number, inputs: Input[], result: Result, current: School | null, noSchool: string, holidays: Set<string>,
+/** @typedef {{ step: number, inputs: Input[], result: Result, current: School | null, guessedDate: string | null, noSchool: string, holidays: Set<string>,
  *   firstADay: string, keepLists: boolean, keepWork: boolean, rule: string, updateDates: boolean }} State */
 
 /** @type {StepText[]} */
@@ -43,7 +43,7 @@ export const STEPS = [
   },
   {
     title: "Paste your tests and projects",
-    help: "Copy the title, class, type and date columns the same way. Most date styles work.",
+    help: "Copy the title, class, type and date columns the same way, or paste a whole wall calendar. Most date styles work.",
     example: "Ratios test\tMath 7A\ttest\t2027-02-11",
     fields: WORK_FIELDS,
     labels: {
@@ -85,6 +85,7 @@ function nothingYet() {
     inputs: STEPS.map(emptyInput),
     result: { problems: [], work: [] }, // what the current step understood
     current: null, // the school that is loaded now, unless it is the sample
+    guessedDate: null, // in the month of a pasted wall calendar without a title
     noSchool: "", // the no-school days as typed
     holidays: new Set(), // the holidays that were ticked
     firstADay: "", // a date that is an A day, if the class lists have A and B days

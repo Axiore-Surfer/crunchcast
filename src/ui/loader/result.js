@@ -15,6 +15,7 @@ import {
 import { sectionsOf, withDigits } from "../../class-names.js";
 import { EVERYONE, withoutSection } from "../../load.js";
 import { importDays } from "../../read-dates.js";
+import { isShortFor } from "../../class-names.js";
 import { isNamedLists, isWeekGrid } from "../../table-shapes.js";
 import { plural } from "../../words.js";
 import { $, h } from "../dom.js";
@@ -70,7 +71,10 @@ function fillSections(/** @type {string[]} */ names, /** @type {Record<string, s
   let found = false;
   for (const name of names.filter((one) => !Object.hasOwn(choices, one))) {
     const sections = sectionsOf(name, courses);
-    if (sections.length === 1 && (isMoreOf(sections[0], name) || isSameOf(sections[0], name)))
+    if (
+      sections.length === 1 &&
+      (isMoreOf(sections[0], name) || isSameOf(sections[0], name) || isShortFor(name, sections[0]))
+    )
       [choices[name], found] = [sections[0], true];
     if (sections.length > 1 && sections.every((course) => isPeriodOf(course, name)))
       [choices[name], found] = [ALL_SECTIONS, true];
@@ -238,7 +242,7 @@ export function drawResult() {
       h(
         "p",
         { class: "bad-news" },
-        "This looks like a wall calendar, with a weekday above each column. Paste a list instead, with one row for each test: title, class, type and date.",
+        "This looks like a wall calendar, but the numbers don't fit a month near today. Write the month above it, as in February 2027, and paste again. Or paste a list: title, class, type and date.",
       ),
     );
   }
@@ -334,6 +338,13 @@ export function drawResult() {
           "p",
           { class: "soft" },
           `On more than one day, so counted on the first: ${ranges.slice(0, 6).join(", ")}${ranges.length > 6 ? ", and more" : ""}.`,
+        ),
+      state.step === 1 &&
+        state.guessedDate &&
+        h(
+          "p",
+          {},
+          `Read as ${formatDate(state.guessedDate, { month: "long", year: "numeric" })}, the nearest month that fits. If it's another one, write its name above the calendar and paste again.`,
         ),
       noSchoolDays.days.length > 0 &&
         h("p", { class: "good-news" }, `No school on ${noSchoolDays.days.map((day) => formatDate(day)).join("; ")}.`),

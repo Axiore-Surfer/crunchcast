@@ -715,6 +715,23 @@ try {
     assert.ok(await student.locator("#copy-objection").isEnabled());
   });
 
+  await check("a wall calendar and short class names load without typing a list", async (page) => {
+    await openMenu(page, "#open-load");
+    await paste(page, ["Student\tClass", "A1\tBiology", "A1\tWorld History", "A2\tBiology"].join("\n"));
+    await page.click("#load-next");
+    const first = new Date(Date.now() + 20 * 864e5); // the first Monday after that
+    while (first.getUTCDay() !== 1) first.setUTCDate(first.getUTCDate() + 1);
+    const numbers = [0, 1, 2, 3, 4].map((day) => new Date(first.getTime() + day * 864e5).getUTCDate());
+    await paste(page, `Mon\tTue\tWed\tThu\tFri\n${numbers.join("\t")}\n\tCells test (Bio)\t\tWorld Hist: Rome essay\t`);
+    assert.match(await page.locator("#load-result").innerText(), /2 deadlines[^]*nearest month that fits/);
+    await page.click("#load-next");
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).work);
+    assert.deepEqual(saved.map((item) => `${item.title}, ${item.course}, ${item.type}`).sort(), [
+      "Cells test, Biology, test",
+      "Rome essay, World History, project",
+    ]);
+  });
+
   await check("with a form, a student's request and a teacher's answer are one press away", async (page) => {
     const form = "https://docs.google.com/forms/d/e/abc/viewform?usp=pp_url&entry.1=REQUEST";
     await page.evaluate(() => document.querySelector("#share-students").click());
