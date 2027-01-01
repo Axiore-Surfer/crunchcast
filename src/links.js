@@ -4,11 +4,12 @@
 //   #ask=       a question for a teacher: could this test move?
 //   #answer=    the teacher's answer
 //   #calendar=  the shared calendar for students: tests, dates and the rule
-//   #request=   a student asking for a lighter day
+//   #request=   a student asking for a lighter day, and their vote on how
 //
 // Links can hold numbers of students, but never student codes.
 
 import { addDays, daysBetween, isRealDate } from "./dates.js";
+import { groupWork } from "./load.js";
 
 const REPLIES = ["yes", "no", "days"];
 const FEW = 5; // smaller groups are only called "a few", so nobody can be picked out
@@ -30,11 +31,11 @@ function toBytes(letters) {
 const pack = (value) => toLetters(new TextEncoder().encode(JSON.stringify(value)));
 const unpack = (letters) => JSON.parse(new TextDecoder().decode(toBytes(letters)));
 
-// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted }.
+// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked }.
 // It is stored as a plain list to keep the link and its QR code small.
 export function askLink(page, ask) {
-  const { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted = 0 } = ask;
-  return `${page}#ask=${pack([id, title, classes, from, to, roughly(helped), roughly(hurt), swap ?? "", dates, together ? 1 : 0, roughly(wanted)])}`;
+  const { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted = 0, picked = 0 } = ask;
+  return `${page}#ask=${pack([id, title, classes, from, to, roughly(helped), roughly(hurt), swap ?? "", dates, together ? 1 : 0, roughly(wanted), roughly(picked)])}`;
 }
 
 export function answerLink(page, { id, reply, dates = [] }) {
@@ -42,8 +43,8 @@ export function answerLink(page, { id, reply, dates = [] }) {
 }
 
 // A student asking for a lighter day. "share" says which school's calendar it is about.
-export function requestLink(page, { id, share, date }) {
-  return `${page}#request=${pack([id, share, date])}`;
+export function requestLink(page, { id, share, date, pick = "", harms = [] }) {
+  return `${page}#request=${pack([id, share, date, pick, harms])}`;
 }
 
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
@@ -56,27 +57,33 @@ export function describeCount(count) {
   return count < FEW ? "a few students" : `${count} students`;
 }
 
-// Finds an ask, an answer or a request in a link, or in a whole pasted message.
-// Anyone can write a link, so everything in it is checked. Returns null if anything is off.
-export function readLink(text) {
-  const [, type, packed] = text.match(/#(ask|answer|request)=([\w-]{1,3000})/) ?? [];
-  if (!type) return null;
+// Finds every ask, answer and request in a text: a link, or whole messages pasted together.
+// Anyone can write a link, so everything in it is checked. Anything that is off is left out.
+export function readLinks(text) {
+  return [...text.matchAll(/#(ask|answer|request)=([\w-]{1,3000})/g)].map(([, type, packed]) => readMessage(type, packed)).filter(Boolean);
+}
+
+const isText = (value) => typeof value === "string" && value.length <= 200;
+const isCount = (value) => Number.isInteger(value) && value >= 0;
+const areDates = (value) => Array.isArray(value) && value.length <= 20 && value.every((date) => isText(date) && isRealDate(date));
+
+const READERS = {
+  answer([id, reply, dates]) {
+    return isText(id) && REPLIES.includes(reply) && areDates(dates) ? { type: "answer", id, reply, dates } : null;
+  },
+  request([id, share, date, pick = "", harms = []]) {
+    const valid = [id, share, pick].every(isText) && areDates([date]) && Array.isArray(harms) && harms.length <= 20 && harms.every(isText);
+    return valid ? { type: "request", id, share, date, pick, harms } : null;
+  },
+  ask([id, title, classes, from, to, helped, hurt, swap, dates, together = 0, wanted = 0, picked = 0]) {
+    const valid = [id, title, classes, swap].every(isText) && areDates([from, to]) && [helped, hurt, wanted, picked].every(isCount) && areDates(dates);
+    return valid ? { type: "ask", id, title, classes, from, to, helped, hurt, swap, dates, together: together === 1, wanted, picked } : null;
+  },
+};
+
+function readMessage(type, packed) {
   try {
-    const list = unpack(packed);
-    const isText = (value) => typeof value === "string" && value.length <= 200;
-    const isCount = (value) => Number.isInteger(value) && value >= 0;
-    const areDates = (value) => Array.isArray(value) && value.length <= 20 && value.every((date) => isText(date) && isRealDate(date));
-    if (type === "answer") {
-      const [id, reply, dates] = list;
-      return isText(id) && REPLIES.includes(reply) && areDates(dates) ? { type, id, reply, dates } : null;
-    }
-    if (type === "request") {
-      const [id, share, date] = list;
-      return [id, share].every(isText) && areDates([date]) ? { type, id, share, date } : null;
-    }
-    const [id, title, classes, from, to, helped, hurt, swap, dates, together = 0, wanted = 0] = list;
-    const valid = [id, title, classes, swap].every(isText) && areDates([from, to]) && [helped, hurt, wanted].every(isCount) && areDates(dates);
-    return valid ? { type, id, title, classes, from, to, helped, hurt, swap, dates, together: together === 1, wanted } : null;
+    return READERS[type](unpack(packed));
   } catch {
     return null;
   }
@@ -92,37 +99,42 @@ async function zip(bytes, Stream) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-// Each test becomes [title, type, days after the first date, ...class numbers]. Class lists are left out.
-export async function calendarLink(page, { shareId, work, courses, closedDays, settings }) {
+// Each test becomes [title, type, days after the first date, ...class numbers], and each offer
+// [id, its day, [[test number, new day], ...]]. Class lists are left out.
+export async function calendarLink(page, { shareId, work, courses, closedDays, settings, isSample }, offers = []) {
   const classes = Object.keys(courses).sort();
-  const first = work.map((item) => item.date).sort()[0];
-  const rows = new Map();
-  for (const item of work) {
-    const key = JSON.stringify([item.title, item.type, item.date]);
-    if (!rows.has(key)) rows.set(key, [item.title, TYPES.indexOf(item.type), daysBetween(first, item.date)]);
-    rows.get(key).push(classes.indexOf(item.course));
-  }
+  const first = [...work.map((item) => item.date), ...offers.flatMap((offer) => offer.step.map((move) => move.to))].sort()[0];
+  const tests = groupWork(work, courses);
+  const dayOf = (date) => daysBetween(first, date);
+  const rows = tests.map(([item, ...others]) => [item.title, TYPES.indexOf(item.type), dayOf(item.date), ...[item, ...others].map(({ course }) => classes.indexOf(course))]);
+  const numberOf = (move) => tests.findIndex((items) => items.some((item) => item.id === move.ids[0]));
   const { limit, points, countDayBefore } = settings;
-  const message = [shareId, first, classes, [...rows.values()], closedDays, [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type])]];
+  const message = [shareId, first, classes, rows, closedDays, [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type])],
+    offers.map(({ id, date, step }) => [id, dayOf(date), step.map((move) => [numberOf(move), dayOf(move.to)])]), isSample ? 1 : 0];
   return `${page}#calendar=${toLetters(await zip(new TextEncoder().encode(JSON.stringify(message)), CompressionStream))}`;
 }
 
-// Reads it back as { shareId, classes, work, closedDays, settings }, or null if anything is off.
+// Reads it back, or returns null if anything is off. Gives { shareId, classes, work, closedDays,
+// settings, offers, isSample }, where each piece of work has the number of its "test", and
+// offers are [{ id, date, moves: [{ test, to }] }].
 export async function readCalendar(text) {
   const [, packed] = text.match(/#calendar=([\w-]{1,60000})/) ?? [];
   if (!packed) return null;
   try {
-    const [shareId, first, classes, rows, closedDays, numbers] = JSON.parse(new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)));
-    const isText = (value) => typeof value === "string" && value.length <= 200;
+    const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0] = JSON.parse(new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)));
     const isNumber = (value) => Number.isFinite(value) && value >= 0;
+    const isDay = (value) => isCount(value) && value < 1000;
     const valid = [shareId, first, ...classes, ...closedDays].every(isText) && [first, ...closedDays].every(isRealDate) && numbers.length === 5 && numbers.every(isNumber)
-      && rows.every(([title, type, days, ...taken]) => isText(title) && TYPES[type] && Number.isInteger(days) && days >= 0 && days < 1000 && taken.every((index) => classes[index]));
+      && rows.every(([title, type, day, ...taken]) => isText(title) && TYPES[type] && isDay(day) && taken.every((index) => classes[index]))
+      && offers.every(([id, day, moves]) => isText(id) && isDay(day) && moves.length > 0 && moves.every(([test, to]) => rows[test] && isDay(to)));
     if (!valid) return null;
     const [limit, countDayBefore, ...points] = numbers;
+    const dateOf = (day) => addDays(first, day);
     return {
-      shareId, classes, closedDays,
-      work: rows.flatMap(([title, type, days, ...taken]) => taken.map((index) => ({ title, type: TYPES[type], date: addDays(first, days), course: classes[index] }))),
+      shareId, classes, closedDays, isSample: isSample === 1,
+      work: rows.flatMap(([title, type, day, ...taken], test) => taken.map((index) => ({ test, title, type: TYPES[type], date: dateOf(day), course: classes[index] }))),
       settings: { limit, countDayBefore: countDayBefore === 1, points: Object.fromEntries(TYPES.map((type, index) => [type, points[index]])) },
+      offers: offers.map(([id, day, moves]) => ({ id, date: dateOf(day), moves: moves.map(([test, to]) => ({ test, to: dateOf(to) })) })),
     };
   } catch {
     return null;

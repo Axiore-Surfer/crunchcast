@@ -1,26 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answerLink, askLink, describeCount, readLink } from "../src/links.js";
-import { addAnswer, addAsks, askedIds, askSteps, expectedSchool, isOutOfDate, keepDate, makeAsks, removeStep, stepOptions } from "../src/asks.js";
+import { answerLink, askLink, describeCount, readLinks } from "../src/links.js";
+import { addAnswer, addAsks, askedIds, askSteps, carryLinks, datesNow, expectedSchool, isOutOfDate, keepDate, keepLinks, makeAsks, movedSince, removeStep, stepOptions } from "../src/asks.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
 import { rateStep } from "../src/suggest.js";
 
+const readOne = (text) => readLinks(text)[0] ?? null;
 const PAGE = "https://example.org/crunchcast/";
 const ask = { id: "a1", step: "s1", ids: ["w1"], title: "Dictée \u{1F3A8}", classes: "Art 8", from: "2027-02-11", to: "2027-02-08", helped: 26, hurt: 0, swap: null, dates: ["2027-02-09"], reply: null, replyDates: [] };
-const school = { courses: { "Art 8": ["S1"] }, work: [{ id: "w1", title: "Dictée", course: "Art 8", date: "2027-02-11" }] };
+const school = { courses: { "Art 8": ["S1"] }, work: [{ id: "w1", title: ask.title, course: "Art 8", date: "2027-02-11" }] };
 
 test("an ask survives the trip through its link, in any language", () => {
   const { id, title, classes, from, to, helped, hurt, dates } = ask;
-  assert.deepEqual(readLink(askLink(PAGE, ask)), { type: "ask", id, title, classes, from, to, helped, hurt, swap: "", dates, together: false, wanted: 0 });
+  assert.deepEqual(readOne(askLink(PAGE, ask)), { type: "ask", id, title, classes, from, to, helped, hurt, swap: "", dates, together: false, wanted: 0, picked: 0 });
 });
 
 test("an answer is found inside a whole pasted message", () => {
   const link = answerLink(PAGE, { id: "a1", reply: "days", dates: ["2027-02-16"] });
-  assert.deepEqual(readLink(`Hi! It could move to Tuesday. ${link} Thanks`), { type: "answer", id: "a1", reply: "days", dates: ["2027-02-16"] });
+  assert.deepEqual(readOne(`Hi! It could move to Tuesday. ${link} Thanks`), { type: "answer", id: "a1", reply: "days", dates: ["2027-02-16"] });
 });
 
 test("a link never says exactly how many when the group is small", () => {
-  const small = readLink(askLink(PAGE, { ...ask, helped: 3, hurt: 2 }));
+  const small = readOne(askLink(PAGE, { ...ask, helped: 3, hurt: 2 }));
   assert.deepEqual([small.helped, small.hurt], [1, 1]);
   assert.deepEqual([0, 1, 4, 5].map(describeCount), ["nobody", "a few students", "a few students", "5 students"]);
 });
@@ -29,7 +30,7 @@ test("links that were damaged or made up are refused", () => {
   const pack = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   for (const text of ["", "hello", "#ask=", "#ask=abc", "#answer=%%%", `#answer=${pack(["a1", "maybe", []])}`, `#answer=${pack(["a1", "days", ["2027-02-31"]])}`,
     `#answer=${pack({ id: "a1" })}`, `#ask=${pack(["a1", "T", "C", "2027-02-11", "soon", 1, 1, "", []])}`, `#ask=${pack(["a1", "T".repeat(500), "C", "2027-02-11", "2027-02-12", 1, 1, "", []])}`]) {
-    assert.equal(readLink(text), null, text);
+    assert.equal(readOne(text), null, text);
   }
 });
 
@@ -51,6 +52,9 @@ test("an ask is out of date once the test has moved or gone", () => {
   assert.equal(isOutOfDate(school, ask), false);
   assert.equal(isOutOfDate({ ...school, work: [{ ...school.work[0], date: "2027-02-12" }] }, ask), true);
   assert.equal(isOutOfDate({ ...school, work: [] }, ask), true);
+  for (const change of [{ title: "Other" }, { fixed: true }, { type: "quiz" }]) {
+    assert.equal(isOutOfDate({ ...school, work: [{ ...school.work[0], type: "test", ...change }] }, { ...ask, type: "test" }), true);
+  }
 });
 
 // ---- Answers that don't all agree ----
@@ -78,7 +82,7 @@ test("a move that only helps after another one says so", () => {
   // Chem can only go to the 11th once Art and Bio have both been split up.
   const [, second] = askAll([[move("Art", "2027-02-11", "2027-02-09")], [move("Art", "2027-02-09", "2027-02-09")]]).asks;
   assert.equal(second.together, true);
-  assert.equal(readLink(askLink(PAGE, second)).together, true);
+  assert.equal(readOne(askLink(PAGE, second)).together, true);
 });
 
 test("when one teacher of a swap gives other days, both halves are rated together", () => {
@@ -108,4 +112,31 @@ test("planning again starts from what teachers were asked, unless they refused",
   assert.equal(expectedSchool(answered).work[0].date, "2027-02-09");
   assert.equal(expectedSchool(answered).work[2].date, "2027-02-16");
   assert.deepEqual(askedIds(answered), ["Art", "Chem"]);
+});
+
+test("a corrected spreadsheet keeps every link whose test is still there", () => {
+  const asked = { ...askAll([[move("Art", "2027-02-11", "2027-02-09")], [move("Chem", "2027-02-16", "2027-02-18")]]), shareId: "s", requests: [{ id: "r", date: "2027-02-11" }] };
+  const fresh = { ...mixed, work: mixed.work.filter((item) => item.id !== "Chem").map((item) => ({ ...item, id: `new-${item.id}` })) };
+  const { school: carried, lost } = carryLinks(asked, fresh);
+  assert.deepEqual(carried.asks.map(({ ids }) => ids), [["new-Art"]]);
+  assert.equal(lost, 1);
+  assert.equal(carried.shareId, "s");
+  assert.equal(carried.requests.length, 1);
+  assert.equal(carryLinks(asked, { ...fresh, courses: { Other: ["S1"] } }).school.shareId, undefined);
+});
+
+test("undo brings back an old calendar but never an unanswered or forgotten link", () => {
+  const asked = { ...askAll([[move("Art", "2027-02-11", "2027-02-09")]]), shareId: "s" };
+  const answered = answer(asked, 0, "yes");
+  assert.equal(keepLinks(mixed, answered).asks[0].reply, "yes");
+  assert.equal(keepLinks(answered, removeStep(answered, answered.asks[0].step)).asks.length, 1); // it was removed by what is being undone
+  assert.equal(keepLinks(mixed, answered).shareId, "s");
+});
+
+test("people are told only about tests that moved since last time", () => {
+  assert.deepEqual(movedSince(mixed), []);
+  const told = { ...mixed, told: datesNow(mixed) };
+  assert.deepEqual(movedSince(told), []);
+  const moved = { ...told, work: told.work.map((item) => (item.id === "Art" ? { ...item, date: "2027-02-09" } : item)) };
+  assert.deepEqual(movedSince(moved).map(([item]) => item.id), ["Art"]);
 });

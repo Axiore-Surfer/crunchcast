@@ -7,10 +7,11 @@
 //    the planner agrees.
 //
 // Students can start this too: they ask for a lighter day, and the planner turns that into
-// asks for the teachers. See requests below. The links themselves are in links.js.
+// asks for the teachers. See requests.js. The links themselves are in links.js.
 
-import { addDays } from "./dates.js";
+import { groupWork } from "./load.js";
 import { newId } from "./links.js";
+import { requestsAbout } from "./requests.js";
 import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep } from "./suggest.js";
 
 /** @typedef {import("./types.js").Ask} Ask */
@@ -21,7 +22,8 @@ import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep } from "./s
 
 // ---- Keeping track, in school.asks ----
 // Each is { id, step, ids, title, classes, from, to, helped, hurt, swap, dates, together,
-// wanted, reply, replyDates }, where wanted is how many students asked for a lighter day.
+// wanted, picked, reply, replyDates }, where wanted is how many students asked for a lighter
+// day, and picked is how many chose this very change.
 // The two halves of a swap share a step number. None of these functions change the
 // school they are given. They return a new one.
 
@@ -32,10 +34,11 @@ import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep } from "./s
  * @param {School} school
  * @param {Step[]} steps
  * @param {string} today
- * @param {(move: Move) => { title: string, classes: string }} describe
+ * @param {(move: Move) => { title: string, classes: string, type?: import("./types.js").WorkType }} describe
+ * @param {number} [picked]
  * @returns {Ask[]}
  */
-export function makeAsks(school, steps, today, describe) {
+export function makeAsks(school, steps, today, describe, picked = 0) {
   let planned = school;
   const now = pointsByStudent(school); // added up once, because there can be 1,500 students
   return steps.flatMap((step) => {
@@ -47,11 +50,11 @@ export function makeAsks(school, steps, today, describe) {
     planned = applyStep(planned, step);
     const number = newId();
     return step.map((move, index) => {
-      const { title, classes } = describe(move);
+      const { title, classes, type } = describe(move);
       const other = step.length > 1 ? describe(step[1 - index]) : null;
-      return { id: newId(), step: number, ...move, title, classes, helped, hurt, together,
+      return { id: newId(), step: number, ...move, title, classes, type, helped, hurt, together,
         swap: other && `${other.title} (${other.classes})`, dates: otherDates(base, step, index, today, everyone),
-        wanted: wantedBy(school, move.from), reply: null, replyDates: [] };
+        wanted: requestsAbout(school, move.from), picked, reply: null, replyDates: [] };
     });
   });
 }
@@ -112,7 +115,7 @@ export function askSteps(school) {
   return [...steps.values()];
 }
 
-// Has the test been moved or deleted since the teacher was asked?
+// Has the test been moved, fixed, edited or deleted since the teacher was asked?
 /**
  * @param {School} school
  * @param {Ask} ask
@@ -120,7 +123,8 @@ export function askSteps(school) {
  */
 export function isOutOfDate(school, ask) {
   const items = school.work.filter((item) => ask.ids.includes(item.id));
-  return items.length !== ask.ids.length || items.some((item) => item.date !== ask.from);
+  const isSame = (item) => item.date === ask.from && !item.fixed && item.title === ask.title && item.type === (ask.type ?? item.type);
+  return items.length !== ask.ids.length || !items.every(isSame);
 }
 
 // ---- Deciding what to do with the answers ----
@@ -192,44 +196,59 @@ function onlyCounts({ helped, hurt }) {
   return { helped, hurt };
 }
 
-// ---- Requests from students, in school.requests ----
-// Each is { id, date }. The id is random and only stops one phone from being counted twice.
-// A request never says who sent it or which classes they take.
+// ---- Keeping links alive ----
+// A link that was already sent must keep working, whatever happens here afterwards.
 
-// Returns null if the request came from another school's calendar.
+// Undo brings back old dates, but never forgets a link, an answer or a request.
 /**
- * @param {School} school
- * @param {{ id: string, share: string, date: string }} request
- * @returns {School | null}
- */
-export function addRequest(school, { id, share, date }) {
-  if (!school.shareId || share !== school.shareId) return null;
-  const others = (school.requests ?? []).filter((request) => request.id !== id);
-  return { ...school, requests: [...others, { id, date }] };
-}
-
-// Days students asked about, most wanted first: [{ date, count }].
-/**
- * @param {School} school
- * @returns {{ date: string, count: number }[]}
- */
-export function requestedDays(school) {
-  const counts = new Map();
-  for (const { date } of school.requests ?? []) counts.set(date, (counts.get(date) ?? 0) + 1);
-  return [...counts].map(([date, count]) => ({ date, count })).sort((a, b) => b.count - a.count || a.date.localeCompare(b.date));
-}
-
-// How many students asked about a test on this date. It also weighs on the day after.
-function wantedBy(school, date) {
-  const days = school.settings.countDayBefore ? [date, addDays(date, 1)] : [date];
-  return (school.requests ?? []).filter((request) => days.includes(request.date)).length;
-}
-
-/**
- * @param {School} school
- * @param {string} date
+ * @param {School} old
+ * @param {School} now
  * @returns {School}
  */
-export function removeRequests(school, date) {
-  return { ...school, requests: school.requests.filter((request) => request.date !== date) };
+export function keepLinks(old, now) {
+  const { shareId, requests, offers, told } = now;
+  const known = new Set((now.asks ?? []).map((ask) => ask.id));
+  const asks = [...(now.asks ?? []), ...(old.asks ?? []).filter((ask) => !known.has(ask.id))];
+  const links = Object.entries({ shareId, requests, offers, told, asks: asks.length > 0 ? asks : undefined });
+  return { ...old, ...Object.fromEntries(links.filter(([, value]) => value !== undefined)) };
+}
+
+// A corrected spreadsheet gives every test a new id. This finds the same tests again by title,
+// class and date, so their links go on working. Returns { school, lost }, where lost counts
+// asks whose test is gone. A school with other classes is a different school, and starts fresh.
+/**
+ * @param {School} old
+ * @param {School} next
+ * @returns {{ school: School, lost: number }}
+ */
+export function carryLinks(old, next) {
+  const classes = Object.keys(next.courses);
+  if (!old || classes.filter((name) => Object.hasOwn(old.courses, name)).length < classes.length / 2) return { school: next, lost: 0 };
+  const keyOf = (item) => JSON.stringify([item.title, item.course, item.date]);
+  const fresh = new Map(next.work.map((item) => [keyOf(item), item.id]));
+  const ids = new Map(old.work.map((item) => [item.id, fresh.get(keyOf(item))]));
+  const findAgain = (move) => ({ ...move, ids: move.ids.map((id) => ids.get(id)) });
+  const isFound = (move) => move.ids.every(Boolean);
+  const steps = askSteps(old).map((asks) => asks.map(findAgain));
+  const offers = (old.offers ?? []).map((offer) => ({ ...offer, step: offer.step.map(findAgain) })).filter((offer) => offer.step.every(isFound));
+  const told = old.told && Object.fromEntries(Object.entries(old.told).map(([id, date]) => [ids.get(id), date]).filter(([id]) => id));
+  const links = { ...old, asks: steps.filter((asks) => asks.every(isFound)).flat(), offers, told };
+  return { school: keepLinks(next, links), lost: steps.filter((asks) => !asks.every(isFound)).length };
+}
+
+// ---- Telling people ----
+// school.told holds each test's date as people last heard it: { id: date }.
+
+export function datesNow(school) {
+  return Object.fromEntries(school.work.map((item) => [item.id, item.date]));
+}
+
+// Tests that moved since then: [[work, work]], one list for each test. Empty if nobody was told anything yet.
+/**
+ * @param {School} school
+ * @returns {import("./types.js").Work[][]}
+ */
+export function movedSince(school) {
+  if (!school.told) return [];
+  return groupWork(school.work.filter((item) => school.told[item.id] && school.told[item.id] !== item.date), school.courses);
 }
