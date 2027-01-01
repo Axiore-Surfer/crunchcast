@@ -121,7 +121,6 @@
  *   pickedSteps: () => Step[],
  *   applyPlan: () => void,
  *   askTeachers: () => void,
- *   prepareDates: () => import("./teacher-dates.js").DateSheet,
  *   showAsks: () => void,
  *   showQr: (id: string | null) => void,
  *   copy: (text: string) => void,

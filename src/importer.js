@@ -732,7 +732,8 @@ export function addToSchool(
 }
 
 // Tests in a new table that are loaded already, but on another date: a map of the old id to the
-// new work. Only clear cases count, where a title is there once before and once now.
+// new work. Only clear cases count, where a title is there once before and once now, and not
+// locked.
 /**
  * @param {import("./types.js").School} old
  * @param {import("./types.js").Work[]} work
@@ -748,7 +749,9 @@ export function changedDates(old, work) {
   };
   const before = byKey(old.work);
   const pairs = [...byKey(work)].map(([key, now]) => [before.get(key) ?? [], now]);
-  const clear = pairs.filter(([then, now]) => then.length === 1 && now.length === 1 && then[0].date !== now[0].date);
+  const clear = pairs.filter(
+    ([then, now]) => then.length === 1 && now.length === 1 && then[0].date !== now[0].date && !then[0].fixed,
+  );
   return new Map(clear.map(([[then], [now]]) => [then.id, now]));
 }
 

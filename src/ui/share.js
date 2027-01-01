@@ -1,7 +1,7 @@
 // The "Share with students" window.
 
 import { formatDate } from "../dates.js";
-import { askLink, calendarLink, datesLink } from "../links.js";
+import { askLink, calendarLink } from "../links.js";
 import { crunchReport } from "../load.js";
 import { MOST_IN_A_QR_CODE, shortLink } from "../short-link.js";
 import { thisPage } from "./asks.js";
@@ -10,20 +10,6 @@ import { drawQr } from "./qr.js";
 import { readMine, saveMine } from "./student-memory.js";
 
 /** @typedef {import("../types.js").App} App */
-
-const isLocal = () => ["localhost", "127.0.0.1", ""].includes(location.hostname);
-
-export async function openDates(/** @type {App} */ app) {
-  const link = await datesLink(thisPage(), app.prepareDates());
-  $("#dates-local").hidden = !isLocal();
-  $("#copy-dates-link").onclick = () => app.copy(link);
-  $("#open-dates-page").href = link;
-  $("#paste-dates").onclick = () => {
-    $("#dates-dialog").close();
-    app.showAsks();
-  };
-  $("#dates-dialog").showModal();
-}
 
 async function openShare(/** @type {App} */ app) {
   const found = await app.prepareShare();
@@ -43,7 +29,7 @@ async function openShare(/** @type {App} */ app) {
     $("#show-share-qr").hidden = true;
     app.markTold();
   };
-  $("#share-local").hidden = !isLocal();
+  $("#share-local").hidden = !["localhost", "127.0.0.1", ""].includes(location.hostname);
   const small = link.length > MOST_IN_A_QR_CODE ? await shortLink(thisPage(), app.school, found, app.today) : null;
   const room = Math.min(464, innerWidth - 88); // inside the window
   $("#share-qr").replaceChildren(
@@ -66,7 +52,6 @@ async function openShare(/** @type {App} */ app) {
 }
 
 export function setUpShare(/** @type {App} */ app) {
-  $("#open-dates").onclick = () => openDates(app);
   $("#open-share").onclick = () => openShare(app);
   $("#share-students").onclick = () => openShare(app);
 }

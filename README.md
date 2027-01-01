@@ -40,7 +40,6 @@ It opens with a made-up sample school of 120 students, some of whom have voted. 
 - **Let the votes shape the plan.** What students picked goes in first, and the rest is planned around it. Sometimes that costs something: in the sample, following the votes leaves 43 overloaded days, and ignoring them leaves 36. The page puts both side by side, and the planner decides. The rules are in [`src/votes.js`](src/votes.js): a change needs five votes to count, a phone counts once, and a change that more voters are against than for is left out. If they are against it because it would overload them, it can come back when the rest of the plan takes that problem away. A game or a show stays a reason. In the sample, points alone would put an art test on Monday, February 8. Seven of its students have one then, so CrunchCast suggests Tuesday the 16th.
 - **Collect many requests at once.** Students can put theirs in a form or sheet your school already uses. Copy the column and paste it in one go.
 - **Ask the teachers.** Every planned move becomes a link, an email you can send as it is, or a QR code. The teacher sees what else their students have due around both dates, how many it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. A date a teacher agreed to is never moved again by a later plan. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
-- **Ask teachers for dates.** Every teacher gets the same link. They pick a class and a date, see at once how many of their students it would overload, and get better days to choose from. Their list comes back as a link, and pasting it puts the dates on the calendar. So a clash can be avoided before anybody hears about it ([`src/teacher-dates.js`](src/teacher-dates.js)).
 - **Add a test** for one or more classes before announcing it. If every day that week is bad, it looks a month around.
 - **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month and which tests to move.
 - **Mark no-school days**, while loading or on the calendar. Work left on one is moved first. Nothing is suggested on a US holiday until you say whether there is school.
@@ -54,12 +53,12 @@ It opens with a made-up sample school of 120 students, some of whom have voted. 
 
 One person runs it: a grade coordinator, an assistant principal, or a teacher who offers. Before a month starts:
 
-1. Paste the class lists, with codes instead of names. Paste the dates teachers already picked, or send all of them the link from **School**, **Ask teachers for dates**, and paste what they send back.
+1. Paste the class lists, with codes instead of names, and the dates teachers already picked.
 2. Press **Find better dates**, untick any that won't work, and send each teacher their link. A plan asks for seven tests at most.
 3. Share the calendar with students. Their requests show what the plan missed.
 4. Accept the answers as they come back, then share the new dates.
 
-The class lists only need loading once: next month, choose **Keep my class lists** and paste only the new dates. In between, a teacher with a new test uses the same link, and sees if the date is good before announcing it. Share that link again after dates change, because it is a snapshot too.
+The class lists only need loading once: next month, choose **Keep my class lists** and paste only the new dates. In between, a teacher with a new test asks that person, who tries it on the calendar before it is announced.
 
 Some schools give every subject its own testing days. Select a test of that subject, open **More options**, and tick those days under "meets on". Suggestions for that class then keep to them.
 
@@ -123,7 +122,6 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 | `src/links.js` | Packs a question, an answer, a request or a calendar into a link, and checks what comes back |
 | `src/short-link.js` | A part of a big calendar that fits in a QR code |
 | `src/asks.js` | Keeps track of questions to teachers, and decides what to do with the answers |
-| `src/teacher-dates.js` | What a teacher's date would do to each class, and the lists they send back |
 | `src/requests.js` | Counts what students ask for, vote for and suggest |
 | `src/votes.js` | What the votes and busy days do to a plan |
 | `src/weeks.js` | The weekly limit |
@@ -147,7 +145,7 @@ The question is written into the link itself, after the `#`. Browsers never send
 
 ## What already exists
 
-Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. [EvenWeek](https://devpost.com/software/evenweek), another entry in this hackathon, ranks dates by student load, replans tests that are already set, and has a student view. [SchoolMind](https://schoolmind.zendesk.com/hc/en-us/articles/360025378511-Calendar-balancing-when-adding-a-new-homework-assignment-or-exam) colors busy days and blocks full ones. [Test Tracker](https://workspace.google.com/marketplace/app/test_tracker/1029950481834) is a paid Google Calendar add-on that checks rosters so students aren't overloaded. [Exam Date Vote](https://www.macaly.com/community/exam-date-vote-slaZXrryl1gf7h8) lets students vote on a date for an exam, and [Assignment Negotiation](https://pedagogicaldesignstudio.lovable.app/negotiate) lets one class vote on a deadline with a live heatmap. Neither page mentions the other tests those students have. Bucknell University has [a tool for its final exams](https://www.insidehighered.com/news/student-success/academic-life/2024/12/18/bucknell-u-students-help-optimize-finals-schedule), where staff drag an exam and see how many students that inconveniences. None of those pages mention two teachers trading dates, votes that change a plan for the whole month, or teachers answering a request. CrunchCast concentrates on that: which change would help, who wants it, and who agrees. It is free, and it works from a pasted spreadsheet.
+Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. [EvenWeek](https://devpost.com/software/evenweek), another entry in this hackathon, ranks dates by student load, replans tests that are already set, and has a student view. [SchoolMind](https://schoolmind.zendesk.com/hc/en-us/articles/360025378511-Calendar-balancing-when-adding-a-new-homework-assignment-or-exam) colors busy days and blocks full ones. [Test Tracker](https://workspace.google.com/marketplace/app/test_tracker/1029950481834) is a paid Google Calendar add-on that checks rosters so students aren't overloaded. [Exam Date Vote](https://www.macaly.com/community/exam-date-vote-slaZXrryl1gf7h8) lets students vote on a date for an exam, and [Assignment Negotiation](https://pedagogicaldesignstudio.lovable.app/negotiate) lets one class vote on a deadline with a live heatmap. Neither page mentions the other tests those students have. In [ClassroomConnections](https://devpost.com/software/classroomconnections), students mark their busiest weekdays for one classroom. Bucknell University has [a tool for its final exams](https://www.insidehighered.com/news/student-success/academic-life/2024/12/18/bucknell-u-students-help-optimize-finals-schedule), where staff drag an exam and see how many students that inconveniences. None of those pages mention two teachers trading dates, votes that change a plan for the whole month, or teachers answering a request. CrunchCast concentrates on that: which change would help, who wants it, and who agrees. It is free, and it works from a pasted spreadsheet.
 
 ## Privacy
 
@@ -155,7 +153,7 @@ The lists you paste or load stay in your browser. CrunchCast has no server and n
 
 ## Limits
 
-- Changes are not shared live between teachers. One person keeps the calendar, and teachers send dates and answers with links.
+- Changes are not shared live between teachers. One person loads everyone's dates, and asks each teacher with a link.
 - Links only open on other devices if CrunchCast is on a website, not on `localhost`.
 - Answers and requests have to come back to the browser that asked.
 - A shared calendar is a snapshot, so share it again after dates change.

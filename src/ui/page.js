@@ -11,7 +11,6 @@ import { classWithoutLesson, nearbyDates, suggestDates, tryDates } from "../sugg
 import { runQuietly } from "./background.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, h } from "./dom.js";
-import { openDates } from "./share.js";
 import { describeChange, plural } from "../words.js";
 import { drawPanel } from "./panel.js";
 import { drawStudents } from "./students.js";
@@ -94,18 +93,10 @@ function drawHighlights(/** @type {App} */ app) {
   const { asked } = countStudents(app.school);
   const { voted, refused } = countVotes(app.school, app.today);
   const busy = Math.max(0, ...refused.filter(isBusyDay).map((vote) => vote.busy));
-  const reason = busy > 0 ? ` It skips a date when ${busy} students have a game, show or trip.` : "";
+  const reason = busy > 0 ? ` It skips a date when ${busy} of them have a game, show or trip.` : "";
   const hasVotes = voted.length + refused.length > 0;
-  const isEmpty = app.school.work.length === 0;
   $("#highlights").replaceChildren(
     ...[
-      isEmpty &&
-        h(
-          "button",
-          { id: "ask-for-dates", onclick: () => openDates(app) },
-          h("strong", {}, "Ask teachers for their dates"),
-          h("span", {}, "One link for all of them. Each sends back a list, and you paste it here."),
-        ),
       hasVotes &&
         h(
           "button",

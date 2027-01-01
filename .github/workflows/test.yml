@@ -3,17 +3,33 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
+  # These run side by side, so the answer comes sooner.
+  check:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [npm run lint, npm run types, npm test, npm run bench]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
-      - run: npm run lint
-      - run: npm run types
-      - run: npm test
+      - run: ${{ matrix.run }}
+  browser:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - run: npm run bench
+        env:
+          PART: ${{ matrix.part }}

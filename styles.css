@@ -1409,12 +1409,3 @@ dialog[open] {
 .busy-note span {
   font-weight: 400;
 }
-#plan-form,
-#plan-result {
-  display: grid;
-  gap: 16px;
-}
-#plan-form .main,
-#plan-add {
-  justify-self: start;
-}

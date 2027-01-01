@@ -12,13 +12,12 @@ import {
   removeStep,
   setMeetingDays,
 } from "../asks.js";
-import { formatDate, monthOf } from "../dates.js";
+import { formatDate } from "../dates.js";
 import { newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
 import { addOffers, addRequest, busyFor, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
 import { stepProblem } from "../suggest.js";
-import { addTeacherDates, makeDateSheet } from "../teacher-dates.js";
 import { votesAbout } from "../votes.js";
 import { plural } from "../words.js";
 
@@ -32,19 +31,6 @@ import { plural } from "../words.js";
 /** @typedef {import("../types.js").School} School */
 /** @typedef {import("../types.js").Step} Step */
 /** @typedef {import("../types.js").Work} Work */
-
-// What teachers' lists added, in a few words: ["3 tests added.", "1 moved."]
-function describeDates(/** @type {{ added: number, moved: number, left: number }[]} */ lists) {
-  if (lists.length === 0) return [];
-  const count = (/** @type {"added" | "moved" | "left"} */ name) => lists.reduce((sum, list) => sum + list[name], 0);
-  const [added, moved, left] = [count("added"), count("moved"), count("left")];
-  return [
-    added > 0 && `${plural(added, "date")} added.`,
-    moved > 0 && `${plural(moved, "date")} changed.`,
-    added + moved === 0 && left === 0 && "Those dates were already here.",
-    left > 0 && `${left} left out, because the date has passed or the class is gone.`,
-  ];
-}
 
 // Did a message change nothing? Adding a request again puts it last, so the order doesn't count.
 /**
@@ -80,11 +66,6 @@ export function askingActions(app, store, page) {
       app.view = { ...app.view, asks: { qr: null } };
       store.keep({ ...addAsks(app.school, asks), told: app.school.told ?? datesNow(app.school) });
     },
-    // The link that asks every teacher which tests they plan. The id lets their lists find the way back.
-    prepareDates() {
-      if (!app.school.shareId) store.keep({ ...app.school, shareId: newId() });
-      return makeDateSheet(app.school, app.today);
-    },
     showAsks: () => app.open({ asks: { qr: null } }),
     showQr(/** @type {string | null} */ id) {
       app.view.asks = { qr: id };
@@ -99,17 +80,8 @@ export function askingActions(app, store, page) {
       let { school } = app;
       let added = 0; // or already here
       let repeats = 0;
-      /** @type {(NonNullable<ReturnType<typeof addTeacherDates>> & { first: string })[]} */
-      const dates = []; // what teachers' own lists did
       const refused = []; // why a student's own idea can't be done
       for (const message of messages) {
-        if (message.type === "work") {
-          const sent = addTeacherDates(school, message, app.today);
-          if (sent) dates.push({ ...sent, first: message.tests[0].date });
-          added += Number(sent !== null);
-          school = sent?.school ?? school;
-          continue;
-        }
         const next = message.type === "request" ? addRequest(school, message, app.today) : addAnswer(school, message);
         if (next) added += 1;
         const isSame =
@@ -124,15 +96,10 @@ export function askingActions(app, store, page) {
         return page.tell("That belongs to a different school or browser. Open it where the link was made.");
       app.forgetOpen();
       app.view = { ...app.view, page: "calendar", asks: { qr: null } };
-      const [news] = dates.filter((sent) => sent.added + sent.moved > 0);
-      if (news) {
-        app.view.month = monthOf(news.first); // what was added is what they want to see
-        store.change(school); // so it can be undone
-      } else store.keep(school);
-      const fresh = added - repeats - dates.length;
+      store.keep(school);
+      const fresh = added - repeats;
       const one = messages[0].type === "request" ? "Request" : "Answer";
       const what = [
-        ...describeDates(dates),
         messages.length === 1 && fresh === 1 && `${one} added.`,
         messages.length === 1 && repeats === 1 && `That ${one.toLowerCase()} was already here.`,
         messages.length > 1 && fresh > 0 && `${plural(fresh, "message")} added.`,

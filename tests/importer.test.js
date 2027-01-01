@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { classNames, DEFAULT_SETTINGS, groupWork, withEveryone, withoutSection } from "../src/load.js";
 import { decodeFile, parseTable, toCsv } from "../src/csv.js";
 import {
+  changedDates,
   addToSchool,
   ALL_SECTIONS,
   CLASS_LIST_FIELDS,
@@ -692,4 +693,12 @@ test("a grade in a course name isn't taken for its period", () => {
     ["Alg 2 (2)"],
   );
   assert.deepEqual(unknownClasses, ["alg 2"]); // without a period, a person says which
+});
+
+test("a locked test never moves by itself, even if a new table has another date", () => {
+  const item = { id: "1", title: "Lab", course: "Bio", type: "test", date: "2027-02-10", fixed: true };
+  const school = { courses: { Bio: ["A1"] }, work: [item], closedDays: [], settings: DEFAULT_SETTINGS };
+  const later = { ...item, id: "2", date: "2027-02-12", fixed: false };
+  assert.equal(changedDates(school, [later]).size, 0);
+  assert.equal(changedDates({ ...school, work: [{ ...item, fixed: false }] }, [later]).size, 1);
 });
