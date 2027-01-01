@@ -4,11 +4,11 @@ import { createApp, SAMPLE_TODAY } from "./app.js";
 import { parseTable } from "./csv.js";
 import { addMonths } from "./dates.js";
 import { CLASS_LIST_FIELDS, exportWork, guessLayout, importClassLists, importWork, WORK_FIELDS } from "./importer.js";
-import { readCalendar, readLink } from "./links.js";
+import { readCalendar, readLinks } from "./links.js";
 import { DEFAULT_SETTINGS } from "./load.js";
 import { createStore, KEY } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
-import { h, plural } from "./ui/dom.js";
+import { $, $$, h, plural } from "./ui/dom.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
 import { tell } from "./ui/messages.js";
 import { draw, drawSmoothly } from "./ui/page.js";
@@ -17,7 +17,6 @@ import { setUpShare } from "./ui/share.js";
 import { drawStudentPage } from "./ui/student-page.js";
 import { setUpStudents } from "./ui/students.js";
 
-const $ = (selector) => document.querySelector(selector);
 const store = createStore(() => drawSmoothly(app), () => tell("This browser won't save changes, so they will be gone when you close this page. Download your dates to keep them."));
 const app = createApp(store);
 
@@ -38,9 +37,9 @@ async function useSample() {
 }
 
 function useLoaded(loaded) {
-  app.openSchool({ ...loaded, settings: app.school.settings });
+  const lost = app.replaceSchool({ ...loaded, settings: app.school.settings });
   const skipped = loaded.skipped.length ? ` ${plural(loaded.skipped.length, "row")} skipped.` : "";
-  tell(`Loaded ${plural(app.studentCount, "student")} and ${plural(loaded.work.length, "deadline")}.${skipped}`);
+  tell(`Loaded ${plural(app.studentCount, "student")} and ${plural(loaded.work.length, "deadline")}.${skipped}${lost ? ` ${plural(lost, "question")} to teachers no longer fit and were removed.` : ""}`);
 }
 
 function download() {
@@ -65,14 +64,15 @@ setUpStudents(app);
 setUpSettings(app);
 setUpShare(app);
 setUpLoader({ onLoad: useLoaded, onSample: useSample });
-document.querySelectorAll(".close-dialog").forEach((button) => { button.onclick = () => button.closest("dialog").close(); });
+$$(".close-dialog").forEach((button) => { button.onclick = () => button.closest("dialog").close(); });
 
 $("#menu").onclick = (event) => { if (event.target.closest("button")) $("#menu").open = false; };
 document.addEventListener("click", (event) => { if (!$("#menu").contains(event.target)) $("#menu").open = false; });
 document.addEventListener("keydown", (event) => {
-  const typing = event.target.closest?.("input, select, textarea, dialog");
+  const isIn = (selector) => event.target instanceof Element && event.target.closest(selector) !== null;
+  const typing = isIn("input, select, textarea, dialog");
   if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); app.undo(); }
-  if (event.key === "Escape" && !event.target.closest?.("dialog")) { $("#menu").open = false; app.closePanel(); }
+  if (event.key === "Escape" && !isIn("dialog")) { $("#menu").open = false; app.closePanel(); }
 });
 
 // Another tab changed the school, so show the same thing here.
@@ -85,14 +85,17 @@ window.addEventListener("storage", (event) => {
 // ---- Start ----
 
 async function start() {
-  const link = readLink(location.hash);
-  const shared = await readCalendar(location.hash);
-  const isAsk = link?.type === "ask";
-  document.body.classList.toggle("visiting", isAsk || Boolean(shared)); // only the planner sees the whole app
-  $("#ask-page").hidden = !isAsk;
-  $("#student-page").hidden = !shared;
-  if (isAsk) return drawAskPage(link, app);
-  if (shared) return drawStudentPage(shared, app);
+  // Teachers and students get a page of their own, even if their link was cut short.
+  const kind = location.hash.match(/^#(ask|calendar)=/)?.[1];
+  document.body.classList.toggle("visiting", Boolean(kind));
+  $("#ask-page").hidden = kind !== "ask";
+  $("#student-page").hidden = kind !== "calendar";
+  if (kind) {
+    const message = kind === "ask" ? readLinks(location.hash)[0] : await readCalendar(location.hash);
+    if (!message) return $(kind === "ask" ? "#ask-page" : "#student-page").replaceChildren(h("h1", {}, "This link is incomplete"),
+      h("p", {}, "Part of it got lost on the way. Ask the person who sent it to copy it again, and open the whole link."));
+    return kind === "ask" ? drawAskPage(message, app) : drawStudentPage(message, app);
+  }
 
   if (!app.school) {
     const saved = store.restore();
@@ -105,7 +108,7 @@ async function start() {
   if (location.hash) {
     const { hash } = location;
     history.replaceState(null, "", location.pathname + location.search); // so a reload doesn't add it twice
-    if (/^#(ask|answer|calendar|request)=/.test(hash)) app.receive(hash);
+    if (/^#(answer|request)=/.test(hash)) app.receive(hash);
   }
 }
 

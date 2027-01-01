@@ -148,6 +148,9 @@ mark { padding: 1px 4px; border-radius: 4px; background: var(--best); color: inh
 .work .title, .work .classes { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work .title { font-weight: 600; }
 .work .classes { font-size: 13px; color: var(--classes); }
+/* where the open plan would put it */
+.goes-to { display: inline-block; margin-top: 3px; padding: 0 8px; border-radius: 99px; background: var(--ink); color: var(--page); font-size: 13px; font-weight: 600; }
+.selected .goes-to { background: var(--page); color: var(--ink); }
 .work.selected { background: var(--ink); color: var(--page); }
 .work.selected .classes { color: inherit; }
 
@@ -193,6 +196,8 @@ small { font-size: 14px; color: var(--soft); }
 
 .ask { display: grid; justify-items: start; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .ask .options { width: 100%; }
+.news { display: grid; gap: 10px; }
+.requests .options { margin-top: 8px; }
 .requests { display: grid; gap: 14px; } .requests strong, .requests small { display: block; }
 .requests .actions { align-items: center; margin-top: 8px; gap: 8px 16px; }
 .plain-list { display: grid; gap: 8px; }
@@ -220,8 +225,15 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 .class-picker input { position: absolute; opacity: 0; width: 1px; min-height: 1px; }
 .my-days, .my-work { display: grid; gap: 12px; width: 100%; }
 .my-day { display: grid; justify-items: start; gap: 8px; padding: 18px 20px; border-radius: 12px; background-color: var(--heat-2); background-image: linear-gradient(165deg, var(--sheen), transparent 65%), var(--grain); }
-.my-day .soft { color: inherit; }
-.my-day > button { background: var(--raised); }
+.my-day > button, .ask-box button:not(.main, .link) { background: var(--raised); }
+.choice { display: flex; gap: 12px; align-items: start; padding: 10px 14px; border-radius: 8px; background: var(--raised); cursor: pointer; }
+.choice + .choice { margin-top: 6px; }
+.choice input { flex: none; width: 18px; min-height: 18px; margin-top: 3px; accent-color: var(--ink); }
+.choice strong, .choice small { display: block; font-weight: 600; } .choice small { font-weight: 400; }
+#student-page fieldset { margin: 0; padding: 0; border: 0; } #student-page legend { margin-bottom: 8px; font-weight: 600; }
+.own-way summary { padding: 0; background: none; font-weight: 400; text-decoration: underline; }
+.own-way[open] { display: grid; gap: 8px; }
+.my-news { display: grid; gap: 8px; width: 100%; }
 .ask-box { display: grid; gap: 12px; animation: appear 0.24s ease; }
 .my-work li { display: grid; grid-template-columns: 110px 1fr; }
 

@@ -69,6 +69,9 @@ export function monthRows(month) {
   return rows;
 }
 
+/** @type {Intl.DateTimeFormatOptions} */
+export const LONG_DATE = { weekday: "long", month: "long", day: "numeric" };
+
 /**
  * @param {string} date
  * @param {Intl.DateTimeFormatOptions} [options]

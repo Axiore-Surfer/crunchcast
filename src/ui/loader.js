@@ -6,9 +6,7 @@ import { decodeFile, parseTable } from "../csv.js";
 import { formatDate } from "../dates.js";
 import { CLASS_LIST_FIELDS, columnsInOrder, dateOrder, guessLayout, importClassLists, importWork, unstackClasses, WORK_FIELDS } from "../importer.js";
 import { importDays } from "../read-dates.js";
-import { h, plural } from "./dom.js";
-
-const $ = (selector) => document.querySelector(selector);
+import { $, h, plural } from "./dom.js";
 
 const STEPS = [
   {

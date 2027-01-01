@@ -3,7 +3,7 @@
 
 import { formatDate, monthOf, monthRows } from "../dates.js";
 import { groupWork, subjectOf } from "../load.js";
-import { describeChange, h, plural } from "./dom.js";
+import { $, $$, describeChange, h, plural } from "./dom.js";
 
 // Four shades. The top shade is a quarter or more of the school.
 function shade(students, schoolSize) {
@@ -22,11 +22,18 @@ export function classNames(items) {
   }).join(", ");
 }
 
-function workButton(items, app) {
+// Work that the open plan would move: id -> its new date.
+function plannedDates({ view }) {
+  const steps = view.plan ? [...view.plan.chosen] : [];
+  return new Map(steps.flat().flatMap((move) => move.ids.map((id) => [id, move.to])));
+}
+
+function workButton(items, app, planned) {
   const [first] = items;
   const fixed = items.some((item) => item.fixed);
   const ids = items.map((item) => item.id);
   const classes = classNames(items);
+  const goesTo = planned.get(first.id);
   return h("button", {
     class: `work${app.view.workIds?.includes(first.id) ? " selected" : ""}`,
     id: `work-${first.id}`,
@@ -39,10 +46,11 @@ function workButton(items, app) {
       app.startDrag(ids);
     },
     ondragend: () => app.endDrag(),
-  }, h("span", { class: "title" }, first.title), h("span", { class: "classes" }, fixed ? `${classes} (fixed)` : classes));
+  }, h("span", { class: "title" }, first.title), h("span", { class: "classes" }, fixed ? `${classes} (fixed)` : classes),
+  goesTo && h("span", { class: "goes-to" }, `to ${formatDate(goesTo, { weekday: "short" })} ${Number(goesTo.slice(8))}`));
 }
 
-function dayCell(date, app, report) {
+function dayCell(date, app, report, planned) {
   const { school, view } = app;
   const closed = school.closedDays.includes(date);
   const students = (report.studentsByDay.get(date) ?? []).filter((student) => !view.student || student === view.student);
@@ -71,14 +79,15 @@ function dayCell(date, app, report) {
   h("button", { class: "day-head", id: `day-${date}`, onclick: () => app.selectDay(date), "aria-label": `${formatDate(date)}. ${spoken}` },
     h("span", { class: "number" }, h("span", { class: "weekday" }, formatDate(date, { weekday: "short" }) + " "), String(Number(date.slice(8)))),
     h("span", { class: "count" }, label)),
-  work.map((items) => workButton(items, app)));
+  work.map((items) => workButton(items, app, planned)));
 }
 
 export function drawCalendar(app, report) {
+  const planned = plannedDates(app);
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
-  document.querySelector("#calendar").replaceChildren(
+  $("#calendar").replaceChildren(
     ...weekdays.map((name) => h("div", { class: "weekday-name", "aria-hidden": "true" }, name)),
-    ...monthRows(app.view.month).flat().map((date) => dayCell(date, app, report)),
+    ...monthRows(app.view.month).flat().map((date) => dayCell(date, app, report, planned)),
   );
 }
 
@@ -88,9 +97,9 @@ export function drawCalendar(app, report) {
 // Dates outside "allowed" show their number, but aren't coloured as a good idea.
 export function showPreview(options, { currentDate, suggested, allowed }) {
   clearPreview();
-  document.querySelector("#calendar").classList.add("previewing");
+  $("#calendar").classList.add("previewing");
   for (const { date, change, above } of options) {
-    const cell = document.querySelector(`[data-date="${date}"]`);
+    const cell = $(`[data-date="${date}"]`);
     if (!cell) continue;
     const lighter = change === 0 && above < 0;
     const text = date === currentDate ? "now" : lighter ? "lighter" : change === 0 ? "same" : `${change > 0 ? "+" : "−"}${Math.abs(change)}`;
@@ -102,7 +111,7 @@ export function showPreview(options, { currentDate, suggested, allowed }) {
 }
 
 export function clearPreview() {
-  document.querySelector("#calendar").classList.remove("previewing");
-  document.querySelectorAll(".preview").forEach((element) => element.remove());
-  document.querySelectorAll(".day").forEach((cell) => cell.classList.remove("best", "better", "worse", "same", "is-now", "over"));
+  $("#calendar").classList.remove("previewing");
+  $$(".preview").forEach((element) => element.remove());
+  $$(".day").forEach((cell) => cell.classList.remove("best", "better", "worse", "same", "is-now", "over"));
 }

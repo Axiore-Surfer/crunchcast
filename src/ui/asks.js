@@ -1,11 +1,13 @@
 // The "Answers" panel: the asks you made, what teachers said, and what to do next.
 
-import { askSteps, isOutOfDate, requestedDays, stepOptions } from "../asks.js";
+import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { crunchReport } from "../load.js";
+import { requestedDays, votesFor } from "../requests.js";
 import { isBetter } from "../suggest.js";
-import { describeEffect, h, heading, plural, whoIsAffected } from "./dom.js";
+import { classNames } from "./calendar.js";
+import { $, describeEffect, h, heading, plural, whoIsAffected } from "./dom.js";
 import { drawQr } from "./qr.js";
 
 const REPLIES = { yes: "Said yes", no: "Said no", days: "Suggested other days" };
@@ -14,15 +16,16 @@ export const thisPage = () => location.href.split("#")[0];
 
 function message(ask) {
   const swap = ask.swap ? ` ${ask.swap} would take the old date.` : "";
-  const wanted = ask.wanted ? ` ${describeCount(ask.wanted).replace(/^a/, "A")} asked for a lighter day.` : "";
+  const hurt = ask.hurt ? `, and more for ${describeCount(ask.hurt)}` : "";
+  const wanted = ask.picked ? ` ${describeCount(ask.picked).replace(/^a/, "A")} picked this change.` : ask.wanted ? ` ${describeCount(ask.wanted).replace(/^a/, "A")} asked for a lighter day.` : "";
   return `Could ${ask.title} (${ask.classes}) move from ${formatDate(ask.from)} to ${formatDate(ask.to)}?${swap}${wanted} `
-    + `${ask.helped ? `That would mean fewer overloaded days for ${describeCount(ask.helped)}. ` : ""}You can answer here: ${askLink(thisPage(), ask)}`;
+    + `${ask.helped ? `That would mean fewer overloaded days for ${describeCount(ask.helped)}${hurt}. ` : ""}You can answer here: ${askLink(thisPage(), ask)}`;
 }
 
 function askCard(ask, app) {
   const name = `${ask.title}, ${ask.classes}`;
   const parts = [h("h3", {}, name), h("p", { class: "soft" }, `${formatDate(ask.from)} to ${formatDate(ask.to)}`)];
-  if (isOutOfDate(app.school, ask)) return [...parts, h("p", {}, "This test has changed since you asked.")];
+  if (isOutOfDate(app.school, ask)) return [...parts, h("p", {}, "This test has changed since you asked, so the question no longer fits. Remove it, and ask again if you still want to.")];
   if (!ask.reply) {
     const isShown = app.view.asks.qr === ask.id;
     return [...parts, h("p", {}, "Waiting for an answer"),
@@ -67,11 +70,37 @@ function nextStep(asks, app) {
   ];
 }
 
+// "Ratios test (Math 7A, 7B) to Tue, Feb 16"
+function describeMove(move, school) {
+  const items = school.work.filter((item) => move.ids.includes(item.id));
+  return `${items[0].title} (${classNames(items)}) to ${formatDate(move.to)}`;
+}
+
+function voteButton({ offer, picks, harms }, app) {
+  const votes = [picks > 0 && `${picks} picked this`, harms > 0 && `it would give ${harms} another overloaded day`].filter(Boolean).join(", but ");
+  return h("li", {}, h("button", { class: "option", id: `offer-${offer.id}`, onclick: () => app.planOffer(offer, picks) },
+    offer.step.map((move) => h("strong", {}, describeMove(move, app.school))), h("small", {}, votes)));
+}
+
+// Tests that moved since people last heard, with a message to send them.
+function newsSection(app) {
+  const moved = movedSince(app.school);
+  if (moved.length === 0) return null;
+  const lines = moved.map((items) => `${items[0].title} (${classNames(items)}) is now on ${formatDate(items[0].date)}. It was on ${formatDate(app.school.told[items[0].id])}.`);
+  return h("section", { class: "news" },
+    h("h3", {}, `${plural(moved.length, "test")} moved since you told people`),
+    h("div", { class: "actions" },
+      h("button", { id: "copy-news", onclick: () => app.copy(lines.join("\n")) }, "Copy the new dates"),
+      h("button", { id: "share-again", onclick: () => $("#open-share").click() }, "Share the calendar again"),
+      h("button", { id: "news-done", class: "link soft", onclick: () => app.markTold() }, "Done")));
+}
+
 function requestLine({ date, count }, app) {
   const overloaded = crunchReport(app.school).studentsByDay.get(date)?.length ?? 0;
   return h("li", {}, h("strong", {}, formatDate(date)), h("small", {}, `${plural(count, "student")} asked. ${overloaded ? `${plural(overloaded, "student")} overloaded.` : "Nobody is overloaded any more."}`),
+    h("ul", { class: "options" }, votesFor(app.school, date).map((vote) => voteButton(vote, app))),
     h("div", { class: "actions" },
-      overloaded > 0 && h("button", { id: `lighten-${date}`, onclick: () => app.lightenDay(date) }, "Find a fix"),
+      overloaded > 0 && h("button", { id: `lighten-${date}`, onclick: () => app.lightenDay(date) }, votesFor(app.school, date).length ? "Plan the whole day" : "Find a fix"),
       h("button", { class: "link soft", id: `done-${date}`, "aria-label": `Remove the requests about ${formatDate(date)}`, onclick: () => app.removeRequests(date) }, "Remove")));
 }
 
@@ -85,8 +114,9 @@ export function asksPanel(app) {
     h("p", { class: "soft" }, "When a teacher or a student sends you a link, open it or paste it here."),
     isLocal && h("p", { class: "bad-news" }, "This page is only on your computer, so these links won't open anywhere else."),
     h("form", { class: "inline", onsubmit: (event) => { event.preventDefault(); app.receive(event.target.elements.answer.value); } },
-      h("label", { class: "field" }, "Paste a link", h("input", { id: "paste-answer", name: "answer", autocomplete: "off" })),
+      h("label", { class: "field" }, "Paste one message, or many", h("input", { id: "paste-answer", name: "answer", autocomplete: "off" })),
       h("button", { id: "add-answer" }, "Add")),
+    newsSection(app),
     requests.length > 0 && [h("h3", {}, "Students asked for a lighter day"), h("ul", { class: "requests" }, requests.map((entry) => requestLine(entry, app)))],
     waiting.length > 1 && h("button", { id: "copy-all", onclick: () => app.copy(waiting.map(message).join("\n\n")) }, `Copy all ${waiting.length} messages`),
     steps.map((asks) => h("section", { class: "ask" },

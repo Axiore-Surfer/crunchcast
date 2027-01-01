@@ -1,10 +1,10 @@
 // Short messages at the bottom of the page, and copying text.
 
-import { h } from "./dom.js";
+import { $, h } from "./dom.js";
 
 let timer;
 export function tell(message) {
-  const toast = document.querySelector("#toast");
+  const toast = $("#toast");
   toast.textContent = message;
   toast.classList.add("show");
   clearTimeout(timer);

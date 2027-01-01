@@ -2,15 +2,14 @@
 
 import { calendarLink } from "../links.js";
 import { thisPage } from "./asks.js";
-import { h } from "./dom.js";
+import { $, h } from "./dom.js";
 import { drawQr } from "./qr.js";
 
-const $ = (selector) => document.querySelector(selector);
 const MOST_IN_A_QR_CODE = 1800; // letters. More than this and a phone can't scan it from a screen
 
 async function openShare(app) {
-  app.shareId();
-  const link = await calendarLink(thisPage(), app.school);
+  const offers = app.prepareShare();
+  const link = await calendarLink(thisPage(), app.school, offers);
   $("#copy-share").onclick = () => app.copy(link);
   $("#open-student").href = link;
   $("#share-local").hidden = !["localhost", "127.0.0.1", ""].includes(location.hostname);

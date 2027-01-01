@@ -1,15 +1,14 @@
 // Draws the whole page: the headline, the calendar and the panel, or the Students tab.
 
-import { askedIds, askSteps } from "../asks.js";
+import { askedIds, askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, crunchReport } from "../load.js";
-import { findSwap, nearbyDates, suggestDates, tryDates } from "../suggest.js";
-import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
-import { describeChange, h, plural } from "./dom.js";
+import { findSwap } from "../plan.js";
+import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
+import { classNames, clearPreview, drawCalendar, showPreview } from "./calendar.js";
+import { $, $$, describeChange, h, plural } from "./dom.js";
 import { drawPanel } from "./panel.js";
 import { drawStudents } from "./students.js";
-
-const $ = (selector) => document.querySelector(selector);
 
 // Shows what moving this work to each visible day would do.
 export function previewFor(app, items) {
@@ -54,9 +53,10 @@ function drawHeadline(app, report) {
   ].filter(Boolean).flatMap((part) => [part, " "]));
   $("#trade").hidden = !swap;
   if (swap) {
-    const [first, second] = swap.step.map((move) => app.school.work.find((item) => item.id === move.ids[0]).title);
+    const [first, second] = swap.step.map((move) => app.school.work.filter((item) => move.ids.includes(item.id)))
+      .map((items) => `${items[0].title} (${classNames(items)})`);
     $("#trade").replaceChildren(h("span", {}, `If ${first} and ${second} trade dates: `), h("strong", {}, describeChange(swap.change)));
-    $("#trade").onclick = () => app.selectWork(swap.step[0].ids);
+    $("#trade").onclick = () => app.planTrade(swap);
   }
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
   $("#find-moves").hidden = students === 0;
@@ -77,7 +77,7 @@ export function drawSmoothly(app, update = () => draw(app)) {
 
 // The browser matches old and new positions by these names.
 function nameWork(on) {
-  const items = document.querySelectorAll("#calendar-page:not([hidden]) :is(.day, .work)");
+  const items = $$("#calendar-page:not([hidden]) :is(.day, .work)");
   if (items.length > 120) return; // too many moving parts would stutter
   items.forEach((item) => { item.style.viewTransitionName = on ? item.id || `cell-${item.dataset.date}` : ""; });
 }
@@ -115,10 +115,12 @@ export function draw(app) {
 function drawInboxButton(school) {
   const asks = askSteps(school).flat();
   const requests = school.requests?.length ?? 0;
-  $("#open-asks").hidden = asks.length + requests === 0;
+  const moved = movedSince(school).length;
+  $("#open-asks").hidden = asks.length + requests + moved === 0;
   $("#open-asks").textContent = [
     asks.length > 0 && `Answers (${asks.filter((ask) => ask.reply).length} of ${asks.length})`,
     requests > 0 && (asks.length > 0 ? plural(requests, "request") : `${plural(requests, "student")} asked`),
+    asks.length + requests === 0 && `Tell people (${moved})`,
   ].filter(Boolean).join(", ");
 }
 

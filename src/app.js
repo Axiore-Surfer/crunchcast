@@ -1,13 +1,15 @@
 // What the page is showing, and everything a person can do. The pieces that draw the
 // page get this object, read from it, and call its actions when something is clicked.
 
-import { addAnswer, addAsks, addRequest, askedIds, expectedSchool, keepDate, makeAsks, removeRequests, removeStep } from "./asks.js";
+import { addAnswer, addAsks, askedIds, carryLinks, datesNow, expectedSchool, keepDate, makeAsks, removeStep } from "./asks.js";
 import { formatDate, isRealDate, isWeekend, monthOf, schoolDays, today } from "./dates.js";
-import { newId, readLink } from "./links.js";
+import { newId, readLinks } from "./links.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
-import { applyStep, moveWork, planDay, planMonth } from "./suggest.js";
+import { planDay, planMonth } from "./plan.js";
+import { addOffers, addRequest, makeOffers, removeRequests } from "./requests.js";
+import { applyStep, moveWork } from "./suggest.js";
 import { classNames, clearPreview } from "./ui/calendar.js";
-import { describeChange, plural } from "./ui/dom.js";
+import { $, describeChange, plural } from "./ui/dom.js";
 import { copyText, tell } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected } from "./ui/page.js";
 
@@ -35,6 +37,13 @@ export function createApp(store) {
       app.view = { ...NOTHING_OPEN, page: "calendar", month: firstBusyMonth(school) };
       store.change(school);
     },
+    // Loads a school in place of this one. If it is the same school again, corrected, links
+    // that were already sent keep working. Returns how many asks had to be dropped.
+    replaceSchool(next) {
+      const { school, lost } = carryLinks(app.school, next);
+      app.openSchool(school);
+      return lost;
+    },
     showBusyMonth: () => { app.view.month = firstBusyMonth(app.school); },
     forgetOpen: () => { app.view = { ...app.view, ...NOTHING_OPEN }; },
     showMonth(month) {
@@ -45,7 +54,7 @@ export function createApp(store) {
 
     // Opening the panel moves the keyboard to it. Closing it goes back to where you were.
     open(what) {
-      const panel = document.querySelector("#panel");
+      const panel = $("#panel");
       if (panel.hidden) app.opener = document.activeElement?.id;
       app.view = { ...app.view, ...NOTHING_OPEN, ...what };
       drawSmoothly(app, () => {
@@ -76,16 +85,23 @@ export function createApp(store) {
       app.view.month = monthOf(day);
       app.openPlan({ day }, (school, skip) => ({ steps: planDay(school, day, { today: app.today, skip }) }));
     },
+    // A change students voted for. "picks" is how many of them chose it.
+    planOffer({ date, step }, picks) {
+      app.view.month = monthOf(date);
+      app.drawPlan({ day: date, picks }, () => ({ steps: [step] }));
+    },
+    // One trade on its own, so both teachers can be asked about it.
+    planTrade: (swap) => app.drawPlan({ isTrade: true }, () => ({ steps: [swap.step], swap })),
     openPlan(options, plan) {
       if (app.studentCount < BIG_SCHOOL) return app.drawPlan(options, plan);
       tell("Trying dates for the whole school.");
       return setTimeout(() => app.drawPlan(options, plan), 50); // lets the message show first
     },
-    drawPlan({ laterOnly = false, day = null }, plan) {
+    drawPlan({ laterOnly = false, day = null, picks = 0, isTrade = false }, plan) {
       const expected = expectedSchool(app.school);
       const school = laterOnly ? { ...expected, settings: { ...expected.settings, maxEarlier: 0 } } : expected;
       const { steps, swap = null } = plan(school, askedIds(app.school));
-      app.open({ plan: { steps, swap, laterOnly, planDay: day, chosen: new Set(steps), counted: expected !== app.school } });
+      app.open({ plan: { steps, swap, laterOnly, planDay: day, picks, isTrade, chosen: new Set(steps), counted: expected !== app.school } });
     },
     togglePlanned(step) {
       const { chosen } = app.view.plan;
@@ -101,20 +117,19 @@ export function createApp(store) {
       app.forgetOpen();
       app.changeAndTell(picked.reduce(applyStep, app.school), `Made ${plural(picked.flat().length, "move")}`);
     },
-    makeSwap(step) {
-      app.forgetOpen();
-      app.changeAndTell(applyStep(app.school, step), "Dates traded");
-    },
 
     // ---- Asking teachers ----
     askTeachers() {
       const describe = (move) => {
         const items = app.school.work.filter((item) => move.ids.includes(item.id));
-        return { title: items[0].title, classes: classNames(items) };
+        return { title: items[0].title, type: items[0].type, classes: classNames(items) };
       };
-      const asks = makeAsks(app.school, app.pickedSteps(), app.today, describe);
+      const { laterOnly, picks } = app.view.plan;
+      const { settings } = app.school;
+      const school = laterOnly ? { ...app.school, settings: { ...settings, maxEarlier: 0 } } : app.school; // so no earlier day is offered
+      const asks = makeAsks(school, app.pickedSteps(), app.today, describe, picks);
       app.view = { ...app.view, ...NOTHING_OPEN, asks: { qr: null } };
-      store.change(addAsks(app.school, asks));
+      store.keep({ ...addAsks(app.school, asks), told: app.school.told ?? datesNow(app.school) });
     },
     showAsks: () => app.open({ asks: { qr: null } }),
     showQr(id) {
@@ -122,15 +137,23 @@ export function createApp(store) {
       draw(app);
     },
     copy: copyText,
+    // Takes one link, or many messages pasted together.
     receive(text) {
-      const message = readLink(text);
-      const isRequest = message?.type === "request";
-      if (!isRequest && message?.type !== "answer") return tell("That isn't an answer or a request from CrunchCast. Paste the whole message.");
-      const next = isRequest ? addRequest(app.school, message) : addAnswer(app.school, message);
-      if (!next) return tell(`That ${message.type} belongs to a different school or browser. Open it where the link was made.`);
+      const messages = readLinks(text).filter(({ type }) => type !== "ask");
+      if (messages.length === 0) return tell("That isn't an answer or a request from CrunchCast. Paste the whole message.");
+      let { school } = app;
+      let added = 0;
+      for (const message of messages) {
+        const next = message.type === "request" ? addRequest(school, message) : addAnswer(school, message);
+        if (next) added += 1;
+        school = next ?? school;
+      }
+      const strange = messages.length - added;
+      if (added === 0) return tell("That belongs to a different school or browser. Open it where the link was made.");
       app.view = { ...app.view, ...NOTHING_OPEN, page: "calendar", asks: { qr: null } };
-      store.change(next);
-      return tell(isRequest ? "Request added." : "Answer added.");
+      store.keep(school);
+      const what = messages.length === 1 ? (messages[0].type === "request" ? "Request added." : "Answer added.") : `${plural(added, "message")} added.`;
+      return tell(strange ? `${what} ${strange} belonged to a different school or browser.` : what);
     },
     // Carries out a step, on the days the teachers agreed to.
     acceptStep(number, step) {
@@ -146,14 +169,18 @@ export function createApp(store) {
     },
     removeAsk: (number) => store.change(removeStep(app.school, number)),
 
-    removeRequests: (date) => store.change(removeRequests(app.school, date)),
+    removeRequests: (date) => store.keep(removeRequests(app.school, date)),
 
     // ---- Sharing the calendar with students ----
-    // The id lets CrunchCast tell this school's requests from another's.
-    shareId() {
-      if (!app.school.shareId) store.change({ ...app.school, shareId: newId() });
-      return app.school.shareId;
+    // Gets the school ready to share, and returns the changes students can vote on. The id
+    // lets CrunchCast tell this school's requests from another's.
+    prepareShare() {
+      const offers = makeOffers(app.school, { today: app.today, skip: askedIds(app.school) });
+      store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId(), told: datesNow(app.school) });
+      return offers;
     },
+    // Everyone has heard about the dates as they are now.
+    markTold: () => store.keep({ ...app.school, told: datesNow(app.school) }),
 
     // ---- Changing work ----
     // Why work can't go on this date, or null if it can.

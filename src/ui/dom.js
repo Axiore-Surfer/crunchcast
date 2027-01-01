@@ -1,5 +1,12 @@
 // Small helpers for building the page.
 
+// Finds one element, or every element, that matches. They can be any kind of element, so the
+// type checker is told not to guess.
+/** @type {(selector: string) => any} */
+export const $ = (selector) => document.querySelector(selector);
+/** @type {(selector: string) => any[]} */
+export const $$ = (selector) => [...document.querySelectorAll(selector)];
+
 // h("button", { class: "main", onclick: save }, "Save") makes that element.
 // Text is always added as text, never as HTML, so imported files can't inject code.
 export function h(tag, options = {}, ...children) {

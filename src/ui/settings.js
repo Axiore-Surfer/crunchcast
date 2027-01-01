@@ -2,8 +2,7 @@
 
 import { formatDate, monthOf } from "../dates.js";
 import { crunchReport } from "../load.js";
-
-const $ = (selector) => document.querySelector(selector);
+import { $ } from "./dom.js";
 
 const number = (id) => Number($(id).value);
 

@@ -1,0 +1,62 @@
+// "Try a new test": rates a test that isn't on the calendar yet.
+
+import { formatDate } from "../../dates.js";
+import { withoutSection } from "../../load.js";
+import { rankDates, tryDates } from "../../suggest.js";
+import { $, h, heading, plural } from "../dom.js";
+import { dateButtons, typeOptions } from "./parts.js";
+
+const SUGGESTIONS = 3;
+
+// The form is built once and then left alone, so typing is never interrupted.
+export function draftPanel(app) {
+  const { draft } = app.view;
+  const set = (name) => (event) => app.updateDraft({ [name]: event.target.value });
+  return [
+    heading("Try a new test", app),
+    h("form", { id: "draft-form", onsubmit: (event) => { event.preventDefault(); app.addDraft(); } },
+      h("label", { class: "field" }, "Title", h("input", { id: "draft-title", value: draft.title, oninput: (event) => app.nameDraft(event.target.value), required: true })),
+      h("label", { class: "field" }, "Class", h("select", { id: "draft-course", onchange: (event) => { app.updateDraft({ courses: [event.target.value] }); drawAlsoFor(app); } },
+        Object.keys(app.school.courses).sort().map((course) => h("option", { value: course, selected: draft.courses[0] === course }, course)))),
+      h("div", { id: "draft-also" }),
+      h("label", { class: "field" }, "Type", h("select", { id: "draft-type", onchange: set("type") },
+        typeOptions(draft.type))),
+      h("label", { class: "field" }, "Date", h("input", { type: "date", id: "draft-date", value: draft.date, onchange: set("date"), required: true })),
+      h("div", { id: "draft-result", "aria-live": "polite" }),
+      h("button", { class: "main", id: "add-draft" }, "Add to calendar")),
+  ];
+}
+
+// Classes in the same subject often sit the same test, so offer to add them.
+export function drawAlsoFor(app) {
+  const [first] = app.view.draft.courses;
+  const others = Object.keys(app.school.courses).sort().filter((course) => course !== first && withoutSection(course) === withoutSection(first));
+  const toggle = (course) => (event) => app.updateDraft({ courses: event.target.checked
+    ? [...app.view.draft.courses, course] : app.view.draft.courses.filter((other) => other !== course) });
+  $("#draft-also").replaceChildren(...others.map((course) =>
+    h("label", { class: "tick" }, h("input", { type: "checkbox", onchange: toggle(course) }), `Also for ${course}`)));
+}
+
+export function drawDraftResult(app) {
+  const { draft } = app.view;
+  const target = $("#draft-result");
+  const problem = app.dateProblem(draft.date);
+  $("#draft-date").value = draft.date;
+  $("#add-draft").disabled = Boolean(problem);
+  if (problem) return target.replaceChildren(h("p", { class: "bad-news" }, problem));
+
+  const items = app.draftWork();
+  const [chosen] = tryDates(app.school, items, [draft.date]);
+  const better = rankDates(app.school, items, app.today)
+    .filter((option) => option.change < chosen.change || (option.change === chosen.change && option.piled < chosen.piled))
+    .slice(0, SUGGESTIONS)
+    .map((option) => ({ ...option, text: option.change === 0 ? "adds no crunch days" : `adds ${plural(option.change, "crunch day")}` }));
+  target.replaceChildren(
+    h("p", { class: chosen.hurt || chosen.piled ? "bad-news" : "good-news" }, chosen.hurt
+      ? `${formatDate(draft.date)} puts ${plural(chosen.hurt, "student")} into a new crunch.`
+      : `${formatDate(draft.date)} causes no new crunch.`),
+    ...(chosen.piled ? [h("p", {}, `${plural(chosen.piled, "student")} ${items.length > 1 ? "in these classes" : "in this class"} would already be overloaded that day, and would get even more.`)] : []),
+    ...(app.school.closedDays.length === 0 ? [h("p", { class: "soft" }, "No holidays are marked, so check this is a school day.")] : []),
+    ...(better.length ? [h("h3", {}, "Better dates within a week"), dateButtons(better, (date) => app.updateDraft({ date }))] : []),
+  );
+}

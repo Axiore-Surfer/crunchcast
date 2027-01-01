@@ -117,9 +117,12 @@ try {
   });
 
   await check("a teacher can answer an ask on another device, and the plan follows", async (page) => {
+    await page.click("#trade");
+    await page.click("#ask-teachers");
+    assert.match(await page.locator("#open-asks").innerText(), /0 of 2/);
     await page.click("#find-moves");
     await page.click("#ask-teachers");
-    assert.match(await page.locator("#open-asks").innerText(), /0 of 7/);
+    assert.match(await page.locator("#open-asks").innerText(), /0 of 9/);
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
 
@@ -144,7 +147,7 @@ try {
       await page.fill("#paste-answer", text);
       await page.click("#add-answer");
     }
-    assert.match(await page.locator("#open-asks").innerText(), /5 of 7/);
+    assert.match(await page.locator("#open-asks").innerText(), /5 of 9/);
     await page.locator("[id^=accept-]", { hasText: "swap" }).click();
     assert.match(await page.locator("#toast").textContent(), /Dates traded: \d+ fewer/);
     await page.locator("[id^=accept-]").first().click();
@@ -154,6 +157,8 @@ try {
   });
 
   await check("a refused move keeps the other answers, and mixed swap answers never make things worse", async (page) => {
+    await page.click("#trade");
+    await page.click("#ask-teachers");
     await page.click("#find-moves");
     await page.click("#ask-teachers");
     const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
@@ -204,24 +209,38 @@ try {
     await student.click("#show-mine");
     assert.match(await student.locator("h1:visible").innerText(), /You have 1 overloaded day/);
     await student.click("#ask-2027-02-11");
+    await student.locator(".choice", { hasText: "Clears this day for you" }).first().click();
     await student.click("#copy-request");
     const request = await student.evaluate(() => navigator.clipboard.readText());
     assert.doesNotMatch(request, /Math|Science|Spanish/);
     assert.equal(await student.evaluate(() => document.documentElement.scrollWidth), 390);
     await student.reload(); // the classes are remembered on this device
     assert.match(await student.locator("h1:visible").innerText(), /You have 1 overloaded day/);
-    await phone.close();
 
     await page.goto(request.match(/http\S+/)[0]);
-    await page.click("#lighten-2027-02-11");
+    assert.match(await page.locator(".requests .option").first().innerText(), /1 picked this/);
+    await page.locator(".requests .option").first().click();
     const [now, after] = (await page.locator(".before-after").innerText()).match(/\d+/g).map(Number);
-    assert.ok(after < now / 2);
+    assert.ok(after < now);
     await page.click("#ask-teachers");
     const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
-    assert.ok(asks.some((ask) => ask.wanted === 1));
+    assert.ok(asks.every((ask) => ask.picked === 1));
+
+    // The school makes the change and shares the calendar again, and the student is told.
+    await page.locator(".requests .option").first().click();
+    await page.click("#apply-plan");
+    await page.click("#open-asks");
+    await page.click("#share-again");
+    await page.waitForFunction((old) => document.querySelector("#open-student").href !== old, link);
+    await student.goto("about:blank");
+    await student.goto(await page.locator("#open-student").getAttribute("href"));
+    assert.match(await student.locator(".my-news").innerText(), /You asked about Thu, Feb 11/);
+    await phone.close();
   });
 
   await check("a saved school, an ask and another tab don't trip over each other", async (page) => {
+    await page.locator(".work", { hasText: "Still life" }).first().click();
+    await page.locator("#panel .option").first().click();
     await page.click("#find-moves");
     await page.click("#ask-teachers");
     const teacher = await page.context().newPage();
@@ -230,14 +249,47 @@ try {
     const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks[0].id);
     await teacher.goto(`http://localhost:${PORT}/#answer=${Buffer.from(JSON.stringify([id, "yes", []])).toString("base64url")}`);
     await page.waitForFunction(() => /1 of/.test(document.querySelector("#open-asks").textContent));
-    assert.ok(await page.locator("#undo").isVisible());
     assert.ok(await page.locator("#panel").isVisible());
+    await page.click("#undo"); // undoes the move, and keeps the answer
+    assert.match(await page.locator("#open-asks").innerText(), /1 of/);
     const ask = Buffer.from(JSON.stringify(["a", "Cells", "Bio", "2027-02-11", "2027-02-12", 9, 0, "", []])).toString("base64url");
     await teacher.goto(`http://localhost:${PORT}/?teacher#ask=${ask}`);
     await teacher.waitForSelector("#reply-yes");
-    await page.click("#undo");
+    await page.click("#find-moves");
+    await page.click("#apply-plan");
     assert.match(await teacher.locator("h1:visible").innerText(), /Could Cells move/);
     assert.deepEqual(errors, []);
+  });
+
+  await check("links that were sent keep working after undo, and after loading a corrected sheet", async (page) => {
+    await openMenu(page, "#open-load");
+    await paste(page, "Student\tClass\nS1\tBio\nS1\tArt");
+    await page.click("#load-next");
+    const table = (extra) => `Title\tClass\tType\tDate\nCells\tBio\ttest\t2027-02-11\nVases\tArt\ttest\t2027-02-11${extra}`;
+    await paste(page, table(""));
+    await page.click("#load-next");
+    await page.click("#find-moves");
+    await page.click("#ask-teachers");
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks[0].id);
+    await openMenu(page, "#open-load");
+    await paste(page, "Student\tClass\nS1\tBio\nS1\tArt");
+    await page.click("#load-next");
+    await paste(page, table("\nPoster\tArt\tproject\t2027-02-25"));
+    await page.click("#load-next");
+    await page.click("#open-asks");
+    await page.fill("#paste-answer", `#answer=${Buffer.from(JSON.stringify([id, "yes", []])).toString("base64url")}`);
+    await page.click("#add-answer");
+    await page.locator("[id^=accept-]").click();
+    assert.match(await headline(page), /Nobody is overloaded/);
+  });
+
+  await check("a link that was cut short says so, and shows nobody else's calendar", async (page) => {
+    for (const [hash, place] of [["#ask=abc", "#ask-page"], ["#calendar=abc", "#student-page"]]) {
+      await page.goto("about:blank");
+      await page.goto(`http://localhost:${PORT}/${hash}`);
+      await page.waitForSelector(`${place} h1`);
+      assert.match(await page.locator("h1:visible").innerText(), /This link is incomplete/);
+    }
   });
 
   await check("loaded work can be corrected, and left out rows are listed", async (page) => {
@@ -267,7 +319,7 @@ try {
     await page.click("#find-moves");
     await page.click("#ask-teachers");
     await page.waitForSelector("[id^=copy-]");
-    await page.click("#undo");
+    await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.querySelector("#panel").hidden && !document.querySelector(".work[style*=transition]"));
     assert.deepEqual(await visibleCounts(page), before);
   }, { reducedMotion: "no-preference" });

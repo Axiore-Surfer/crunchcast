@@ -1,0 +1,63 @@
+// A plan: the moves and trades to ask for, each with a tick.
+
+import { expectedSchool } from "../../asks.js";
+import { formatDate, monthOf } from "../../dates.js";
+import { crunchReport } from "../../load.js";
+import { followPlan } from "../../plan.js";
+import { describeEffect, h, heading, whoIsAffected } from "../dom.js";
+import { describeAlone, describeShift, nameOf } from "./parts.js";
+
+function nothingHelps({ counted, planDay }) {
+  if (counted) return "Nothing more would help, on top of the moves you already asked about.";
+  return planDay ? "No move or swap would make this day lighter." : "No move or swap would help this month.";
+}
+
+// Crunch days in the month on screen, or overloaded students on the one day being planned.
+function countFor(school, { planDay, month }) {
+  let total = 0;
+  for (const [date, students] of crunchReport(school).studentsByDay) {
+    if (planDay ? date === planDay : monthOf(date) === month) total += students.length;
+  }
+  return String(total);
+}
+
+function planLine(app, step, index, effect) {
+  const { school, view: { plan } } = app;
+  const moves = step.flatMap((move) => [
+    h("strong", {}, nameOf(move, school)),
+    h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}, ${describeShift(move.from, move.to, school.closedDays)}`),
+  ]);
+  return h("li", {}, h("label", {},
+    h("input", { type: "checkbox", id: `move-${index}`, checked: plan.chosen.has(step), onchange: () => app.togglePlanned(step) }),
+    h("span", {}, moves, effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`))));
+}
+
+export function planPanel(app) {
+  const { plan, month } = app.view;
+  const { steps, chosen, swap, planDay, isTrade, laterOnly, counted } = plan;
+  const title = heading(isTrade ? "Trade dates" : planDay ? `A lighter ${formatDate(planDay)}` : "Best moves", app);
+  const later = !planDay && !isTrade && h("label", { class: "tick" },
+    h("input", { type: "checkbox", id: "later-only", checked: laterOnly, onchange: (event) => app.showPlan(event.target.checked) }), "Only move tests later");
+  if (steps.length === 0) return [title, later, h("p", {}, nothingHelps(plan))];
+
+  const picked = steps.filter((step) => chosen.has(step));
+  const { school: after, effects } = followPlan(expectedSchool(app.school), picked);
+  const lines = steps.map((step, index) => ({ moves: step.length, line: planLine(app, step, index, effects.get(step)) }));
+  const trades = lines.filter(({ moves }) => moves > 1).map(({ line }) => line);
+  const singles = lines.filter(({ moves }) => moves === 1).map(({ line }) => line);
+  const tests = picked.flat().length;
+  const scope = { planDay, month };
+  return [
+    title,
+    steps.length > 1 && h("p", { class: "soft" }, "Untick any that won't suit the teacher. After these, look again for more."),
+    later,
+    app.school.closedDays.length === 0 && h("p", { class: "bad-news" }, "No holidays are marked yet. Select a day on the calendar to mark it as no school."),
+    h("p", { class: "before-after" }, h("strong", {}, countFor(app.school, scope)), planDay ? " students overloaded now, " : " crunch days now, ", h("strong", {}, countFor(after, scope)), " after"),
+    counted && h("p", { class: "soft" }, "This is on top of the moves you already asked about, as if those teachers say yes."),
+    trades.length > 0 && [!isTrade && h("h3", {}, "Trade dates"), swap && h("p", { class: "soft" }, `${describeAlone(swap.alone)}. Trading does.`), h("ul", { class: "moves" }, trades)],
+    singles.length > 0 && [trades.length > 0 && h("h3", {}, "Then move"), h("ul", { class: "moves" }, singles)],
+    h("div", { class: "actions" },
+      h("button", { class: "main", id: "ask-teachers", disabled: tests === 0, onclick: () => app.askTeachers() }, "Ask the teachers"),
+      h("button", { id: "apply-plan", disabled: tests === 0, onclick: () => app.applyPlan() }, isTrade ? "Make this trade" : tests === 1 ? "Make this move" : `Make these ${tests} moves`)),
+  ];
+}

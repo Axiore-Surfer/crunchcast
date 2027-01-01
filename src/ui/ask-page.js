@@ -2,14 +2,12 @@
 // no account, no class lists and no saved school.
 
 import { answerLink, describeCount } from "../links.js";
-import { daysBetween, formatDate, isRealDate, isWeekend, today } from "../dates.js";
-import { h } from "./dom.js";
+import { daysBetween, formatDate, isRealDate, isWeekend, today, LONG_DATE } from "../dates.js";
+import { $, h } from "./dom.js";
 import { thisPage } from "./asks.js";
 
-const LONG = { weekday: "long", month: "long", day: "numeric" };
-
 export function drawAskPage(ask, { copy }) {
-  const page = document.querySelector("#ask-page");
+  const page = $("#ask-page");
   let reply = null;
   let problem = ""; // why a typed day can't be used
   const days = new Set();
@@ -36,8 +34,8 @@ export function drawAskPage(ask, { copy }) {
 
   function addDay(day) {
     if (!isRealDate(day)) return;
-    if (isWeekend(day)) problem = `${formatDate(day, LONG)} is on a weekend.`;
-    else if (ask.from >= today() && day < today()) problem = `${formatDate(day, LONG)} has already passed.`;
+    if (isWeekend(day)) problem = `${formatDate(day, LONG_DATE)} is on a weekend.`;
+    else if (ask.from >= today() && day < today()) problem = `${formatDate(day, LONG_DATE)} has already passed.`;
     else if (Math.abs(daysBetween(ask.from, day)) > 31) problem = "Choose a day within a month of the old date.";
     else if (day === ask.from) problem = "That is the date it has now.";
     else {
@@ -54,16 +52,16 @@ export function drawAskPage(ask, { copy }) {
     page.replaceChildren(...[
       h("h1", {}, `Could ${ask.title} move?`),
       h("p", { class: "soft" }, ask.classes),
-      h("p", { class: "ask-dates" }, h("span", {}, formatDate(ask.from, LONG)), h("span", { class: "soft" }, "to"), h("strong", {}, formatDate(ask.to, LONG))),
+      h("p", { class: "ask-dates" }, h("span", {}, formatDate(ask.from, LONG_DATE)), h("span", { class: "soft" }, "to"), h("strong", {}, formatDate(ask.to, LONG_DATE))),
       h("p", {}, ask.helped || ask.hurt ? `Fewer overloaded days for ${describeCount(ask.helped)}, and more for ${describeCount(ask.hurt)}.`
         : "Students have too much on the old date. This makes that day lighter, without adding overloaded days."),
       ask.together && h("p", {}, "This counts on other tests moving too."),
-      ask.wanted > 0 && h("p", {}, `${describeCount(ask.wanted).replace(/^a/, "A")} asked for a lighter day.`),
+      (ask.picked || ask.wanted) > 0 && h("p", {}, `${describeCount(ask.picked || ask.wanted).replace(/^a/, "A")} ${ask.picked ? "picked this change" : "asked for a lighter day"}.`),
       ask.swap && h("p", {}, `It is a swap: ${ask.swap} would move to ${formatDate(ask.from)}. The numbers are for both moves together.`),
       ask.to < ask.from && h("p", {}, "The new date is earlier, so students would have less time to prepare."),
       h("div", { class: "actions" }, choice("yes", "Yes, move it"), choice("days", "Another day"), choice("no", "Keep the date")),
       reply === "days" && h("fieldset", {}, h("legend", {}, "Which days would work?"),
-        offered.map((day) => h("label", { class: "tick" }, h("input", { type: "checkbox", id: `can-${day}`, checked: days.has(day), onchange: (event) => tickDay(day, event.target.checked) }), formatDate(day, LONG))),
+        offered.map((day) => h("label", { class: "tick" }, h("input", { type: "checkbox", id: `can-${day}`, checked: days.has(day), onchange: (event) => tickDay(day, event.target.checked) }), formatDate(day, LONG_DATE))),
         h("label", { class: "field" }, "Add another day", h("input", { type: "date", id: "add-day",
           onchange: (event) => addDay(event.target.value) })),
         problem && h("p", { class: "bad-news", role: "alert" }, problem)),

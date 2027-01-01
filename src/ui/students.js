@@ -1,13 +1,11 @@
 // Draws the Students tab: a table to search and sort.
 
 import { listStudents, searchStudents, sortStudents } from "../students.js";
-import { h, plural } from "./dom.js";
+import { $, $$, h, plural } from "./dom.js";
 
 const MOST_ROWS = 300; // keeps typing quick in a very large school
 let sort = { by: "student", descending: false };
 let all = [];
-
-const $ = (selector) => document.querySelector(selector);
 
 function row(entry, query, app) {
   return h("tr", {},
@@ -28,7 +26,7 @@ function drawRows(app) {
     : plural(found.length, "student");
   $("#student-table").hidden = found.length === 0;
   $("#student-table tbody").replaceChildren(...found.slice(0, MOST_ROWS).map((entry) => row(entry, query, app)));
-  document.querySelectorAll("[data-sort]").forEach((button) => {
+  $$("[data-sort]").forEach((button) => {
     const active = button.dataset.sort === sort.by;
     button.closest("th").setAttribute("aria-sort", !active ? "none" : sort.descending ? "descending" : "ascending");
   });
@@ -41,7 +39,7 @@ export function drawStudents(app) {
 
 export function setUpStudents(app) {
   $("#student-search").oninput = () => drawRows(app);
-  document.querySelectorAll("[data-sort]").forEach((button) => {
+  $$("[data-sort]").forEach((button) => {
     button.onclick = () => {
       const by = button.dataset.sort;
       // A second click flips the order. Numbers start with the highest.
