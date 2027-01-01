@@ -107,7 +107,7 @@ for (const id of ["#open-help", "#show-help"]) $(id).onclick = () => $("#help-di
 setUpStudents(app);
 setUpSettings(app);
 setUpShare(app);
-setUpLoader({ onLoad: useLoaded, onAdd: addLoaded, onBackup: openBackup, onSample: useSample });
+setUpLoader({ onLoad: useLoaded, onAdd: addLoaded, onBackup: openBackup, onSample: useSample, download });
 $$(".close-dialog").forEach((button) => {
   button.onclick = () => button.closest("dialog").close();
 });

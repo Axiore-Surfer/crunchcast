@@ -25,7 +25,7 @@ export function askingActions(app, store, page) {
         const items = app.school.work.filter((item) => move.ids.includes(item.id));
         return { title: items[0].title, type: items[0].type, classes: classNames(items) };
       };
-      const { laterOnly, picks } = app.openedPlan;
+      const { laterOnly, picks } = app.openedPlan();
       const { settings } = app.school;
       const school = laterOnly ? { ...app.school, settings: { ...settings, maxEarlier: 0 } } : app.school; // so no earlier day is offered
       const asks = makeAsks(school, app.pickedSteps(), app.today, describe, (step) => picks.get(step) ?? 0);

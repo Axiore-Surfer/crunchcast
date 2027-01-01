@@ -338,6 +338,18 @@ summary::-webkit-details-marker {
   background: var(--best);
 }
 
+#sample-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  color: var(--soft);
+}
+.how {
+  display: grid;
+  gap: 12px;
+}
+
 .list-bar {
   display: flex;
   flex-wrap: wrap;
@@ -862,6 +874,7 @@ a.button {
 /* The pages a teacher or a student sees after opening a link */
 .visiting header nav,
 .visiting #menu,
+.visiting #sample-note,
 .visiting #calendar-page,
 .visiting #students-page {
   display: none;

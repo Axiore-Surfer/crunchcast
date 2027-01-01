@@ -4,7 +4,7 @@
 // Once a school is loaded, its class lists and its dates can both be kept, so a new month
 // takes one paste.
 
-import { decodeFile, parseTable } from "../csv.js";
+import { decodeFile, parseTable, toCsv } from "../csv.js";
 import { formatDate } from "../dates.js";
 import {
   addToSchool,
@@ -17,6 +17,7 @@ import {
   importClassLists,
   importWork,
   sectionsOf,
+  SKIP,
   unstackClasses,
   WORK_FIELDS,
 } from "../importer.js";
@@ -29,38 +30,54 @@ import { $, h, plural } from "./dom.js";
 const STEPS = [
   {
     title: "Paste your class lists",
-    help: "Copy the cells from Excel or Google Sheets. Use student codes, not names. Nothing leaves this browser.",
+    help: "In Excel or Google Sheets, select two columns, student and class, and copy them. Then paste here. Use codes instead of names. Nothing leaves this browser.",
     example: "S001\tMath 7A\nS001\tScience 7B\nS002\tMath 7A",
     fields: CLASS_LIST_FIELDS,
     labels: { student: "Student", course: "Class" },
     next: "Next",
+    file: "class-lists.csv",
+    table: [
+      ["Student", "Class"],
+      ["S001", "Math 7A"],
+      ["S001", "Science 7B"],
+      ["S002", "Math 7A"],
+    ],
   },
   {
     title: "Paste your tests and projects",
-    help: "Copy the cells the same way. Most date styles work.",
+    help: "Copy the title, class, type and date columns the same way. Most date styles work.",
     example: "Ratios test\tMath 7A\ttest\t2027-02-11",
     fields: WORK_FIELDS,
     labels: { title: "Title", course: "Class", type: "Type", date: "Date", fixed: "Can't move (optional)" },
     next: "Load school",
+    file: "tests-and-projects.csv",
+    table: [
+      ["Title", "Class", "Type", "Date"],
+      ["Ratios test", "Math 7A", "test", "2027-02-11"],
+      ["Cells poster", "Science 7B", "project", "2027-02-12"],
+    ],
   },
 ];
 
 const OPTIONAL = ["fixed", "type"]; // without a type column, the title is used, as in "Ratios test"
 
-let step = 0;
-/** @type {any[]} */
-let inputs = []; // for each step: { text, rows, layout, order, types, classes }
-let noSchool = ""; // the no-school days as typed
-/** @type {any} */
-let result = null; // what the current step understood
-/** @type {any} */
-let current = null; // the school that is loaded now, unless it is the sample
-let keepLists = false; // use its class lists
-let updateDates = true; // move a test that is loaded already, if the new table has another date
-let holidays = new Set(); // the holidays that were ticked
-let keepWork = false; // add to its dates instead of replacing them
+// What the window knows. openLoader starts it again each time.
+const nothingYet = () => ({
+  step: 0,
+  inputs: /** @type {any[]} */ (STEPS.map(() => emptyInput())),
+  result: /** @type {any} */ (null), // what the current step understood
+  current: /** @type {any} */ (null), // the school that is loaded now, unless it is the sample
+  noSchool: "", // the no-school days as typed
+  holidays: new Set(), // the holidays that were ticked
+  keepLists: false, // use the loaded school's class lists
+  keepWork: false, // add to its dates instead of replacing them
+  updateDates: true, // move a test that is loaded already, if the new table has another date
+});
+const emptyInput = () => ({ text: "", rows: [], layout: null, order: undefined, types: {}, classes: {} });
+let state = nothingYet();
 
-const listedCourses = () => (keepLists ? current.courses : importClassLists(inputs[0].rows, inputs[0].layout).courses);
+const listedCourses = () =>
+  state.keepLists ? state.current.courses : importClassLists(state.inputs[0].rows, state.inputs[0].layout).courses;
 
 function columnLetter(index) {
   return index < 26
@@ -69,7 +86,7 @@ function columnLetter(index) {
 }
 
 function columnName(index) {
-  const { rows, layout } = inputs[step];
+  const { rows, layout } = state.inputs[state.step];
   const first = rows[Math.max(layout.headerRow, 0)][index] || "empty";
   return layout.headerRow !== -1 ? first : `Column ${columnLetter(index)} (${first})`;
 }
@@ -84,28 +101,29 @@ function tick(id, label, checked, onChange) {
 }
 
 function drawColumns() {
-  const { rows, layout, order } = inputs[step];
+  const { rows, layout, order } = state.inputs[state.step];
   // Once there is something to check, make room for it.
   $("#paste-box").rows = rows.length === 0 ? 6 : 3;
   $("#load-form .file-link").hidden = rows.length > 0;
+  $("#load-example").hidden = rows.length > 0;
   const keepTick =
-    step === 1 &&
-    current?.work.length > 0 &&
+    state.step === 1 &&
+    state.current?.work.length > 0 &&
     tick(
       "keep-work",
-      `Keep the ${plural(current.work.length, "deadline")} already loaded, and add these`,
-      keepWork,
+      `Keep the ${plural(state.current.work.length, "deadline")} already loaded, and add these`,
+      state.keepWork,
       (checked) => {
-        keepWork = checked;
+        state.keepWork = checked;
         nameButton();
         drawResult();
       },
     );
   if (rows.length === 0) return $("#load-columns").replaceChildren(...[keepTick].filter(Boolean));
   const width = Math.max(...rows.slice(0, 50).map((row) => row.length));
-  const isLists = step === 0;
+  const isLists = state.step === 0;
 
-  const pickers = Object.entries(STEPS[step].labels)
+  const pickers = Object.entries(STEPS[state.step].labels)
     .filter(([field]) => field !== "fixed" || width > 4) // no spare column, so nothing to pick
     .map(([field, label]) =>
       h(
@@ -146,7 +164,7 @@ function drawColumns() {
             {
               id: "date-order",
               onchange: (event) => {
-                inputs[step].order = event.target.value || undefined;
+                state.inputs[state.step].order = event.target.value || undefined;
                 drawResult();
               },
             },
@@ -160,9 +178,9 @@ function drawColumns() {
         layout.headerRow > 0 ? `Row ${layout.headerRow + 1} is headings` : "The first row is headings",
         layout.headerRow !== -1,
         (checked) => {
-          layout.headerRow = checked ? Math.max(guessLayout(rows, STEPS[step].fields).headerRow, 0) : -1;
+          layout.headerRow = checked ? Math.max(guessLayout(rows, STEPS[state.step].fields).headerRow, 0) : -1;
           const nothingChosen = Object.values(layout.columns).every((position) => position === -1);
-          if (!checked && nothingChosen) layout.columns = columnsInOrder(rows, STEPS[step].fields);
+          if (!checked && nothingChosen) layout.columns = columnsInOrder(rows, STEPS[state.step].fields);
           drawColumns();
           drawResult();
         },
@@ -181,10 +199,10 @@ function drawColumns() {
           "No-school days (optional)",
           h("input", {
             id: "no-school",
-            value: noSchool,
+            value: state.noSchool,
             placeholder: "Jan 18, Feb 15-19",
             oninput: (event) => {
-              noSchool = event.target.value;
+              state.noSchool = event.target.value;
               drawResult();
             },
           }),
@@ -196,7 +214,10 @@ function drawColumns() {
 
 // "Homework" could be any size, so the person says what it counts as.
 function typePicker(name, choices) {
-  return picker(name ? `Count "${name}" as` : "Count work with no type as", name, choices, ["quiz", "project", "test"]);
+  const label = name ? `Count "${name}" as` : "Count work with no type as";
+  // If every title says what it is, like "Ratios test", there is nothing left to ask.
+  const isClear = !choices[name] && !state.result.unanswered.types.includes(name);
+  return picker(label, name, choices, ["quiz", "project", "test"], isClear ? "What the title says" : "Choose one");
 }
 
 function classPicker(name, choices) {
@@ -208,7 +229,8 @@ function classPicker(name, choices) {
   return picker(`"${name}" is the class`, name, choices, [...all, EVERYONE, ...courses]);
 }
 
-function picker(label, name, choices, options) {
+// Every name needs an answer before anything is loaded, so no row goes missing unnoticed.
+function picker(label, name, choices, options, placeholder = "Choose one") {
   return h(
     "label",
     { class: "field" },
@@ -221,11 +243,12 @@ function picker(label, name, choices, options) {
           drawResult();
         },
       },
-      h("option", { value: "" }, "Skip it"),
+      h("option", { value: "" }, placeholder),
       options.map((option) => {
         const [value, text] = Array.isArray(option) ? option : [option, option];
         return h("option", { value, selected: choices[name] === value }, text);
       }),
+      h("option", { value: SKIP, selected: choices[name] === SKIP }, "Leave these out"),
     ),
   );
 }
@@ -233,25 +256,25 @@ function picker(label, name, choices, options) {
 // Two things worth asking before the tests are loaded: is a holiday a day off, and did a test
 // that is already here get a new date?
 function questions() {
-  if (step === 0 || result.work.length === 0) return [];
-  const dates = result.work.map((item) => item.date).sort();
+  if (state.step === 0 || state.result.work.length === 0) return [];
+  const dates = state.result.work.map((item) => item.date).sort();
   const days = holidaysBetween(`${dates[0].slice(0, 7)}-01`, `${dates.at(-1).slice(0, 7)}-31`);
-  const changed = keepWork ? changedDates(current, result.work).size : 0;
+  const changed = state.keepWork ? changedDates(state.current, state.result.work).size : 0;
   return [
     changed > 0 &&
       tick(
         "update-dates",
         `${plural(changed, "deadline")} already loaded on another date. Move ${changed === 1 ? "it" : "them"} to the new one`,
-        updateDates,
+        state.updateDates,
         (checked) => {
-          updateDates = checked;
+          state.updateDates = checked;
         },
       ),
     days.length > 0 && h("p", { class: "soft" }, "Is there no school on any of these?"),
     ...days.map(({ date, name }) =>
-      tick(`holiday-${date}`, `${name}, ${formatDate(date)}`, holidays.has(date), (checked) => {
-        if (checked) holidays.add(date);
-        else holidays.delete(date);
+      tick(`holiday-${date}`, `${name}, ${formatDate(date)}`, state.holidays.has(date), (checked) => {
+        if (checked) state.holidays.add(date);
+        else state.holidays.delete(date);
       }),
     ),
   ];
@@ -259,18 +282,20 @@ function questions() {
 
 // Says what was understood, using the first good row as an example.
 function drawResult() {
-  const { rows, layout, order, types, classes } = inputs[step];
+  const { rows, layout, order, types, classes } = state.inputs[state.step];
   $("#load-next").disabled = true;
   if (rows.length === 0) {
     // New class lists on their own are fine: a student joined or left.
-    const onlyLists = step === 1 && keepWork && !keepLists;
-    result = { work: [], problems: [] };
-    $("#load-next").disabled = !onlyLists;
+    const onlyLists = state.step === 1 && state.keepWork && !state.keepLists;
+    state.result = { work: [], problems: [] };
+    const byHand = state.step === 1 && !state.keepWork; // a school can start empty, and add tests on the calendar
+    $("#load-next").disabled = !onlyLists && !byHand;
+    nameButton();
     return $("#load-result").replaceChildren(
       ...(onlyLists ? [h("p", { class: "soft" }, "Nothing to add? Load now to change only the class lists.")] : []),
     );
   }
-  const missing = Object.keys(STEPS[step].fields).filter(
+  const missing = Object.keys(STEPS[state.step].fields).filter(
     (field) => !OPTIONAL.includes(field) && layout.columns[field] === -1,
   );
   if (missing.length > 0) {
@@ -278,7 +303,7 @@ function drawResult() {
       h(
         "p",
         { class: "bad-news" },
-        `Choose a column for: ${missing.map((field) => STEPS[step].labels[field].toLowerCase()).join(", ")}.`,
+        `Choose a column for: ${missing.map((field) => STEPS[state.step].labels[field].toLowerCase()).join(", ")}.`,
       ),
     );
   }
@@ -286,24 +311,30 @@ function drawResult() {
   let summary;
   /** @type {{ days: string[], problems: string[] }} */
   let noSchoolDays = { days: [], problems: [] };
-  if (step === 0) {
-    result = importClassLists(rows, layout);
-    const [course, students] = Object.entries(result.courses)[0] ?? [];
-    const total = new Set(Object.values(result.courses).flat()).size;
+  if (state.step === 0) {
+    state.result = importClassLists(rows, layout);
+    const [course, students] = Object.entries(state.result.courses)[0] ?? [];
+    const total = new Set(Object.values(state.result.courses).flat()).size;
     summary =
       course &&
-      `${plural(total, "student")} in ${plural(Object.keys(result.courses).length, "class")}. For example, ${students[0]} takes ${course}.`;
+      `${plural(total, "student")} in ${plural(Object.keys(state.result.courses).length, "class")}. For example, ${students[0]} takes ${course}.`;
   } else {
-    result = importWork(rows, layout, listedCourses(), { order, types, classes });
-    noSchoolDays = importDays(noSchool, order ?? dateOrder(rows, layout));
-    const [first] = result.work;
+    state.result = importWork(rows, layout, listedCourses(), { order, types, classes });
+    noSchoolDays = importDays(state.noSchool, order ?? dateOrder(rows, layout));
+    const [first] = state.result.work;
     summary =
       first &&
-      `${plural(result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
+      `${plural(state.result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
   }
 
-  const { problems, unknownTypes = [], unknownClasses = [] } = result;
-  $("#load-next").disabled = !summary;
+  const { problems, unknownTypes = [], unknownClasses = [], unanswered = { types: [], classes: [] } } = state.result;
+  const open = unanswered.types.length + unanswered.classes.length;
+  $("#load-next").disabled = !summary || open > 0;
+  const leaveRestOut = () => {
+    for (const name of unanswered.types) types[name] = SKIP;
+    for (const name of unanswered.classes) classes[name] = SKIP;
+    drawResult();
+  };
   return $("#load-result").replaceChildren(
     ...[
       summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
@@ -317,6 +348,17 @@ function drawResult() {
           { class: "pickers" },
           unknownClasses.slice(0, 40).map((name) => classPicker(name, classes)),
           unknownTypes.slice(0, 40).map((name) => typePicker(name, types)),
+        ),
+      open > 0 &&
+        h(
+          "p",
+          { class: "bad-news" },
+          `${open === 1 ? "1 name needs" : `${open} names need`} an answer first. `,
+          h(
+            "button",
+            { type: "button", class: "link", id: "leave-out", onclick: leaveRestOut },
+            "Leave those rows out",
+          ),
         ),
       problems.length > 0 &&
         h(
@@ -336,53 +378,49 @@ function drawResult() {
 
 function readText(text) {
   const table = parseTable(text);
-  const rows = step === 0 ? unstackClasses(table) : table;
-  inputs[step] = {
-    text,
-    rows,
-    layout: guessLayout(rows, STEPS[step].fields),
-    order: undefined,
-    types: {},
-    classes: {},
-  };
+  const rows = state.step === 0 ? unstackClasses(table) : table;
+  state.inputs[state.step] = { ...emptyInput(), text, rows, layout: guessLayout(rows, STEPS[state.step].fields) };
+  nameButton();
   drawColumns();
   drawResult();
 }
 
 function nameButton() {
-  $("#load-next").textContent = step === 1 && keepWork ? "Add to my school" : STEPS[step].next;
+  const isEmpty = state.step === 1 && state.inputs[1].rows.length === 0;
+  $("#load-next").textContent =
+    state.step === 1 && state.keepWork
+      ? "Add to my school"
+      : isEmpty
+        ? "Skip, I'll add tests by hand"
+        : STEPS[state.step].next;
 }
 
 function showStep(number) {
-  step = number;
-  const { title, help, example } = STEPS[step];
+  state.step = number;
+  const { title, help, example } = STEPS[state.step];
   $("#load-title").textContent = title;
   $("#load-help").textContent = help;
   $("#paste-box").placeholder = example;
-  $("#paste-box").value = inputs[step].text;
+  $("#paste-box").value = state.inputs[state.step].text;
   $("#load-file").value = "";
   nameButton();
-  $("#load-back").hidden = step === 0;
-  $("#use-sample").hidden = step !== 0;
-  $("#keep-lists").hidden = step !== 0 || !current;
+  $("#load-back").hidden = state.step === 0;
+  $("#use-sample").hidden = state.step !== 0;
+  $("#keep-lists").hidden = state.step !== 0 || !state.current;
   drawColumns();
   drawResult();
   $("#paste-box").focus();
 }
 
 export function openLoader(school) {
-  current = school && !school.isSample ? school : null;
-  keepLists = false;
-  keepWork = false;
-  inputs = STEPS.map(() => ({ text: "", rows: [], layout: null, order: undefined, types: {}, classes: {} }));
-  noSchool = "";
-  updateDates = true;
-  holidays = new Set();
+  state = nothingYet();
+  state.current = school && !school.isSample ? school : null;
   $("#load-dialog").showModal();
   showStep(0);
 }
 
-export function setUpLoader({ onLoad, onAdd, onBackup, onSample }) {
+export function setUpLoader({ onLoad, onAdd, onBackup, onSample, download }) {
+  $("#load-example").onclick = () => download(STEPS[state.step].file, "text/csv", toCsv(STEPS[state.step].table));
   $("#paste-box").oninput = (event) => readText(event.target.value);
   $("#load-file").onchange = async (event) => {
     const [file] = event.target.files;
@@ -407,33 +445,35 @@ export function setUpLoader({ onLoad, onAdd, onBackup, onSample }) {
   };
   $("#load-back").onclick = () => showStep(0);
   $("#keep-lists").onclick = () => {
-    keepLists = true;
-    keepWork = true;
+    state.keepLists = true;
+    state.keepWork = true;
     showStep(1);
   };
   $("#load-form").onsubmit = (event) => {
     event.preventDefault();
-    if (step === 0) {
-      keepLists = false;
+    if (state.step === 0) {
+      state.keepLists = false;
       return showStep(1);
     }
-    const lists = keepLists
-      ? { courses: current.courses, problems: [] }
-      : importClassLists(inputs[0].rows, inputs[0].layout);
-    const { rows, layout, order } = inputs[1];
+    const lists = state.keepLists
+      ? { courses: state.current.courses, problems: [] }
+      : importClassLists(state.inputs[0].rows, state.inputs[0].layout);
+    const { rows, layout, order } = state.inputs[1];
     const closedDays =
-      rows.length > 0 ? [...importDays(noSchool, order ?? dateOrder(rows, layout)).days, ...holidays] : [];
+      rows.length > 0 ? [...importDays(state.noSchool, order ?? dateOrder(rows, layout)).days, ...state.holidays] : [];
     $("#load-dialog").close();
     const loaded = {
-      courses: withEveryone(lists.courses, result.work),
-      work: result.work,
+      courses: withEveryone(lists.courses, state.result.work),
+      work: state.result.work,
       closedDays,
       skipped: [
         ...lists.problems.map((text) => `Class lists. ${text}`),
-        ...result.problems.map((text) => `Tests. ${text}`),
+        ...state.result.problems.map((text) => `Tests. ${text}`),
       ],
     };
-    return keepWork ? onAdd(addToSchool(current, loaded, newId(), { updateDates })) : onLoad(loaded);
+    return state.keepWork
+      ? onAdd(addToSchool(state.current, loaded, newId(), { updateDates: state.updateDates }))
+      : onLoad(loaded);
   };
   $("#use-sample").onclick = async () => {
     await onSample();

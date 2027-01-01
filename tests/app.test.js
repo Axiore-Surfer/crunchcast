@@ -1,0 +1,121 @@
+// What a person can do, tested without a browser. The page is replaced by one that only
+// writes down what it was told.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createApp } from "../src/app.js";
+import { answerLink } from "../src/links.js";
+import { crunchReport } from "../src/load.js";
+import { addSampleVotes, readSample } from "../src/sample.js";
+import { createStore } from "../src/store.js";
+
+const read = (name) => readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8");
+
+function start() {
+  const saved = {};
+  globalThis.localStorage = /** @type {any} */ ({
+    getItem: (key) => saved[key] ?? null,
+    setItem: (key, value) => (saved[key] = value),
+  });
+  const said = [];
+  const nothing = () => {};
+  const page = {
+    draw: nothing,
+    drawSmoothly: nothing,
+    showPanel: nothing,
+    previewFor: nothing,
+    previewSelected: nothing,
+    clearPreview: nothing,
+    tell: (message) => said.push(message),
+    copyText: nothing,
+  };
+  const app = createApp(
+    createStore(() => {}),
+    page,
+  );
+  app.openSchool(addSampleVotes(readSample(read("class-lists"), read("work"))));
+  return { app, said, total: () => crunchReport(app.school).total };
+}
+const find = (app, title) => app.school.work.find((item) => item.title === title);
+
+test("the planner can follow the votes or not, and sees what following them costs", () => {
+  const { app } = start();
+  app.showPlan();
+  assert.equal(app.view.plan?.votesCost, 13);
+  assert.ok((app.view.plan?.picks.size ?? 0) > 0);
+  app.showPlan({ withVotes: false });
+  assert.equal(app.view.plan?.votesCost, 13);
+  assert.equal(app.view.plan?.picks.size, 0);
+});
+
+test("only moving tests later holds for the plan and for the days offered to teachers", () => {
+  const { app } = start();
+  app.showPlan({ laterOnly: true });
+  app.askTeachers();
+  assert.ok(app.school.asks.length > 0);
+  for (const ask of app.school.asks) for (const day of [ask.to, ...ask.dates]) assert.ok(day > ask.from);
+});
+
+test("teachers are asked, they answer, and the agreed moves can be made and undone", () => {
+  const { app, said, total } = start();
+  const before = total();
+  app.showPlan({ withVotes: false });
+  app.askTeachers();
+  const links = app.school.asks.map(({ id }) => answerLink("http://x/", { id, reply: "yes" }));
+  app.receive(links.join("\n"));
+  assert.equal(said.at(-1), `${links.length} messages added.`);
+  app.acceptAll();
+  assert.equal(total(), 36);
+  assert.equal(app.school.asks.length, 0);
+  app.undo();
+  assert.equal(total(), before);
+  assert.equal(app.school.asks.length, links.length); // the answers are kept
+});
+
+test("a move to a weekend, a holiday or the past is refused with a reason", () => {
+  const { app, said, total } = start();
+  const before = total();
+  const { id } = find(app, "Still life");
+  for (const [date, reason] of [
+    ["2027-02-13", /weekend/],
+    ["2027-02-15", /no school/],
+    ["2027-01-04", /passed/],
+  ]) {
+    app.move([id], date);
+    assert.match(said.at(-1), /** @type {RegExp} */ (reason));
+  }
+  assert.equal(total(), before);
+  app.move([id], "2027-02-08");
+  assert.match(said.at(-1), /Still life moved to Mon, Feb 8: \d+ fewer overloaded days/);
+});
+
+test("a locked test stays put, and a new one can be added and deleted", () => {
+  const { app } = start();
+  const { id, date } = find(app, "Still life");
+  app.toggleFixed([id]);
+  app.move([id], "2027-02-08");
+  assert.equal(find(app, "Still life").date, date);
+
+  app.startDraft("2027-02-22");
+  app.updateDraft({ courses: ["Math 7A", "Math 7B"] });
+  app.nameDraft("  ");
+  app.addDraft();
+  const added = app.school.work.filter((item) => item.title === "Untitled");
+  assert.deepEqual(
+    added.map((item) => item.course),
+    ["Math 7A", "Math 7B"],
+  );
+  app.deleteWork(added.map((item) => item.id));
+  assert.equal(find(app, "Untitled"), undefined);
+});
+
+test("a link from another school changes nothing", () => {
+  const { app, said } = start();
+  const { school } = app;
+  app.receive(answerLink("http://x/", { id: "stranger", reply: "yes" }));
+  assert.match(said.at(-1), /different school/);
+  app.receive("hello");
+  assert.match(said.at(-1), /isn't an answer/);
+  assert.equal(app.school, school);
+});

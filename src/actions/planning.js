@@ -77,23 +77,23 @@ export function planningActions(app, page) {
       });
     },
     /** @returns {import("../types.js").Plan} */
-    get openedPlan() {
+    openedPlan() {
       if (!app.view.plan) throw new Error("No plan is open.");
       return app.view.plan;
     },
     togglePlanned(step) {
-      const { chosen } = app.openedPlan;
+      const { chosen } = app.openedPlan();
       if (!chosen.delete(step)) chosen.add(step);
       page.draw(app);
     },
     // Only the first few steps, for someone who doesn't want to ask seven teachers.
     chooseFirst(count) {
-      const plan = app.openedPlan;
+      const plan = app.openedPlan();
       plan.chosen = new Set(plan.steps.slice(0, count));
       page.draw(app);
     },
     pickedSteps() {
-      const { steps, chosen } = app.openedPlan;
+      const { steps, chosen } = app.openedPlan();
       return steps.filter((step) => chosen.has(step));
     },
     applyPlan() {

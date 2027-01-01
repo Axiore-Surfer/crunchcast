@@ -84,10 +84,12 @@ try {
       page,
       "Title\tClass\tType\tDate\nCells\tBIO\tUnit Test\t2-Mar\nPoster\tArt\tMidterm\tMar 2nd\nPage 9\tBio\tHomework\t3-Mar\nTrip\tBio\ttest\tsoon",
     );
+    assert.ok(await page.locator("#load-next").isDisabled()); // "Homework" needs an answer first
+    await page.click("#leave-out");
     await page.fill("#no-school", "Mar 5");
     await page.click("#load-next");
     assert.match(await headline(page), /2 of 2 students/);
-    assert.match(await page.locator("#subline").innerText(), /2 rows could not be read/);
+    assert.match(await page.locator("#subline").innerText(), /2 rows left out/);
     assert.match(await page.locator(".day.closed").innerText(), /No school/);
   });
 
@@ -173,7 +175,7 @@ try {
     await page.locator("[id^=accept-]").first().click();
     await page.locator("#panel [id^=choice-]").first().click();
     await page.locator("[id^=replan-]").click();
-    assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
+    assert.match(await page.locator("#panel h2").innerText(), /Better dates/);
   });
 
   await check(
@@ -204,9 +206,9 @@ try {
       await reply(swap[0], "yes");
       await reply(swap[1], "days", ["2027-02-10", "2027-02-17", "2027-02-22"]);
       for (const text of await page.locator("#panel .ask .option").allInnerTexts())
-        assert.doesNotMatch(text, /more crunch/);
+        assert.doesNotMatch(text, /more overloaded/);
       await page.click(`#replan-${swap[0].step}`);
-      assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
+      assert.match(await page.locator("#panel h2").innerText(), /Better dates/);
     },
   );
 
