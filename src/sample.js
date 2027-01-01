@@ -67,7 +67,14 @@ export function addSampleVotes(school) {
   const asked = new Set(requests.map(({ student }) => student));
   const others = school.courses[test.course].filter((student) => !asked.has(student));
   for (const student of others.slice(0, BUSY.voters)) {
-    const request = { id: requestId(student, "no"), share, date: change.date, pick: OBJECTION, busy: [change.id] };
+    const request = {
+      id: requestId(student, "no"),
+      share,
+      date: change.date,
+      pick: OBJECTION,
+      busy: [change.id],
+      days: [BUSY.to],
+    };
     voted = addRequest(voted, request) ?? voted;
   }
   return voted;

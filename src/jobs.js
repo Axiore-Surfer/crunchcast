@@ -4,7 +4,7 @@
 import { findHighlights } from "./highlights.js";
 import { findSwap, planDay } from "./plan.js";
 import { pendingOffers } from "./asks.js";
-import { makeOffers, openMoves } from "./requests.js";
+import { makeOffers, openMoves, votedOffers } from "./requests.js";
 import { planWithVotes } from "./votes.js";
 
 /** @typedef {import("./types.js").School} School */
@@ -27,7 +27,7 @@ export const JOBS = {
   planDay: (school, { day, ...options }) => ({ steps: planDay(school, day, options) }),
   /** @type {(school: School, options: { today: string, skip?: string[] }) => { offers: Offer[], moves: OpenMove[] }} */
   makeShare: (school, options) => ({
-    offers: [...pendingOffers(school, options.today), ...makeOffers(school, options)],
+    offers: [...pendingOffers(school, options.today), ...votedOffers(school, options), ...makeOffers(school, options)],
     moves: openMoves(school, options),
   }),
   findSwap,

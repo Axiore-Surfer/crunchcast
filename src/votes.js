@@ -6,8 +6,8 @@
 //    takes the overload away, the change can stay. Nothing in a plan takes a game away.
 
 import { allStudents, crunchReport } from "./load.js";
-import { moveKey, planMonth, stepKey } from "./plan.js";
-import { offeredDays, votesFor } from "./requests.js";
+import { blockedMove, moveKey, planMonth, stepKey } from "./plan.js";
+import { offeredDays, phoneOf, votesFor } from "./requests.js";
 import { applyStep, newlyOverloaded, pointsByStudent } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
@@ -48,21 +48,18 @@ export function includesChange(/** @type {Step[]} */ steps, /** @type {Step} */ 
 // So many are busy then that the change would be left out for that reason alone.
 export const isBusyDay = (/** @type {Vote} */ { picks, busy }) => busy >= MIN_VOTES && busy > picks;
 
-// Days when enough students said they have a game, show or trip: day -> how many. Only changes that move
-// one test count, because with a trade it isn't clear which of the two days they meant.
+// Days when enough students said they have a game, show or trip: day -> how many.
 /**
  * @param {School} school
- * @param {string} today
  * @returns {Map<string, number>}
  */
-export function busyDays(school, today) {
-  const votes = offeredDays(school).flatMap((date) => votesFor(school, date, today));
+export function busyDays(school) {
+  /** @type {Map<string, Set<string>>} */
   const days = new Map();
-  for (const { offer, busy } of votes) {
-    const [{ to }] = offer.step;
-    if (offer.step.length === 1 && busy >= MIN_VOTES) days.set(to, Math.max(days.get(to) ?? 0, busy));
-  }
-  return days;
+  for (const { id, days: said = [] } of school.requests ?? [])
+    for (const day of said) days.set(day, (days.get(day) ?? new Set()).add(phoneOf(id)));
+  const counts = [...days].map(([day, phones]) => /** @type {[string, number]} */ ([day, phones.size]));
+  return new Map(counts.filter(([, count]) => count >= MIN_VOTES));
 }
 
 // The changes in a plan that students objected to. isSolved says that the other steps take the
@@ -119,7 +116,8 @@ export function votesForStep(school, step, today) {
 export function planWithVotes(school, { month, today, skip, withVotes }) {
   const { voted, picks, refused } = countVotes(school, today);
   const ignoring = planMonth(school, { month, today, skip });
-  if (voted.length + refused.length === 0) return { ...ignoring, choices: null };
+  const blocked = ignoring.steps.length === 0 ? blockedMove(school, { month, today, skip }) : null;
+  if (voted.length + refused.length === 0) return { ...ignoring, blocked, choices: null };
 
   const stillHurts = (/** @type {Step[]} */ steps) =>
     objectionsIn(school, steps, refused).filter(({ isSolved }) => !isSolved);
@@ -150,6 +148,7 @@ export function planWithVotes(school, { month, today, skip, withVotes }) {
   return {
     ...(withVotes ? following : ignoring),
     tradeSaves: ignoring.tradeSaves,
+    blocked,
     choices: { following: resultOf(following), ignoring: resultOf(ignoring) },
   };
 }

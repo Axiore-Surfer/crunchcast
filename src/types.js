@@ -61,8 +61,8 @@
 
 /** A student asking for a lighter day. "pick" is the offer they chose, "harms" are offers
  * that would give them another overloaded day, and "busy" are offers that put one of their tests
- * on a day when they have a game, show or trip, which no calendar of tests can know.
- * @typedef {{ id: string, date: string, pick?: string, harms?: string[], busy?: string[], own?: OwnIdea | null }} Request */
+ * on a day when they have a game, show or trip, which no calendar of tests can know. "days" are those days.
+ * @typedef {{ id: string, date: string, pick?: string, harms?: string[], busy?: string[], days?: string[], own?: OwnIdea | null }} Request */
 
 /** What is open on the page. Most of these are null when nothing of that kind is open.
  * @typedef {{ page: string, month: string, workIds: string[] | null, scope: string | null, day: string | null,
@@ -81,7 +81,7 @@
 
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
  * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult } | null, planDay: string | null, picks: Map<string, number>,
- *   isTrade: boolean, counted: boolean, tradeSaves?: number, left?: number[] }} Plan */
+ *   isTrade: boolean, counted: boolean, tradeSaves?: number, left?: number[], blocked?: { step: Step, change: number, heavy: number, overWeek: number } | null }} Plan */
 
 /** Everything the page can read and do, as app.js makes it. "ids" always name the work that is meant.
  * @typedef {{

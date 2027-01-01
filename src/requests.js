@@ -22,6 +22,7 @@ const DAYS_WITH_TRADES = 4; // looking for a trade is slow, so only the very wor
 const OFFERS_A_DAY = 5;
 const OFFERS_IN_A_BIG_SCHOOL = 3;
 const ALL_OPTIONS = 30; // every change that helps a day, to choose the offers from
+const MOST_VOTED = 12;
 const MOST_OFFERS = 100; // old links still name old offers, so keep those for a while
 
 // The same change keeps the same id every time, so votes from an old link and a new one add up.
@@ -50,6 +51,26 @@ export function makeOffers(school, { today, skip = [] }) {
       ...countsOf(effect),
     }));
   });
+}
+
+// Changes students voted for stay on the table for as long as they can be done and still help that day,
+// even when other moves made that day less urgent.
+/**
+ * @param {School} school
+ * @param {{ today: string, skip?: string[] }} options
+ * @returns {Offer[]}
+ */
+export function votedOffers(school, { today, skip = [] }) {
+  const everyone = pointsByStudent(school);
+  return (school.offers ?? [])
+    .map((offer) => ({ offer, picks: picksFor(school, offer) }))
+    .filter(({ offer: { date, step }, picks }) => {
+      const isFree = picks > 0 && date > today && !step.some(({ ids }) => ids.some((id) => skip.includes(id)));
+      return isFree && !planProblem(school, step, today) && rateOneDay(school, step, date, everyone).left < 0;
+    })
+    .sort((a, b) => b.picks - a.picks)
+    .slice(0, MOST_VOTED)
+    .map(({ offer }) => ({ ...offer, ...countsOf(rateStep(school, offer.step, everyone)) }));
 }
 
 // Picks a few options so that as many overloaded students as possible have one that clears this
@@ -120,7 +141,7 @@ function countVoters(school, offer) {
 
 // A request's id is its phone's random number and the day: "k3f9-2027-02-11".
 export const requestId = (/** @type {string} */ phone, /** @type {string} */ about) => `${phone}-${about}`;
-const phoneOf = (/** @type {string} */ id) => id.split("-")[0];
+export const phoneOf = (/** @type {string} */ id) => id.split("-")[0];
 const countPhones = (/** @type {Request[]} */ requests) => new Set(requests.map(({ id }) => phoneOf(id))).size;
 
 // How many students picked this change so far.
@@ -219,12 +240,19 @@ export function ideasToShare(school, today, skip) {
  * @param {string} [today] needed for a student's own idea
  * @returns {School | null}
  */
-export function addRequest(school, { id, share, date, pick, harms, busy, own }, today = "") {
+export function addRequest(school, { id, share, date, pick, harms, busy, days, own }, today = "") {
   if (!school.shareId || share !== school.shareId) return null;
   const others = (school.requests ?? []).filter((request) => request.id !== id);
   const { offer } = own && today ? offerFrom(school, date, own, today) : {};
   const next = offer ? addOffers(school, [offer]) : school;
-  const request = { id, date, pick: offer?.id ?? pick, harms, ...(busy?.length ? { busy } : {}) };
+  const request = {
+    id,
+    date,
+    pick: offer?.id ?? pick,
+    harms,
+    ...(busy?.length ? { busy } : {}),
+    ...(days?.length ? { days } : {}),
+  };
   return { ...next, requests: [...others, request] };
 }
 

@@ -92,7 +92,8 @@ export function repair(/** @type {any} */ saved) {
         isDate(request.date) &&
         isText(request.pick ?? "") &&
         isTexts(request.harms ?? []) &&
-        isTexts(request.busy ?? []),
+        isTexts(request.busy ?? []) &&
+        (request.days ?? []).every(isDate),
     );
 
   const isMove = (/** @type {any} */ move) =>

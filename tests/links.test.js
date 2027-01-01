@@ -56,6 +56,7 @@ test("a request names a day and nothing else", () => {
     pick: "",
     harms: [],
     busy: [],
+    days: [],
     own: null,
   });
 });

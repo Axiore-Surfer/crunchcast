@@ -33,7 +33,7 @@ import {
   votesFor,
 } from "../src/requests.js";
 import { addSampleVotes, readSample, SAMPLE_TODAY } from "../src/sample.js";
-import { countVotes, planWithVotes } from "../src/votes.js";
+import { busyDays, countVotes, planWithVotes } from "../src/votes.js";
 import { applyStep, canBringForward, dateProblem, planProblem, stepProblem } from "../src/suggest.js";
 
 const read = (name) => readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8");
@@ -391,4 +391,13 @@ test("a game that only students know about keeps a test off that day, even if no
   );
   for (const phone of ["p1", "p2"]) send(ask(phone, OBJECTION, [])); // two games are called off
   assert.equal(votesFor(school, offer.date, SAMPLE_TODAY)[0].busy, 3);
+});
+
+test("a day is marked as busy once five phones say so, and a phone counts once", () => {
+  const school = { courses: {}, work: [], closedDays: [], settings: DEFAULT_SETTINGS, shareId: "abc" };
+  const say = (/** @type {import("../src/types.js").School} */ state, /** @type {string} */ id) =>
+    addRequest(state, { id, share: "abc", date: "2027-02-12", pick: "-", days: ["2027-02-12"] }) ?? state;
+  const four = ["a-no", "b-no", "c-no", "d-no", "a-2027-02-12"].reduce(say, school);
+  assert.equal(busyDays(four).size, 0);
+  assert.deepEqual([...busyDays(say(four, "e-no"))], [["2027-02-12", 5]]);
 });

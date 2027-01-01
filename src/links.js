@@ -99,9 +99,9 @@ export function answerLink(page, { id, reply, dates = [], meets = [] }) {
  * @param {string} page
  * @param {import("./types.js").Request & { share: string }} request
  */
-export function requestLink(page, { id, share, date, pick = "", harms = [], busy = [], own = null }) {
+export function requestLink(page, { id, share, date, pick = "", harms = [], busy = [], days = [], own = null }) {
   const idea = own ? [own.title, own.course, own.from, own.to] : [];
-  return `${page}#request=${pack([id, share, date, pick, harms, idea, busy])}`;
+  return `${page}#request=${pack([id, share, date, pick, harms, idea, busy, days])}`;
 }
 
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
@@ -138,15 +138,16 @@ const READERS = {
     const valid = isText(id) && REPLIES.includes(reply) && areDates(dates) && areWeekdays(meets);
     return valid ? { type: "answer", id, reply, dates, meets } : null;
   },
-  request([id, share, date, pick = "", harms = [], idea = [], busy = []]) {
+  request([id, share, date, pick = "", harms = [], idea = [], busy = [], days = []]) {
     const valid =
       [id, share, pick].every(isText) &&
       areDates([date]) &&
+      areDates(days) &&
       [harms, busy].every((ids) => Array.isArray(ids) && ids.length <= 20 && ids.every(isText)) &&
       Array.isArray(idea);
     const [title, course, from, to] = idea;
     const own = isText(title) && isText(course) && areDates([from, to]) ? { title, course, from, to } : null;
-    return valid ? { type: "request", id, share, date, pick, harms, busy, own } : null;
+    return valid ? { type: "request", id, share, date, pick, harms, busy, days, own } : null;
   },
   ask([
     id,

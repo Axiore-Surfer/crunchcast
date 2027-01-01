@@ -150,7 +150,7 @@ export function drawCalendar(/** @type {App} */ app, /** @type {Report} */ repor
   const planned = plannedDates(app);
   for (const { ids, to } of trade ?? []) for (const id of ids) planned.set(id, to);
   $("#calendar").classList.toggle("trading", Boolean(trade));
-  const busy = busyDays(app.school, app.today);
+  const busy = busyDays(app.school);
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
   $("#calendar").replaceChildren(
     ...weekdays.map((name) => h("div", { class: "weekday-name", "aria-hidden": "true" }, name)),

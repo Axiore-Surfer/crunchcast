@@ -1,7 +1,7 @@
 // How a student asks for a lighter day, votes, suggests a change or objects to one. Each of these
 // ends in a message to send, with a link that holds the request.
 
-import { formatDate, schoolDaysBetween, LONG_DATE } from "../dates.js";
+import { formatDate, isRealDate, schoolDaysBetween, LONG_DATE } from "../dates.js";
 import { describeCount, requestLink } from "../links.js";
 import { OBJECTION, requestId } from "../requests.js";
 import { freeDays, ownIdeas, tryOffer } from "../my-days.js";
@@ -42,14 +42,28 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     offer.moves.filter(({ test }) => myWork().some((item) => item.test === test)).map(({ to }) => to);
   const isBusy = (/** @type {SharedOffer} */ offer) => newDays(offer).some((day) => mine.busy.includes(day));
 
+  const busyAhead = () => mine.busy.filter((day) => day >= now).sort();
+
+  function setBusy(/** @type {string} */ day, /** @type {boolean} */ isOn) {
+    mine.busy = [...mine.busy.filter((other) => other !== day), ...(isOn ? [day] : [])];
+    saveMine(shared.shareId, mine);
+    if (offers.some((offer) => offer.id === pick && isBusy(offer))) pick = ""; // nobody wants that one now
+    draw();
+  }
+
   function busyDays() {
-    const days = [...new Set(offers.flatMap(newDays))].filter((day) => day >= now).sort();
-    if (days.length === 0) return null;
+    const days = [...new Set([...offers.flatMap(newDays), ...busyAhead()])].filter((day) => day >= now).sort();
     return h(
       "fieldset",
       { class: "busy-days" },
-      h("legend", {}, "Do you have a game, show or trip on one of these days?"),
-      h("p", { class: "soft" }, "Your tests could move there. Tick a day, and your message says it doesn't suit you."),
+      h("legend", {}, "Which days do you have a game, show or trip?"),
+      h(
+        "p",
+        { class: "soft" },
+        days.length > 0
+          ? "Tests could move to these days. Tick the ones that don't suit you, or add another."
+          : "No test calendar knows about those, so add them here.",
+      ),
       h(
         "div",
         { class: "class-picker" },
@@ -61,16 +75,24 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
               type: "checkbox",
               id: `busy-${day}`,
               checked: mine.busy.includes(day),
-              onchange: (event) => {
-                mine.busy = [...mine.busy.filter((other) => other !== day), ...(event.target.checked ? [day] : [])];
-                saveMine(shared.shareId, mine);
-                if (offers.some((offer) => offer.id === pick && isBusy(offer))) pick = ""; // nobody wants that one now
-                draw();
-              },
+              onchange: (event) => setBusy(day, event.target.checked),
             }),
             formatDate(day),
           ),
         ),
+      ),
+      h(
+        "label",
+        { class: "field" },
+        "Another day",
+        h("input", {
+          type: "date",
+          id: "add-busy",
+          onchange: (event) => {
+            const day = event.target.value;
+            if (isRealDate(day) && day >= now && busyAhead().length < 20) setBusy(day, true);
+          },
+        }),
       ),
     );
   }
@@ -103,7 +125,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       .map((offer) => offer.id);
     const idea =
       pick === OWN && own ? { title: own.item.title, course: own.item.course, from: own.item.date, to: own.to } : null;
-    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, busy, own: idea })}`;
+    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, busy, days: busyAhead(), own: idea })}`;
   }
 
   function describeOffer(/** @type {Result} */ { moves, clears, adds }) {
@@ -283,11 +305,12 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       .map((offer) => ({ offer, ...tryOffer(myWork(), offer, settings) }))
       .filter(({ moves }) => moves.length > 0)
       .sort((a, b) => b.adds.length - a.adds.length);
-    if (changes.length === 0) return null;
+    const busyOn = busyAhead();
+    if (changes.length === 0 && busyOn.length === 0 && !mine.hasObjected) return null;
     const harmful = changes.filter(({ adds }) => adds.length > 0);
     const busy = changes.filter(({ offer }) => isBusy(offer));
-    const first = changes[0].offer.date;
-    const isOpen = document.getElementById("objections")?.hasAttribute("open") || busy.length > 0;
+    const first = changes[0]?.offer.date ?? busyOn[0] ?? offers[0]?.date ?? shared.work[0].date;
+    const isOpen = document.getElementById("objections")?.hasAttribute("open") || busyOn.length > 0;
     const text = () => {
       mine.hasObjected = true; // so they can also take it back
       saveMine(shared.shareId, mine);
@@ -298,6 +321,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         pick: OBJECTION,
         harms: harmful.slice(0, 20).map(({ offer }) => offer.id),
         busy: busy.slice(0, 20).map(({ offer }) => offer.id),
+        days: busyOn,
       };
       return `Some changes to the test calendar don't work for me. ${requestLink(thisPage(), message)}`;
     };
@@ -309,7 +333,9 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         {},
         harmful.length > 0
           ? `${plural(harmful.length, "change")} being considered would overload you`
-          : `${plural(changes.length, "change")} being considered would move your tests`,
+          : changes.length > 0
+            ? `${plural(changes.length, "change")} being considered would move your tests`
+            : "Send the days you are busy",
       ),
       h(
         "ul",
@@ -325,12 +351,16 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
           ),
         ),
       ),
-      h("p", { class: "soft" }, "If one of these days doesn't work for you, say so. Your name isn't sent."),
+      h(
+        "p",
+        { class: "soft" },
+        "If one of these days doesn't work for you, say so. Only the days are sent, not your name.",
+      ),
       h(
         "button",
         {
           id: "copy-objection",
-          disabled: harmful.length + busy.length === 0 && !mine.hasObjected,
+          disabled: harmful.length + busyOn.length === 0 && !mine.hasObjected,
           onclick: () => copy(text()),
         },
         "Copy a message saying so",

@@ -241,3 +241,18 @@ test("a school of your own never gets the sample's made-up votes, even with the 
   app.replaceSchool({ courses, settings, work: [], closedDays: [] });
   assert.deepEqual([app.school.requests ?? [], app.school.offers ?? [], app.school.shareId], [[], [], undefined]);
 });
+
+test("a trade students voted for stays on the table after another test moves", async () => {
+  const { app } = start();
+  const trade = app.school.offers?.find(({ step }) => step.length === 2);
+  const isThere = async () => {
+    const shared = await app.prepareShare();
+    return shared?.offers.some(({ id, picks }) => id === trade?.id && (picks ?? 0) >= 5);
+  };
+  assert.ok(await isThere());
+  app.move(
+    app.school.work.filter(({ title }) => title === "Still life").map(({ id }) => id),
+    "2027-02-16",
+  );
+  assert.ok(await isThere());
+});

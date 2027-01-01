@@ -8,7 +8,7 @@ import { classWithoutLesson, dayProblem, suggestDates, tryDates } from "../../su
 import { letterDays, letterName, describeDay } from "../../timetable.js";
 import { $, h, heading, dayTicks } from "../dom.js";
 import { describeChange, describeEffect, plural, whyAgainst, capital } from "../../words.js";
-import { votesAbout } from "../../votes.js";
+import { busyDays, votesAbout } from "../../votes.js";
 import { dateButtons, describeShift, swapButton, typeOptions } from "./parts.js";
 import { classNames } from "../../load.js";
 
@@ -69,10 +69,17 @@ const SUGGESTIONS = 3;
 // nobody is against comes first.
 function datesFor(/** @type {App} */ app, /** @type {Work[]} */ items) {
   const ids = items.map((item) => item.id);
+  const busyOn = busyDays(app.school);
   return suggestDates(app.school, items, app.today, Infinity)
     .map((option) => {
       const vote = votesAbout(app.school, [{ ids, from: items[0].date, to: option.date }], app.today);
-      return { ...option, votes: vote?.against ?? 0, against: vote?.against ? capital(whyAgainst(vote)) : "" };
+      // Others may have said they are busy then, without knowing about this change.
+      const busy = vote?.busy ? 0 : (busyOn.get(option.date) ?? 0);
+      const against = [
+        vote?.against && capital(whyAgainst(vote)),
+        busy > 0 && `${busy} students said they are busy then`,
+      ];
+      return { ...option, votes: (vote?.against ?? 0) + busy, against: against.filter(Boolean).join(". ") };
     })
     .sort((a, b) => a.change - b.change || a.votes - b.votes)
     .slice(0, SUGGESTIONS);
