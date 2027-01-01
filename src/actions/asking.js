@@ -10,19 +10,35 @@ import {
   keepDate,
   makeAsks,
   removeStep,
+  setMeetingDays,
 } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
-import { addOffers, addRequest, ideasToShare, picksFor, removeRequests } from "../requests.js";
+import { addOffers, addRequest, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
 import { stepProblem } from "../suggest.js";
 import { plural } from "../words.js";
 
+/** @typedef {import("../app.js").Page} Page */
+/** @typedef {import("../app.js").Store} Store */
+
+/** @typedef {import("../types.js").App} App */
+/** @typedef {import("../types.js").Ask} Ask */
+/** @typedef {import("../types.js").Move} Move */
+/** @typedef {import("../types.js").School} School */
+/** @typedef {import("../types.js").Step} Step */
+/** @typedef {import("../types.js").Work} Work */
+
+/**
+ * @param {App} app
+ * @param {Store} store
+ * @param {Page} page
+ */
 export function askingActions(app, store, page) {
   return {
     askTeachers() {
-      const describe = (move) => {
+      const describe = (/** @type {Move} */ move) => {
         const items = app.school.work.filter((item) => move.ids.includes(item.id));
         return { title: items[0].title, type: items[0].type, classes: classNames(items) };
       };
@@ -35,21 +51,24 @@ export function askingActions(app, store, page) {
       store.keep({ ...addAsks(app.school, asks), told: app.school.told ?? datesNow(app.school) });
     },
     showAsks: () => app.open({ asks: { qr: null } }),
-    showQr(id) {
+    showQr(/** @type {string} */ id) {
       app.view.asks = { qr: id };
       page.draw(app);
     },
     copy: page.copyText,
     // Takes one link, or many messages pasted together.
-    receive(text) {
+    receive(/** @type {string} */ text) {
       const messages = readLinks(text).filter(({ type }) => type !== "ask");
       if (messages.length === 0)
         return page.tell("That isn't an answer or a request from CrunchCast. Paste the whole message.");
       let { school } = app;
       let added = 0;
+      const refused = []; // why a student's own idea can't be done
       for (const message of messages) {
         const next = message.type === "request" ? addRequest(school, message, app.today) : addAnswer(school, message);
         if (next) added += 1;
+        const problem = next && message.type === "request" ? ideaProblem(school, message, app.today) : null;
+        if (problem) refused.push(`Their own idea can't be done: ${problem}`);
         school = next ?? school;
       }
       const strange = messages.length - added;
@@ -64,13 +83,14 @@ export function askingActions(app, store, page) {
             ? "Request added."
             : "Answer added."
           : `${plural(added, "message")} added.`;
-      return page.tell(strange ? `${what} ${strange} belonged to a different school or browser.` : what);
+      const others = strange ? [`${strange} belonged to a different school or browser.`] : [];
+      return page.tell([what, ...refused, ...others].join(" "));
     },
     // Carries out a step, on the days the teachers agreed to.
-    acceptStep(number, step) {
+    acceptStep(/** @type {string} */ number, /** @type {Step} */ step) {
       const problem = stepProblem(app.school, step, app.today);
       if (problem) return page.tell(problem);
-      const { title } = app.school.work.find((item) => step[0].ids.includes(item.id));
+      const title = app.school.work.find((item) => step[0].ids.includes(item.id))?.title;
       return app.changeAndTell(
         carryOut(app.school, number, step),
         step.length > 1 ? "Dates traded" : `${title} moved to ${formatDate(step[0].to)}`,
@@ -84,24 +104,29 @@ export function askingActions(app, store, page) {
         `Made ${plural(steps.flat().length, "move")}`,
       );
     },
-    planAround(ask) {
+    planAround(/** @type {Ask} */ ask) {
       store.change(keepDate(app.school, ask));
       app.showPlan();
     },
-    removeAsk: (number) => store.change(removeStep(app.school, number)),
+    removeAsk: (/** @type {string} */ number) => store.change(removeStep(app.school, number)),
 
-    removeRequests: (date) => store.keep(removeRequests(app.school, date)),
+    // On which weekdays these classes meet. Suggestions keep to those days.
+    setMeetingDays: (/** @type {string[]} */ courses, /** @type {number[]} */ days) =>
+      store.keep(setMeetingDays(app.school, courses, days)),
+
+    removeRequests: (/** @type {string} */ date) => store.keep(removeRequests(app.school, date)),
 
     // ---- Sharing the calendar with students ----
-    // Gets the school ready to share, and returns the changes students can vote on. The id
+    // Gets the school ready to share, and returns { offers, moves }: the
+    // changes students can vote on, and the moves they can suggest. The id
     // lets CrunchCast tell this school's requests from another's.
     prepareShare() {
       const options = { today: app.today, skip: askedIds(app.school) };
-      return app.compute("makeOffers", [app.school, options], (found) => {
+      return app.compute("makeShare", [app.school, options], ({ offers: found, moves }) => {
         const ideas = ideasToShare(app.school, options.today, options.skip);
         const offers = [...new Map([...ideas, ...found].map((offer) => [offer.id, offer])).values()];
         store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId() });
-        return offers.map((offer) => ({ ...offer, picks: picksFor(app.school, offer) }));
+        return { moves, offers: offers.map((offer) => ({ ...offer, picks: picksFor(app.school, offer) })) };
       });
     },
     // Everyone has heard about the dates as they are now.

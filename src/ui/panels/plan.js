@@ -9,13 +9,24 @@ import { h, heading } from "../dom.js";
 import { describeEffect, plural, whoIsAffected } from "../../words.js";
 import { describeAlone, describeShift, nameOf } from "./parts.js";
 
-function nothingHelps({ counted, planDay }) {
+/** @typedef {import("../../types.js").Effect} Effect */
+/** @typedef {import("../../types.js").PlanResult} PlanResult */
+/** @typedef {import("../../types.js").Plan} Plan */
+/** @typedef {import("../../types.js").App} App */
+/** @typedef {import("../../types.js").Move} Move */
+/** @typedef {import("../../types.js").School} School */
+/** @typedef {import("../../types.js").Step} Step */
+
+/** What is being counted: one day, or a month.
+ * @typedef {{ planDay: string | null, month: string }} Scope */
+
+function nothingHelps(/** @type {Plan} */ { counted, planDay }) {
   if (counted) return "Nothing more would help, on top of the moves you already asked about.";
   return planDay ? "No move or swap would make this day lighter." : "No move or swap would help this month.";
 }
 
 // Crunch days in the month on screen, or overloaded students on the one day being planned.
-function countFor(school, { planDay, month }) {
+function countFor(/** @type {School} */ school, /** @type {Scope} */ { planDay, month }) {
   let total = 0;
   for (const [date, students] of crunchReport(school).studentsByDay) {
     if (planDay ? date === planDay : monthOf(date) === month) total += students.length;
@@ -24,19 +35,20 @@ function countFor(school, { planDay, month }) {
 }
 
 // One bar for each step: the crunch days left if you stop there. Pick one to ask only that far.
-function stopBars(app, scope) {
-  const { plan } = app.view;
+function stopBars(/** @type {App} */ app, /** @type {Scope} */ scope) {
+  const plan = app.openedPlan();
   if (!plan.left) {
     let school = expectedSchool(app.school);
     plan.left = [school, ...plan.steps.map((step) => (school = applyStep(school, step)))].map((state) =>
       Number(countFor(state, scope)),
     );
   }
-  const [most] = plan.left;
+  const { left: bars } = plan;
+  const [most] = bars;
   let tests = 0;
-  const bars = plan.steps.map((step, index) => {
+  const buttons = plan.steps.map((step, index) => {
     tests += step.length;
-    const left = plan.left[index + 1];
+    const left = bars[index + 1];
     const isOn = plan.chosen.has(step);
     return h(
       "button",
@@ -51,14 +63,18 @@ function stopBars(app, scope) {
       h("span", {}, String(tests)),
     );
   });
-  return h("div", { class: "stop-bars", role: "group", "aria-label": "How many tests to move" }, bars);
+  return h("div", { class: "stop-bars", role: "group", "aria-label": "How many tests to move" }, buttons);
 }
 
-function planLine(app, step, index, effect) {
-  const {
-    school,
-    view: { plan },
-  } = app;
+function planLine(
+  /** @type {App} */ app,
+  /** @type {Step} */ step,
+  /** @type {number} */ index,
+  /** @type {Effect | undefined} */ effect,
+) {
+  const { school } = app;
+  const plan = app.openedPlan();
+  const votes = plan.picks.get(stepKey(step));
   const moves = step.flatMap((move) => [
     h("strong", {}, nameOf(move, school)),
     h(
@@ -84,47 +100,55 @@ function planLine(app, step, index, effect) {
         {},
         moves,
         effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`),
-        plan.picks.has(stepKey(step)) &&
+        votes !== undefined &&
           h(
             "small",
             { class: "voted" },
-            `${plural(plan.picks.get(stepKey(step)), "student")} picked this${plan.withVotes && plan.steps.length > 1 ? ", so it comes first" : ""}`,
+            `${plural(votes, "student")} picked this${plan.withVotes && plan.steps.length > 1 ? ", so it comes first" : ""}`,
           ),
       ),
     ),
   );
 }
 
-// Students can want something else than what clears the most days. The planner sees the price of
-// following them, and decides.
-function votesTick(app) {
-  const { withVotes, votesCost, laterOnly } = app.view.plan;
-  const price =
-    votesCost > 0
-      ? `This leaves ${plural(votesCost, "more overloaded day")} than ignoring them.`
-      : votesCost < 0
-        ? `This leaves ${plural(-votesCost, "fewer overloaded day")} than ignoring them.`
-        : "It costs nothing: the plan is just as good either way.";
+// Students can want something else than what clears the most days. The planner sees what each
+// choice leads to, side by side, and decides.
+function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choices"]>} */ choices) {
+  const { withVotes, laterOnly } = app.openedPlan();
+  const option = (
+    /** @type {string} */ id,
+    /** @type {boolean} */ follows,
+    /** @type {string} */ name,
+    /** @type {PlanResult} */ { left, granted, overruled },
+  ) =>
+    h(
+      "button",
+      {
+        id,
+        "aria-pressed": String(withVotes === follows),
+        onclick: () => app.showPlan({ laterOnly, withVotes: follows }),
+      },
+      h("strong", {}, name),
+      h("b", {}, String(left)),
+      h("small", {}, `overloaded ${left === 1 ? "day" : "days"}`),
+      h("small", {}, granted > 0 ? `${plural(granted, "vote")} granted` : "No votes granted"),
+      overruled > 0 && h("small", {}, `${plural(overruled, "objection")} ignored`),
+    );
   const refused = withVotes ? refusedByStudents(app) : [];
   return h(
     "div",
     {},
     h(
-      "label",
-      { class: "tick" },
-      h("input", {
-        type: "checkbox",
-        id: "follow-votes",
-        checked: withVotes,
-        onchange: (event) => app.showPlan({ laterOnly, withVotes: event.target.checked }),
-      }),
-      "Follow the student votes",
+      "div",
+      { class: "choices", role: "group", "aria-label": "Follow the student votes?" },
+      option("follow-votes", true, "Follow the votes", choices.following),
+      option("ignore-votes", false, "Ignore the votes", choices.ignoring),
     ),
-    h("p", { class: "soft small" }, [price, ...refused].join(" ")),
+    refused.length > 0 && h("p", { class: "soft small" }, refused.join(" ")),
   );
 }
 
-function refusedByStudents(app) {
+function refusedByStudents(/** @type {App} */ app) {
   return app
     .refusedOffers()
     .map(
@@ -133,9 +157,10 @@ function refusedByStudents(app) {
     );
 }
 
-export function planPanel(app) {
-  const { plan, month } = app.view;
-  const { steps, chosen, swap, planDay, isTrade, laterOnly, withVotes, votesCost, counted } = plan;
+export function planPanel(/** @type {App} */ app) {
+  const { month } = app.view;
+  const plan = app.openedPlan();
+  const { steps, chosen, swap, planDay, isTrade, laterOnly, withVotes, choices, counted } = plan;
   const title = heading(isTrade ? "Trade dates" : planDay ? `A lighter ${formatDate(planDay)}` : "Better dates", app);
   const later =
     !planDay &&
@@ -151,7 +176,7 @@ export function planPanel(app) {
       }),
       "Only move tests later",
     );
-  const votes = votesCost !== null && votesTick(app);
+  const votes = choices && votesChoice(app, choices);
   if (steps.length === 0) return [title, later, votes, h("p", {}, nothingHelps(plan))];
 
   const picked = steps.filter((step) => chosen.has(step));

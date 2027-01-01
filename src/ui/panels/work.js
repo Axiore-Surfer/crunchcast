@@ -4,16 +4,20 @@ import { askedIds } from "../../asks.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { findSwap } from "../../plan.js";
 import { weekChange } from "../../weeks.js";
-import { suggestDates, tryDates } from "../../suggest.js";
-import { $, h, heading } from "../dom.js";
+import { planProblem, suggestDates, tryDates } from "../../suggest.js";
+import { $, h, heading, weekdayTicks } from "../dom.js";
 import { describeChange, describeEffect, plural } from "../../words.js";
 import { dateButtons, describeShift, swapButton, typeOptions } from "./parts.js";
 import { classNames } from "../../load.js";
 
+/** @typedef {import("../../types.js").DateOption} DateOption */
+/** @typedef {import("../../types.js").App} App */
+/** @typedef {import("../../types.js").Work} Work */
+
 const MANY_STUDENTS = 400; // above this, looking for a trade would slow down every click
 
 // The calendar shows a number on every day, so if one that isn't suggested looks better, say why.
-function furtherNote(app, items, options) {
+function furtherNote(/** @type {App} */ app, /** @type {Work[]} */ items, /** @type {DateOption[]} */ options) {
   const from = items[0].date;
   const visible = monthRows(app.view.month)
     .flat()
@@ -23,14 +27,30 @@ function furtherNote(app, items, options) {
   const tooMany = weekChange(app.school, [{ ids: items.map((item) => item.id), from, to: best.date }]);
   if (tooMany > 0)
     return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${plural(tooMany, "student")} would go over ${app.school.settings.weekLimit} tests and projects that week.`;
+  const away = planProblem(app.school, [{ ids: items.map((item) => item.id), from, to: best.date }], app.today);
+  if (away?.includes("doesn't meet"))
+    return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${away}`;
   const days = plural(schoolDaysBetween(from, best.date, app.school.closedDays), "school day");
   const { maxEarlier } = app.school.settings;
   return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but it is ${days} ${best.date < from ? `earlier. Your school's limit is ${maxEarlier}` : "later. Suggestions stay within a week"}.`;
 }
 
-export function workPanel(app) {
+// Tests can only be on days the class has a lesson, and some classes don't meet every day.
+function meetingDays(/** @type {App} */ app, /** @type {Work[]} */ items) {
+  const courses = items.map((item) => item.course);
+  const { meets = {} } = app.school;
+  const known = courses.map((course) => meets[course]).find(Boolean);
+  return h(
+    "fieldset",
+    {},
+    h("legend", {}, courses.length === 1 ? `${courses[0]} meets on` : "These classes meet on"),
+    weekdayTicks("meets", known ?? [1, 2, 3, 4, 5], (days) => app.setMeetingDays(courses, days)),
+  );
+}
+
+export function workPanel(/** @type {App} */ app) {
   const { school } = app;
-  const group = school.work.filter((item) => app.view.workIds.includes(item.id));
+  const group = school.work.filter((item) => app.view.workIds?.includes(item.id));
   const items = app.selectedWork();
   const [first] = items;
   const ids = items.map((item) => item.id);
@@ -50,7 +70,7 @@ export function workPanel(app) {
     canTrade && !isBig
       ? findSwap(school, { month: monthOf(first.date), today: app.today, ids, skip: askedIds(school) })
       : null;
-  const dateInput = h("input", { type: "date", id: "move-date", value: first.date });
+  const dateInput = /** @type {HTMLInputElement} */ (h("input", { type: "date", id: "move-date", value: first.date }));
   return [
     heading(first.title, app),
     h("p", { class: "soft" }, `${classNames(items)}. ${formatDate(first.date)}. ${plural(students, "student")}.`),
@@ -90,7 +110,11 @@ export function workPanel(app) {
     note && h("p", { class: "soft small" }, note),
     h(
       "details",
-      { class: "more", open: $("#more-options")?.parentElement.open && document.activeElement?.id === "toggle-fixed" },
+      {
+        class: "more",
+        open:
+          $("#more-options")?.parentElement.open && /^(toggle-fixed|meets-\d)$/.test(document.activeElement?.id ?? ""),
+      },
       h("summary", { id: "more-options" }, "More options"),
       !isFixed &&
         h(
@@ -105,6 +129,7 @@ export function workPanel(app) {
           h("label", { class: "field" }, "Another date", dateInput),
           h("button", { id: "move-button" }, "Move"),
         ),
+      meetingDays(app, items),
       h(
         "form",
         {

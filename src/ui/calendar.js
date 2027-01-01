@@ -6,20 +6,27 @@ import { classNames, groupWork } from "../load.js";
 import { $, $$, h } from "./dom.js";
 import { describeChange, plural } from "../words.js";
 
+/** @typedef {import("../types.js").DateOption} DateOption */
+/** @typedef {import("../types.js").Step} Step */
+/** @typedef {import("../types.js").App} App */
+/** @typedef {import("./dom.js").PageEvent} PageEvent */
+/** @typedef {import("../types.js").Report} Report */
+/** @typedef {import("../types.js").Work} Work */
+
 // Four shades. The top shade is a quarter or more of the school.
-function shade(students, schoolSize) {
+function shade(/** @type {number} */ students, /** @type {number} */ schoolSize) {
   if (students === 0) return 0;
   const share = students / schoolSize;
   return share < 0.05 ? 1 : share < 0.12 ? 2 : share < 0.25 ? 3 : 4;
 }
 
 // Work that the open plan would move: id -> its new date.
-function plannedDates({ view }) {
+function plannedDates(/** @type {App} */ { view }) {
   const steps = view.plan ? [...view.plan.chosen] : [];
   return new Map(steps.flat().flatMap((move) => move.ids.map((id) => [id, move.to])));
 }
 
-function workButton(items, app, planned) {
+function workButton(/** @type {Work[]} */ items, /** @type {App} */ app, /** @type {Map<string, string>} */ planned) {
   const [first] = items;
   const fixed = items.some((item) => item.fixed);
   const ids = items.map((item) => item.id);
@@ -43,11 +50,20 @@ function workButton(items, app, planned) {
     h("span", { class: "title" }, first.title),
     h("span", { class: "classes" }, fixed ? `${classes} (locked)` : classes),
     goesTo &&
-      h("span", { class: "goes-to" }, `to ${formatDate(goesTo, { weekday: "short" })} ${Number(goesTo.slice(8))}`),
+      h(
+        "span",
+        { class: "goes-to" },
+        `${app.view.plan ? "to" : "trade to"} ${formatDate(goesTo, { weekday: "short" })} ${Number(goesTo.slice(8))}`,
+      ),
   );
 }
 
-function dayCell(date, app, report, planned) {
+function dayCell(
+  /** @type {string} */ date,
+  /** @type {App} */ app,
+  /** @type {Report} */ report,
+  /** @type {Map<string, string>} */ planned,
+) {
   const { school, view } = app;
   const closed = school.closedDays.includes(date);
   const students = (report.studentsByDay.get(date) ?? []).filter(
@@ -57,7 +73,7 @@ function dayCell(date, app, report, planned) {
   const work = groupWork(
     school.work.filter((item) => item.date === date),
     school.courses,
-  ).filter((items) => !view.student || items.some((item) => school.courses[item.course]?.includes(view.student)));
+  ).filter((items) => !view.student || items.some((item) => school.courses[item.course]?.includes(view.student ?? "")));
   const level = view.student ? (students.length ? 3 : 0) : shade(students.length, report.schoolSize);
 
   const classes = ["day", `heat-${level}`];
@@ -80,7 +96,7 @@ function dayCell(date, app, report, planned) {
     : students.length
       ? `${plural(students.length, "student")} overloaded`
       : "Nobody overloaded";
-  const allowDrop = (event) => event.preventDefault(); // app.move explains any date that won't work
+  const allowDrop = (/** @type {PageEvent} */ event) => event.preventDefault(); // app.move explains any date that won't work
   return h(
     "div",
     {
@@ -119,8 +135,11 @@ function dayCell(date, app, report, planned) {
   );
 }
 
-export function drawCalendar(app, report) {
+// "trade" is the step to mark when no plan is open.
+export function drawCalendar(/** @type {App} */ app, /** @type {Report} */ report, /** @type {Step | null} */ trade) {
   const planned = plannedDates(app);
+  for (const { ids, to } of trade ?? []) for (const id of ids) planned.set(id, to);
+  $("#calendar").classList.toggle("trading", Boolean(trade));
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri"];
   $("#calendar").replaceChildren(
     ...weekdays.map((name) => h("div", { class: "weekday-name", "aria-hidden": "true" }, name)),
@@ -134,6 +153,10 @@ export function drawCalendar(app, report) {
 // because redrawing would cancel a drag that is under way.
 // Dates in "suggested" get the stronger colour, to match the side panel.
 // Dates outside "allowed" show their number, but aren't coloured as a good idea.
+/**
+ * @param {DateOption[]} options
+ * @param {{ currentDate: string | null, suggested: string[], allowed: string[] }} dates
+ */
 export function showPreview(options, { currentDate, suggested, allowed }) {
   clearPreview();
   $("#calendar").classList.add("previewing");

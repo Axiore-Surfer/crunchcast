@@ -2,15 +2,21 @@
 // no account, no class lists and no saved school.
 
 import { answerLink, describeCount } from "../links.js";
-import { daysBetween, formatDate, isRealDate, isWeekend, today, LONG_DATE } from "../dates.js";
-import { $, h } from "./dom.js";
+import { daysBetween, formatDate, isRealDate, isWeekend, today, weekdayOf, LONG_DATE, WEEKDAYS } from "../dates.js";
+import { $, h, weekdayTicks } from "./dom.js";
 import { thisPage } from "./asks.js";
 
-export function drawAskPage(ask, { copy }) {
+/** @typedef {import("../types.js").App} App */
+/** @typedef {import("../types.js").Ask} Ask */
+
+export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy }) {
+  const { near = [] } = ask;
   const page = $("#ask-page");
+  /** @type {"yes" | "no" | "days" | null} */
   let reply = null;
   let problem = ""; // why a typed day can't be used
   const days = new Set();
+  let meets = [1, 2, 3, 4, 5]; // the weekdays this class has a lesson
 
   function result() {
     if (!reply) return [];
@@ -23,7 +29,7 @@ export function drawAskPage(ask, { copy }) {
         .map((day) => formatDate(day))
         .join(" or ")}.`,
     }[reply];
-    const text = `${what} ${answerLink(thisPage(), { id: ask.id, reply, dates: reply === "days" ? [...days].sort() : [] })}`;
+    const text = `${what} ${answerLink(thisPage(), { id: ask.id, reply, dates: reply === "days" ? [...days].sort() : [], meets: meets.length < 5 ? meets : [] })}`;
     return [
       h("p", { class: "good-news" }, what),
       h("p", {}, "Last step: send this answer back to the person who asked."),
@@ -40,10 +46,9 @@ export function drawAskPage(ask, { copy }) {
   // The days around both dates, with what these students already have due. The test itself is
   // shown leaving its old day and arriving on the new one.
   function nearbyDays() {
-    const dates = [ask.from, ask.to, ...ask.near.map(([date]) => date)].sort();
+    const dates = [ask.from, ask.to, ...near.map(([date]) => date)].sort();
     const rows = Object.fromEntries(dates.map((date) => [date, /** @type {HTMLElement[]} */ ([])]));
-    for (const [date, name, count] of ask.near)
-      rows[date].push(h("li", {}, name, h("small", {}, describeCount(count))));
+    for (const [date, name, count] of near) rows[date].push(h("li", {}, name, h("small", {}, describeCount(count))));
     const moving = [[ask.title, ask.from, ask.to], ...(ask.swap ? [[ask.swap, ask.to, ask.from]] : [])];
     for (const [name, from, to] of moving) {
       rows[from].unshift(h("li", { class: "leaves" }, h("s", {}, name), h("small", {}, "moves away")));
@@ -61,13 +66,13 @@ export function drawAskPage(ask, { copy }) {
     ];
   }
 
-  function tickDay(day, checked) {
+  function tickDay(/** @type {string} */ day, /** @type {boolean} */ checked) {
     if (checked) days.add(day);
     else days.delete(day);
     draw();
   }
 
-  function addDay(day) {
+  function addDay(/** @type {string} */ day) {
     if (!isRealDate(day)) return;
     if (isWeekend(day)) problem = `${formatDate(day, LONG_DATE)} is on a weekend.`;
     else if (ask.from >= today() && day < today()) problem = `${formatDate(day, LONG_DATE)} has already passed.`;
@@ -82,7 +87,7 @@ export function drawAskPage(ask, { copy }) {
 
   function draw() {
     const focused = document.activeElement?.id;
-    const choice = (value, text) =>
+    const choice = (/** @type {"yes" | "no" | "days"} */ value, /** @type {string} */ text) =>
       h(
         "button",
         {
@@ -95,7 +100,7 @@ export function drawAskPage(ask, { copy }) {
         },
         text,
       );
-    const offered = [...new Set([...ask.dates, ...days])].sort();
+    const offered = [...new Set([...ask.dates.filter((day) => meets.includes(weekdayOf(day))), ...days])].sort();
     page.replaceChildren(
       ...[
         h("h1", {}, `Could ${ask.title} move?`),
@@ -128,7 +133,7 @@ export function drawAskPage(ask, { copy }) {
             `It is a swap: ${ask.swap} would move to ${formatDate(ask.from)}. The numbers are for both moves together.`,
           ),
         ask.to < ask.from && h("p", {}, "The new date is earlier, so students would have less time to prepare."),
-        ...(ask.near.length > 0 ? nearbyDays() : []),
+        ...(near.length > 0 ? nearbyDays() : []),
         h(
           "div",
           { class: "actions" },
@@ -162,6 +167,26 @@ export function drawAskPage(ask, { copy }) {
             ),
             problem && h("p", { class: "bad-news", role: "alert" }, problem),
           ),
+        h(
+          "details",
+          { class: "more", open: meets.length < 5 || $("#lesson-days")?.parentElement.open },
+          h("summary", { id: "lesson-days" }, "My class doesn't meet every day"),
+          h(
+            "p",
+            { class: "soft" },
+            "Tick the days it meets. Your answer carries them, so you won't be asked about other days.",
+          ),
+          weekdayTicks("lesson", meets, (list) => {
+            meets = list;
+            draw();
+          }),
+          !meets.includes(weekdayOf(ask.to)) &&
+            h(
+              "p",
+              { class: "bad-news" },
+              `The new date is a ${WEEKDAYS[weekdayOf(ask.to)]}, so pick another day or keep the date.`,
+            ),
+        ),
         h("div", { id: "reply-result", "aria-live": "polite" }, result()),
         h(
           "p",

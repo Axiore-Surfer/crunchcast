@@ -78,7 +78,7 @@ export function isCrunch(due, dueDayBefore, settings) {
 
 // Map of date -> points due, for one student's work.
 /**
- * @param {Work[]} studentWork
+ * @param {Pick<Work, "date" | "type">[]} studentWork
  * @param {Settings} settings
  * @returns {Map<string, number>}
  */
@@ -92,19 +92,20 @@ export function pointsByDate(studentWork, settings) {
 
 // One student's crunch days: [{ date, load, work }].
 /**
- * @param {Work[]} studentWork
+ * @template {Pick<Work, "date" | "type">} Item
+ * @param {Item[]} studentWork
  * @param {Settings} settings
- * @returns {{ date: string, load: number, work: Work[] }[]}
+ * @returns {{ date: string, load: number, work: Item[] }[]}
  */
 export function crunchDays(studentWork, settings) {
   const points = pointsByDate(studentWork, settings);
-  /** @type {{ date: string, load: number, work: Work[] }[]} */
+  /** @type {{ date: string, load: number, work: Item[] }[]} */
   const result = [];
   for (const [date, due] of points) {
     const dayBefore = addDays(date, -1);
     const dueDayBefore = points.get(dayBefore) ?? 0;
     if (!isCrunch(due, dueDayBefore, settings)) continue;
-    const counts = (/** @type {Work} */ item) =>
+    const counts = (/** @type {Item} */ item) =>
       item.date === date || (settings.countDayBefore && item.date === dayBefore);
     result.push({ date, load: due + (settings.countDayBefore ? dueDayBefore : 0), work: studentWork.filter(counts) });
   }

@@ -296,7 +296,7 @@ try {
     await page.goto(text.match(/http\S+/)[0]);
     await page.click("#find-moves");
     assert.match(await page.locator("#panel").innerText(), /because 10 students said it would overload them/);
-    await page.uncheck("#follow-votes");
+    await page.click("#ignore-votes");
     assert.match(await page.locator(".before-after").innerText(), /36 after/);
   });
 
@@ -319,7 +319,7 @@ try {
     await student.click("#show-mine");
     await student.click("#ask-2027-02-11");
     const idea = await student
-      .locator("#own-idea option", { hasText: "Still life to Wed, Feb 17" })
+      .locator("#own-idea option", { hasText: "Still life to Wed, Feb 17: helps" })
       .getAttribute("value");
     await student.selectOption("#own-idea", idea);
     await student.click("#copy-request");
@@ -330,6 +330,28 @@ try {
     await student.click("#ask-2027-02-11");
     assert.match(await student.locator(".ask-box").innerText(), /A student thought of this/);
     assert.equal(await student.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  });
+
+  await check("a class's lesson days are set in its panel, or come with the teacher's answer", async (page) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.click("#trade");
+    await page.click("#ask-teachers");
+    await page.locator("[id^=copy-]:not(#copy-all)").first().click();
+    const ask = await page.evaluate(() => navigator.clipboard.readText());
+    const teacher = await page.context().newPage();
+    await teacher.goto(ask.match(/http\S+/)[0]);
+    await teacher.click("#lesson-days");
+    await teacher.uncheck("#lesson-1");
+    await teacher.click("#reply-no");
+    await teacher.click("#copy-answer");
+    await page.goto((await teacher.evaluate(() => navigator.clipboard.readText())).match(/http\S+/)[0]);
+    await page.click("#close-panel");
+    await page.locator(".work", { hasText: "Ratios test" }).first().click();
+    await page.click("#more-options");
+    assert.deepEqual([await page.isChecked("#meets-1"), await page.isChecked("#meets-2")], [false, true]);
+    await page.uncheck("#meets-2");
+    assert.equal(await page.isChecked("#meets-2"), false);
+    assert.doesNotMatch((await page.locator("#panel .options").allInnerTexts()).join(), /(Mon|Tue), Feb/);
   });
 
   await check("a saved school, an ask and another tab don't trip over each other", async (page) => {

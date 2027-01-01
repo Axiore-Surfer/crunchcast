@@ -5,12 +5,14 @@ import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
 import { drawQr } from "./qr.js";
 
+/** @typedef {import("../types.js").App} App */
+
 const MOST_IN_A_QR_CODE = 1800; // letters. More than this and a phone can't scan it from a screen
 
-async function openShare(app) {
-  const offers = await app.prepareShare();
-  if (!offers) return; // the calendar changed while it was being worked out
-  const link = await calendarLink(thisPage(), app.school, offers);
+async function openShare(/** @type {App} */ app) {
+  const found = await app.prepareShare();
+  if (!found) return; // the calendar changed while it was being worked out
+  const link = await calendarLink(thisPage(), app.school, found.offers, found.moves);
   // Nobody has heard the new dates until the link is used, so opening this window isn't enough.
   $("#copy-share").onclick = () => {
     app.copy(link);
@@ -34,7 +36,7 @@ async function openShare(app) {
   $("#share-dialog").showModal();
 }
 
-export function setUpShare(app) {
+export function setUpShare(/** @type {App} */ app) {
   $("#open-share").onclick = () => openShare(app);
   $("#share-students").onclick = () => openShare(app);
 }

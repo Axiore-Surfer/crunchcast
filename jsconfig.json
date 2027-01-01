@@ -7,8 +7,7 @@
     "module": "es2022",
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node"],
-    "maxNodeModuleJsDepth": 0,
-    "noImplicitAny": false
+    "maxNodeModuleJsDepth": 0
   },
   "include": ["src", "scripts"],
   "exclude": ["vendor"]

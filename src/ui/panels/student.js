@@ -5,8 +5,12 @@ import { h, heading } from "../dom.js";
 import { plural } from "../../words.js";
 import { groupOf } from "./parts.js";
 
-export function studentPanel(app, report) {
-  const days = (report.daysByStudent.get(app.view.student) ?? []).filter(
+/** @typedef {import("../../types.js").App} App */
+/** @typedef {import("../../types.js").Report} Report */
+/** @typedef {import("../../types.js").Work} Work */
+
+export function studentPanel(/** @type {App} */ app, /** @type {Report} */ report) {
+  const days = (report.daysByStudent.get(app.view.student ?? "") ?? []).filter(
     ({ date }) => monthOf(date) === app.view.month,
   );
   return [

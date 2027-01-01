@@ -8,12 +8,17 @@ import { $, h, heading } from "../dom.js";
 import { plural } from "../../words.js";
 import { dateButtons, typeOptions } from "./parts.js";
 
+/** @typedef {import("../../types.js").App} App */
+/** @typedef {import("../dom.js").PageEvent} PageEvent */
+/** @typedef {import("../../types.js").Work} Work */
+
 const SUGGESTIONS = 3;
 
 // The form is built once and then left alone, so typing is never interrupted.
-export function draftPanel(app) {
-  const { draft } = app.view;
-  const set = (name) => (event) => app.updateDraft({ [name]: event.target.value });
+export function draftPanel(/** @type {App} */ app) {
+  const draft = app.openedDraft();
+  const set = (/** @type {string} */ name) => (/** @type {PageEvent} */ event) =>
+    app.updateDraft({ [name]: event.target.value });
   return [
     heading("Add a test", app),
     h(
@@ -74,16 +79,16 @@ export function draftPanel(app) {
 }
 
 // Classes in the same subject often sit the same test, so offer to add them.
-export function drawAlsoFor(app) {
-  const [first] = app.view.draft.courses;
+export function drawAlsoFor(/** @type {App} */ app) {
+  const [first] = app.openedDraft().courses;
   const others = Object.keys(app.school.courses)
     .sort()
     .filter((course) => course !== first && withoutSection(course) === withoutSection(first));
-  const toggle = (course) => (event) =>
+  const toggle = (/** @type {string} */ course) => (/** @type {PageEvent} */ event) =>
     app.updateDraft({
       courses: event.target.checked
-        ? [...app.view.draft.courses, course]
-        : app.view.draft.courses.filter((other) => other !== course),
+        ? [...app.openedDraft().courses, course]
+        : app.openedDraft().courses.filter((other) => other !== course),
     });
   $("#draft-also").replaceChildren(
     ...others.map((course) =>
@@ -92,8 +97,8 @@ export function drawAlsoFor(app) {
   );
 }
 
-export function drawDraftResult(app) {
-  const { draft } = app.view;
+export function drawDraftResult(/** @type {App} */ app) {
+  const draft = app.openedDraft();
   const target = $("#draft-result");
   const problem = app.dateProblem(draft.date);
   $("#draft-date").value = draft.date;

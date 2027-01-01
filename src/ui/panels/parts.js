@@ -5,14 +5,24 @@ import { classNames, groupWork } from "../../load.js";
 import { h } from "../dom.js";
 import { describeChange, plural, whoIsAffected } from "../../words.js";
 
+/** @typedef {import("../../types.js").Swap} Swap */
+/** @typedef {import("../../types.js").DateChoice} DateChoice */
+/** @typedef {import("../../types.js").Move} Move */
+/** @typedef {import("../../types.js").School} School */
+/** @typedef {import("../../types.js").Work} Work */
+
 // "3 school days earlier, so less time to prepare". Moving earlier has a cost that crunch days don't show.
-export function describeShift(from, to, closedDays) {
+export function describeShift(
+  /** @type {string} */ from,
+  /** @type {string} */ to,
+  /** @type {string[]} */ closedDays,
+) {
   const count = schoolDaysBetween(from, to, closedDays);
   const days = count > 0 ? plural(count, "school day") : plural(Math.abs(daysBetween(from, to)), "day"); // leaving a no-school day
   return to < from ? `${days} earlier, so less time to prepare` : `${days} later`;
 }
 
-export function dateButtons(options, onPick) {
+export function dateButtons(/** @type {DateChoice[]} */ options, /** @type {(date: string) => void} */ onPick) {
   return h(
     "ol",
     { class: "options" },
@@ -34,19 +44,23 @@ export function dateButtons(options, onPick) {
 }
 
 // "Ratios test, Math 7A, 7B"
-export function nameOf(move, school) {
+export function nameOf(/** @type {Move} */ move, /** @type {School} */ school) {
   const items = school.work.filter((item) => move.ids.includes(item.id));
   return `${items[0].title}, ${classNames(items)}`;
 }
 
-export function describeAlone(alone) {
+export function describeAlone(/** @type {number[]} */ alone) {
   const best = Math.min(...alone);
   return best === 0
     ? "Within a week, neither helps on its own"
     : `Moved alone within a week, neither does better than ${describeChange(best)}`;
 }
 
-export function swapButton({ step, change, alone }, school, onPick) {
+export function swapButton(
+  /** @type {Swap} */ { step, change, alone },
+  /** @type {School} */ school,
+  /** @type {() => void} */ onPick,
+) {
   const [mine, other] = step;
   return h(
     "button",
@@ -59,7 +73,7 @@ export function swapButton({ step, change, alone }, school, onPick) {
 }
 
 // The ids of all the work that moves together with this piece.
-export function groupOf(item, school) {
+export function groupOf(/** @type {Work} */ item, /** @type {School} */ school) {
   const sameDay = school.work.filter((other) => other.date === item.date);
   const group = groupWork(sameDay, school.courses).find((items) => items.some((other) => other.id === item.id)) ?? [
     item,
@@ -67,5 +81,5 @@ export function groupOf(item, school) {
   return group.map((other) => other.id);
 }
 
-export const typeOptions = (chosen) =>
+export const typeOptions = (/** @type {string} */ chosen) =>
   ["quiz", "project", "test"].map((type) => h("option", { value: type, selected: type === chosen }, type));

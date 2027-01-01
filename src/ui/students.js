@@ -4,11 +4,15 @@ import { listStudents, searchStudents, sortStudents } from "../students.js";
 import { $, $$, h } from "./dom.js";
 import { plural } from "../words.js";
 
+/** @typedef {import("../types.js").App} App */
+/** @typedef {import("../students.js").Entry} Entry */
+
 const MOST_ROWS = 300; // keeps typing quick in a very large school
 let sort = { by: "student", descending: false };
+/** @type {Entry[]} */
 let all = [];
 
-function row(entry, query, app) {
+function row(/** @type {Entry} */ entry, /** @type {string} */ query, /** @type {App} */ app) {
   return h(
     "tr",
     {},
@@ -36,7 +40,7 @@ function row(entry, query, app) {
   );
 }
 
-function drawRows(app) {
+function drawRows(/** @type {App} */ app) {
   const query = $("#student-search").value.trim().toLowerCase();
   const found = sortStudents(searchStudents(all, query), sort);
   $("#student-count").textContent =
@@ -53,12 +57,12 @@ function drawRows(app) {
   });
 }
 
-export function drawStudents(app) {
+export function drawStudents(/** @type {App} */ app) {
   all = listStudents(app.school);
   drawRows(app);
 }
 
-export function setUpStudents(app) {
+export function setUpStudents(/** @type {App} */ app) {
   $("#student-search").oninput = () => drawRows(app);
   $$("[data-sort]").forEach((button) => {
     button.onclick = () => {

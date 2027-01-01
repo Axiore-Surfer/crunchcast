@@ -1,5 +1,9 @@
 // Small helpers for building the page.
 
+import { WEEKDAYS } from "../dates.js";
+
+/** @typedef {import("../types.js").App} App */
+
 // Finds one element, or every element, that matches. They can be any kind of element, so the
 // type checker is told not to guess.
 /** @type {(selector: string) => any} */
@@ -7,22 +11,67 @@ export const $ = (selector) => document.querySelector(selector);
 /** @type {(selector: string) => any[]} */
 export const $$ = (selector) => [...document.querySelectorAll(selector)];
 
+/** Something a person did. What it happened to can be any kind of element.
+ * @typedef {Event & { target: any, currentTarget: any, relatedTarget: any, dataTransfer: any }} PageEvent */
+/** @typedef {(event: PageEvent) => unknown} Listener */
+/** @typedef {{ [name: string]: any, onclick?: Listener, onchange?: Listener, oninput?: Listener, onsubmit?: Listener,
+ *   ondragstart?: Listener, ondragend?: Listener, ondragover?: Listener, ondragenter?: Listener, ondragleave?: Listener,
+ *   ondrop?: Listener }} Options */
+/** Anything left out with "condition && element" is skipped.
+ * @typedef {Node | string | false | null | undefined | 0 | Child[]} Child */
+
 // h("button", { class: "main", onclick: save }, "Save") makes that element.
 // Text is always added as text, never as HTML, so imported files can't inject code.
+/**
+ * @param {string} tag
+ * @param {Options} [options]
+ * @param {...Child} children
+ * @returns {HTMLElement}
+ */
 export function h(tag, options = {}, ...children) {
-  const element = document.createElement(tag);
+  const element = /** @type {any} */ (document.createElement(tag));
   for (const [name, value] of Object.entries(options)) {
     if (value === undefined || value === null || value === false) continue;
     if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
     else if (name === "value") element.value = value;
     else element.setAttribute(name, value === true ? "" : value);
   }
-  element.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
+  element.append(...children.flat(5).filter((child) => child !== null && child !== undefined && child !== false));
   return element;
 }
 
+// Five ticks, Monday to Friday. onChange gets the days that are ticked, as numbers.
+/**
+ * @param {string} name
+ * @param {number[]} days
+ * @param {(days: number[]) => void} onChange
+ */
+export function weekdayTicks(name, days, onChange) {
+  return h(
+    "div",
+    { class: "weekday-ticks" },
+    Object.entries(WEEKDAYS).map(([number, day]) =>
+      h(
+        "label",
+        { class: "tick" },
+        h("input", {
+          type: "checkbox",
+          id: `${name}-${number}`,
+          "aria-label": day,
+          checked: days.includes(Number(number)),
+          onchange: (event) =>
+            onChange(
+              event.target.checked ? [...days, Number(number)] : days.filter((other) => other !== Number(number)),
+            ),
+        }),
+        day.slice(0, 3),
+      ),
+    ),
+  );
+}
+
 // The title of the side panel, with its Close button.
-export function heading(text, app) {
+export function heading(/** @type {string} */ text, /** @type {App} */ app) {
   return h(
     "div",
     { class: "panel-head" },

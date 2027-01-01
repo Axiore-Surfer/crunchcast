@@ -6,8 +6,12 @@ import { requestedDays } from "../../requests.js";
 import { h, heading } from "../dom.js";
 import { plural } from "../../words.js";
 
-export function dayPanel(app, report) {
-  const { day } = app.view;
+/** @typedef {import("../../types.js").App} App */
+/** @typedef {import("../../types.js").Report} Report */
+/** @typedef {import("../../types.js").Work} Work */
+
+export function dayPanel(/** @type {App} */ app, /** @type {Report} */ report) {
+  const day = app.view.day ?? "";
   const students = report.studentsByDay.get(day) ?? [];
   const closed = app.school.closedDays.includes(day);
   const wanted = requestedDays(app.school).find((entry) => entry.date === day)?.count ?? 0;

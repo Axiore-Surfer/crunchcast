@@ -11,11 +11,19 @@ import { SAMPLE_TODAY } from "./sample.js";
 import { studentsOverWeek } from "./weeks.js";
 import { describeChange, plural } from "./words.js";
 
+/** @typedef {import("./types.js").School} School */
+/** @typedef {import("./types.js").Settings} Settings */
+/** @typedef {import("./types.js").Work} Work */
+
 /** What the actions need from the page. main.js gives the real one, and the tests give one that
  * only writes down what it was told, so every action can be tested without a browser.
  * @typedef {{ draw: Function, drawSmoothly: Function, showPanel: Function, previewFor: Function,
  *   previewSelected: Function, clearPreview: () => void, tell: (message: string) => void,
  *   copyText: (text: string) => void, runInBackground: (name: string, options: any[]) => Promise<any> }} Page */
+
+/** @typedef {import("./types.js").App} App */
+/** @typedef {import("./types.js").View} View */
+/** @typedef {ReturnType<typeof import("./store.js").createStore>} Store */
 
 const NOTHING_OPEN = {
   workIds: null,
@@ -27,19 +35,21 @@ const NOTHING_OPEN = {
   asks: null,
   skipped: false,
 };
-const todayFor = (school) => (school?.isSample ? SAMPLE_TODAY : today());
+const todayFor = (/** @type {School} */ school) => (school?.isSample ? SAMPLE_TODAY : today());
 
 // The first month that still has work ahead, or the last one if it is all over.
-function firstBusyMonth(school) {
+function firstBusyMonth(/** @type {School} */ school) {
   const dates = school.work.map((item) => item.date).sort();
   return monthOf(dates.find((date) => date >= todayFor(school)) ?? dates.at(-1) ?? todayFor(school));
 }
 
 /**
- * @param {any} store from store.js
+ * @param {Store} store
  * @param {Page} page
+ * @returns {App}
  */
 export function createApp(store, page) {
+  /** @type {any} the actions are added at the end */
   const app = {
     get school() {
       return store.school;
@@ -50,18 +60,18 @@ export function createApp(store, page) {
     get canUndo() {
       return store.canUndo;
     },
-    /** @type {import("./types.js").View} */
+    /** @type {View} */
     view: { page: "calendar", month: "", ...NOTHING_OPEN },
     opener: "", // id of the button that opened the panel
 
     // ---- Opening things ----
-    openSchool(school) {
+    openSchool(/** @type {School} */ school) {
       app.view = { ...NOTHING_OPEN, page: "calendar", month: firstBusyMonth(school) };
       store.change(school);
     },
     // Loads a school in place of this one. If it is the same school again, corrected, links
     // that were already sent keep working. Returns how many asks had to be dropped.
-    replaceSchool(next) {
+    replaceSchool(/** @type {School} */ next) {
       const { school, lost } = carryLinks(app.school, next);
       app.openSchool(school);
       return lost;
@@ -72,34 +82,36 @@ export function createApp(store, page) {
     forgetOpen: () => {
       app.view = { ...app.view, ...NOTHING_OPEN };
     },
-    showMonth(month) {
+    showMonth(/** @type {string} */ month) {
       app.view = { ...app.view, month, plan: null };
       page.drawSmoothly(app);
     },
     showSkipped: () => app.open({ skipped: true }),
 
-    open(what) {
+    open(/** @type {Partial<View>} */ what) {
       app.view = { ...app.view, ...NOTHING_OPEN, ...what };
       page.showPanel(app);
     },
     closePanel: () => app.open({}),
-    selectDay: (day) => app.open({ day }),
-    selectStudent: (student) => app.open({ page: "calendar", student }),
-    showPage: (name) => app.open({ page: name }),
-    selectWork: (workIds) => app.open({ workIds }),
-    setScope: (id) => app.open({ workIds: app.view.workIds, scope: id || null }),
+    selectDay: (/** @type {string} */ day) => app.open({ day }),
+    selectStudent: (/** @type {string} */ student) => app.open({ page: "calendar", student }),
+    showPage: (/** @type {string} */ name) => app.open({ page: name }),
+    selectWork: (/** @type {string[]} */ workIds) => app.open({ workIds }),
+    setScope: (/** @type {string} */ id) => app.open({ workIds: app.view.workIds, scope: id || null }),
     // The work a move would affect: the whole group, or the one class picked in the panel.
     selectedWork() {
       const { workIds, scope } = app.view;
-      return app.school.work.filter((item) => (scope ? item.id === scope : workIds?.includes(item.id)));
+      return app.school.work.filter((/** @type {Work} */ item) =>
+        scope ? item.id === scope : workIds?.includes(item.id),
+      );
     },
 
     // ---- Saving changes ----
-    changeSettings(settings) {
+    changeSettings(/** @type {Settings} */ settings) {
       app.forgetOpen();
       store.change({ ...app.school, settings });
     },
-    changeAndTell(nextSchool, message) {
+    changeAndTell(/** @type {School} */ nextSchool, /** @type {string} */ message) {
       const old = app.school;
       const before = crunchReport(old).total;
       store.change(nextSchool);

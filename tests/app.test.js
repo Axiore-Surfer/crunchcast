@@ -45,9 +45,15 @@ const find = (app, title) => app.school.work.find((item) => item.title === title
 test("the planner can follow the votes or not, and sees what following them costs", () => {
   const { app } = start();
   app.showPlan();
-  assert.equal(app.view.plan?.votesCost, 13);
+  assert.equal(
+    app.view.plan?.choices && app.view.plan.choices.following.left - app.view.plan.choices.ignoring.left,
+    13,
+  );
   app.showPlan({ withVotes: false });
-  assert.equal(app.view.plan?.votesCost, 13);
+  assert.equal(
+    app.view.plan?.choices && app.view.plan.choices.following.left - app.view.plan.choices.ignoring.left,
+    13,
+  );
   assert.equal(app.view.plan?.withVotes, false);
 });
 

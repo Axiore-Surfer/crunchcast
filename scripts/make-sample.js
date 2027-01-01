@@ -10,7 +10,7 @@ function random() {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 }
-const pick = (list) => list[Math.floor(random() * list.length)];
+const pick = (/** @type {any[]} */ list) => list[Math.floor(random() * list.length)];
 
 // Every student takes one class from each row.
 const TIMETABLE = {

@@ -19,6 +19,9 @@ import { setUpShare } from "./ui/share.js";
 import { drawStudentPage } from "./ui/student-page.js";
 import { setUpStudents } from "./ui/students.js";
 
+/** @typedef {import("./types.js").School} School */
+/** @typedef {import("./ui/dom.js").PageEvent} PageEvent */
+
 const store = createStore(
   () => drawSmoothly(app),
   () =>
@@ -49,7 +52,7 @@ async function useSample() {
   app.openSchool(addSampleVotes(readSample(lists, work)));
 }
 
-function useLoaded(loaded) {
+function useLoaded(/** @type {School & { skipped: string[] }} */ loaded) {
   const lost = app.replaceSchool(loaded);
   const skipped = loaded.skipped.length ? ` ${plural(loaded.skipped.length, "row")} skipped.` : "";
   tell(
@@ -57,7 +60,9 @@ function useLoaded(loaded) {
   );
 }
 
-function addLoaded({ school, added, moved, repeats, dropped }) {
+function addLoaded(
+  /** @type {ReturnType<typeof import("./importer.js").addToSchool>} */ { school, added, moved, repeats, dropped },
+) {
   app.openSchool(school);
   tell(
     [
@@ -73,7 +78,7 @@ function addLoaded({ school, added, moved, repeats, dropped }) {
 }
 
 // Returns false if the text isn't a backup.
-function openBackup(text) {
+function openBackup(/** @type {string} */ text) {
   let backup;
   try {
     backup = repair(JSON.parse(text));
@@ -86,8 +91,10 @@ function openBackup(text) {
   return true;
 }
 
-function download(name, type, text) {
-  const link = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+function download(/** @type {string} */ name, /** @type {string} */ type, /** @type {string} */ text) {
+  const link = /** @type {HTMLAnchorElement} */ (
+    h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name })
+  );
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -115,14 +122,15 @@ $$(".close-dialog").forEach((button) => {
   button.onclick = () => button.closest("dialog").close();
 });
 
-$("#menu").onclick = (event) => {
+$("#menu").onclick = (/** @type {PageEvent} */ event) => {
   if (event.target.closest("button")) $("#menu").open = false;
 };
 document.addEventListener("click", (event) => {
   if (!$("#menu").contains(event.target)) $("#menu").open = false;
 });
 document.addEventListener("keydown", (event) => {
-  const isIn = (selector) => event.target instanceof Element && event.target.closest(selector) !== null;
+  const isIn = (/** @type {string} */ selector) =>
+    event.target instanceof Element && event.target.closest(selector) !== null;
   const typing = isIn("input, select, textarea, dialog");
   if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
     event.preventDefault();

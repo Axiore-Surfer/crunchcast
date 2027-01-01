@@ -1,7 +1,9 @@
 import { h, heading } from "../dom.js";
 
+/** @typedef {import("../../types.js").App} App */
+
 // Rows the loader had to leave out, so they can be added by hand.
-export function skippedPanel(app) {
+export function skippedPanel(/** @type {App} */ app) {
   return [
     heading("Rows left out", app),
     h(

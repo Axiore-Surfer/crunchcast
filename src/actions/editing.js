@@ -4,11 +4,22 @@ import { formatDate, isRealDate, monthOf, schoolDays } from "../dates.js";
 import { groupWork } from "../load.js";
 import { dateProblem, moveWork } from "../suggest.js";
 
+/** @typedef {import("../app.js").Page} Page */
+/** @typedef {import("../app.js").Store} Store */
+
+/** @typedef {import("../types.js").App} App */
+/** @typedef {import("../types.js").Work} Work */
+
+/**
+ * @param {App} app
+ * @param {Store} store
+ * @param {Page} page
+ */
 export function editingActions(app, store, page) {
   return {
     // Why work can't go on this date, or null if it can.
-    dateProblem: (date) => dateProblem(app.school, date, app.today),
-    move(ids, date) {
+    dateProblem: (/** @type {string} */ date) => dateProblem(app.school, date, app.today),
+    move(/** @type {string[]} */ ids, /** @type {string} */ date) {
       const items = app.school.work.filter((item) => ids.includes(item.id));
       const problem = app.dateProblem(date);
       if (problem) return page.tell(problem);
@@ -21,7 +32,7 @@ export function editingActions(app, store, page) {
       return app.changeAndTell({ ...moved, work }, `${items[0].title} moved to ${formatDate(date)}`);
     },
 
-    startDrag(ids) {
+    startDrag(/** @type {string[]} */ ids) {
       // wait a moment: changing the page during dragstart cancels the drag
       setTimeout(() =>
         page.previewFor(
@@ -34,31 +45,34 @@ export function editingActions(app, store, page) {
       page.clearPreview();
       page.previewSelected(app);
     },
-    drop: (ids, date) => app.move(ids, date),
+    drop: (/** @type {string[]} */ ids, /** @type {string} */ date) => app.move(ids, date),
 
-    toggleFixed(ids) {
+    toggleFixed(/** @type {string[]} */ ids) {
       const isFixed = app.school.work.some((item) => ids.includes(item.id) && item.fixed);
       store.change({
         ...app.school,
         work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, fixed: !isFixed } : item)),
       });
     },
-    editWork(ids, change) {
+    editWork(/** @type {string[]} */ ids, /** @type {Partial<Work>} */ change) {
       store.change({
         ...app.school,
         work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, ...change } : item)),
       });
       page.tell("Saved.");
     },
-    deleteWork(ids) {
-      const { title } = app.school.work.find((item) => ids.includes(item.id));
+    deleteWork(/** @type {string[]} */ ids) {
+      const title = app.school.work.find((item) => ids.includes(item.id))?.title;
       app.forgetOpen();
       app.changeAndTell(
-        { ...app.school, work: app.school.work.filter((item) => !ids.includes(item.id)) },
+        {
+          ...app.school,
+          work: app.school.work.filter((item) => !ids.includes(item.id)),
+        },
         `${title} deleted`,
       );
     },
-    toggleClosed(day) {
+    toggleClosed(/** @type {string} */ day) {
       const { closedDays } = app.school;
       const closing = !closedDays.includes(day);
       store.change({
@@ -75,7 +89,7 @@ export function editingActions(app, store, page) {
         );
     },
 
-    startDraft(date) {
+    startDraft(/** @type {string} */ date) {
       const inMonth = schoolDays(app.view.month + "-01", app.view.month + "-31", app.school.closedDays);
       const firstDay = inMonth.find((day) => day >= app.today) ?? inMonth[0];
       app.open({
@@ -89,18 +103,22 @@ export function editingActions(app, store, page) {
         },
       });
     },
-    // Typing a title changes no numbers, so there is nothing to redraw.
-    nameDraft(title) {
-      app.view.draft.title = title;
+    openedDraft() {
+      if (!app.view.draft) throw new Error("No test is being added.");
+      return app.view.draft;
     },
-    updateDraft(change) {
-      const draft = { ...app.view.draft, ...change };
+    // Typing a title changes no numbers, so there is nothing to redraw.
+    nameDraft(/** @type {string} */ title) {
+      app.openedDraft().title = title;
+    },
+    updateDraft(/** @type {Partial<import("../types.js").Draft>} */ change) {
+      const draft = { ...app.openedDraft(), ...change };
       app.view = { ...app.view, draft, month: isRealDate(draft.date) ? monthOf(draft.date) : app.view.month };
       page.draw(app);
     },
     // The draft as work: one piece for each class that takes it.
     draftWork() {
-      const { courses, ...draft } = app.view.draft;
+      const { courses, ...draft } = app.openedDraft();
       return courses.map((course, index) => ({
         ...draft,
         id: `${draft.id}-${index}`,
@@ -109,7 +127,7 @@ export function editingActions(app, store, page) {
       }));
     },
     addDraft() {
-      const { draft } = app.view;
+      const draft = app.openedDraft();
       const added = app.draftWork();
       app.forgetOpen();
       app.changeAndTell(

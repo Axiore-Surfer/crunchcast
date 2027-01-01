@@ -5,16 +5,23 @@ import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
-import { isBetter } from "../suggest.js";
+import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading } from "./dom.js";
 import { describeEffect, plural, whoIsAffected } from "../words.js";
 import { drawQr } from "./qr.js";
+
+/** @typedef {import("../types.js").Offer} Offer */
+/** @typedef {import("../types.js").App} App */
+/** @typedef {import("../types.js").Ask} Ask */
+/** @typedef {import("../types.js").Move} Move */
+/** @typedef {import("../types.js").School} School */
+/** @typedef {import("../types.js").Work} Work */
 
 const REPLIES = { yes: "Said yes", no: "Said no", days: "Suggested other days" };
 
 export const thisPage = () => location.href.split("#")[0];
 
-function message(ask) {
+function message(/** @type {Ask} */ ask) {
   const swap = ask.swap ? ` ${ask.swap} would take the old date.` : "";
   const hurt = ask.hurt ? `, and more for ${describeCount(ask.hurt)}` : "";
   const wanted = ask.picked
@@ -28,7 +35,7 @@ function message(ask) {
   );
 }
 
-function askCard(ask, app) {
+function askCard(/** @type {Ask} */ ask, /** @type {App} */ app) {
   const name = `${ask.title}, ${ask.classes}`;
   const parts = [h("h3", {}, name), h("p", { class: "soft" }, `${formatDate(ask.from)} to ${formatDate(ask.to)}`)];
   if (isOutOfDate(app.school, ask))
@@ -41,7 +48,7 @@ function askCard(ask, app) {
       ),
     ];
   if (!ask.reply) {
-    const isShown = app.view.asks.qr === ask.id;
+    const isShown = app.view.asks?.qr === ask.id;
     return [
       ...parts,
       h("p", {}, "Waiting for an answer"),
@@ -78,11 +85,11 @@ const SHOWN = 3;
 
 // What to do once a step has its answers. The numbers are worked out again each time,
 // because the calendar may have changed since the teacher was asked.
-function nextStep(asks, app) {
+function nextStep(/** @type {Ask[]} */ asks, /** @type {App} */ app) {
   const { school } = app;
   const number = asks[0].step;
   if (asks.some((ask) => isOutOfDate(school, ask))) return null;
-  const planAgain = (ask, text) =>
+  const planAgain = (/** @type {Ask} */ ask, /** @type {string} */ text) =>
     h(
       "button",
       { id: `replan-${number}`, class: ask.reply === "no" ? "main" : "", onclick: () => app.planAround(ask) },
@@ -117,7 +124,7 @@ function nextStep(asks, app) {
     ];
   }
   const useful = options.filter(isBetter).slice(0, SHOWN);
-  const nameOf = (move) => asks.find((ask) => ask.ids[0] === move.ids[0]).title;
+  const nameOf = (/** @type {Move} */ move) => asks.find((ask) => ask.ids[0] === move.ids[0])?.title;
   return [
     useful.length > 0
       ? h(
@@ -147,12 +154,15 @@ function nextStep(asks, app) {
 }
 
 // "Ratios test (Math 7A, 7B) to Tue, Feb 16"
-function describeMove(move, school) {
+function describeMove(/** @type {Move} */ move, /** @type {School} */ school) {
   const items = school.work.filter((item) => move.ids.includes(item.id));
   return `${items[0].title} (${classNames(items)}) to ${formatDate(move.to)}`;
 }
 
-function voteButton({ offer, picks, harms }, app) {
+function voteButton(
+  /** @type {{ offer: Offer, picks: number, harms: number }} */ { offer, picks, harms },
+  /** @type {App} */ app,
+) {
   const votes = [
     picks > 0 && `${picks} picked this`,
     harms > 0 && `${picks > 0 ? "it" : "It"} would overload ${plural(harms, "student")} on another day`,
@@ -161,8 +171,19 @@ function voteButton({ offer, picks, harms }, app) {
     .join(", but ");
   const names = offer.step.map((move) => h("strong", {}, describeMove(move, app.school)));
   // Asking again would throw away the answer a teacher may be writing now.
-  if (app.isAsked(offer.step))
-    return h("li", { class: "asked" }, names, h("small", {}, `${votes}. The teachers were already asked.`));
+  if (app.isAsked(offer.step)) {
+    const sameMove = (/** @type {Ask} */ ask) =>
+      offer.step.some((move) => move.to === ask.to && move.ids.join() === ask.ids.join());
+    const about = (app.school.asks ?? []).filter((ask) => offer.step.some(({ ids }) => ids.includes(ask.ids[0])));
+    const other = about.find((ask) => !sameMove(ask));
+    const why = other
+      ? `You asked about ${formatDate(other.to)} for ${other.title} instead. Remove that question to ask about this one.`
+      : about.length > 0
+        ? "You already asked about this."
+        : "A teacher already agreed to the date it has now.";
+    return h("li", { class: "asked" }, names, h("small", {}, `${votes}. ${why}`));
+  }
+  const effect = rateStep(app.school, offer.step);
   return h(
     "li",
     {},
@@ -170,18 +191,19 @@ function voteButton({ offer, picks, harms }, app) {
       "button",
       { class: "option", id: `offer-${offer.id}`, onclick: () => app.planOffer(offer, picks) },
       names,
-      h("small", {}, votes),
+      h("span", {}, describeEffect(effect)),
+      h("small", {}, `${votes}. ${whoIsAffected(effect)}`),
     ),
   );
 }
 
 // Tests that moved since people last heard, with a message to send them.
-function newsSection(app) {
+function newsSection(/** @type {App} */ app) {
   const moved = movedSince(app.school);
   if (moved.length === 0) return null;
   const lines = moved.map(
     (items) =>
-      `${items[0].title} (${classNames(items)}) is now on ${formatDate(items[0].date)}. It was on ${formatDate(app.school.told[items[0].id])}.`,
+      `${items[0].title} (${classNames(items)}) is now on ${formatDate(items[0].date)}. It was on ${formatDate(app.school.told?.[items[0].id] ?? items[0].date)}.`,
   );
   return h(
     "section",
@@ -197,7 +219,7 @@ function newsSection(app) {
   );
 }
 
-function requestLine({ date, count }, app) {
+function requestLine(/** @type {{ date: string, count: number }} */ { date, count }, /** @type {App} */ app) {
   const overloaded = crunchReport(app.school).studentsByDay.get(date)?.length ?? 0;
   return h(
     "li",
@@ -236,7 +258,7 @@ function requestLine({ date, count }, app) {
   );
 }
 
-export function asksPanel(app) {
+export function asksPanel(/** @type {App} */ app) {
   const steps = askSteps(app.school);
   const waiting = steps.flat().filter((ask) => !ask.reply && !isOutOfDate(app.school, ask));
   const requests = requestedDays(app.school);

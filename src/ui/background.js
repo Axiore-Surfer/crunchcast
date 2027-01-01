@@ -7,11 +7,19 @@ import { JOBS } from "../jobs.js";
 let worker = null;
 let isBlocked = false;
 let count = 0;
-const waiting = new Map(); // id -> { name, options, resolve }
+/** @typedef {{ name: string, options: any[], resolve: (result: any) => void, reject: (error: unknown) => void }} Job */
+/** @type {Map<number, Job>} */
+const waiting = new Map();
 
-function runHere({ name, options, resolve }) {
+function runHere(/** @type {Job} */ { name, options, resolve, reject }) {
   const [school, ...rest] = options;
-  setTimeout(() => resolve(JOBS[name](school, ...rest)), 50);
+  setTimeout(() => {
+    try {
+      resolve(JOBS[name](school, ...rest));
+    } catch (error) {
+      reject(error);
+    }
+  }, 50);
 }
 
 function giveUp() {
@@ -36,8 +44,8 @@ function start() {
  * @returns {Promise<any>}
  */
 export function runInBackground(name, options) {
-  return new Promise((resolve) => {
-    const job = { name, options, resolve };
+  return new Promise((resolve, reject) => {
+    const job = { name, options, resolve, reject };
     if (isBlocked) return runHere(job);
     try {
       if (!worker) start();

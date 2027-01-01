@@ -4,7 +4,10 @@ import { formatDate, monthOf } from "../dates.js";
 import { crunchReport, TWO_TESTS } from "../load.js";
 import { $ } from "./dom.js";
 
-const number = (id) => Number($(id).value);
+/** @typedef {import("../types.js").Settings} Settings */
+/** @typedef {import("../types.js").App} App */
+
+const number = (/** @type {string} */ id) => Number($(id).value);
 
 function typedSettings() {
   return {
@@ -16,16 +19,16 @@ function typedSettings() {
   };
 }
 
-function fillIn({ limit, points, countDayBefore, maxEarlier, weekLimit = 0 }) {
+function fillIn(/** @type {Settings} */ { limit, points, countDayBefore, maxEarlier, weekLimit = 0 }) {
   $("#limit").value = limit;
   $("#max-earlier").value = maxEarlier;
   $("#week-limit").value = weekLimit;
   $("#count-day-before").checked = countDayBefore;
-  for (const type of Object.keys(points)) $(`#points-${type}`).value = points[type];
+  for (const [type, value] of Object.entries(points)) $(`#points-${type}`).value = value;
 }
 
 // Shows what the rule would mean before it is saved.
-function showResult(app) {
+function showResult(/** @type {App} */ app) {
   const { studentsByDay } = crunchReport({ ...app.school, settings: typedSettings() });
   const students = new Set(
     [...studentsByDay].filter(([date]) => monthOf(date) === app.view.month).flatMap(([, list]) => list),
@@ -34,7 +37,7 @@ function showResult(app) {
     `With this rule, ${students.size} of ${app.studentCount} students are overloaded in ${formatDate(app.view.month + "-01", { month: "long" })}.`;
 }
 
-export function setUpSettings(app) {
+export function setUpSettings(/** @type {App} */ app) {
   $("#open-settings").onclick = () => {
     fillIn(app.school.settings);
     showResult(app);
