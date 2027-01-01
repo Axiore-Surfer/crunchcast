@@ -8,7 +8,9 @@ Built for Cosmo Hacks 2026, theme "Tech for Student & Community Life", Middle an
 
 ## Try it
 
-You need [Node.js](https://nodejs.org) 20 or newer. There is nothing to install.
+**[Look at it in your browser](https://claude.ai/artifact/D89JSpHdyWdEi9nNEbPRHV)**, with a made-up school that is already full. To send links to other people, run it on a website of your own: every file here is static, so fork this repository and turn on GitHub Pages for `main`.
+
+To run it on a computer, you need [Node.js](https://nodejs.org) 20 or newer. There is nothing to install.
 
 ```
 npm start     # then open http://localhost:5173
@@ -38,7 +40,7 @@ It opens with a made-up sample school of 120 students, some of whom have voted. 
 - **Trade two dates.** The best single move and the best trade are the first things on the page, and a picture shows the two tests crossing over. Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 overloaded days at best. Trading their dates saves 25. Without a trade, moving seven tests leaves 41 overloaded days. With it, 36.
 - **Let students vote.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and picks the change they want from up to five. If none fits, they can suggest one that others can vote for after the next share. They can also object to a change that would overload them, or mark any day when they have a **game, show or trip**, before they choose anything. No test calendar knows about those evenings. Once five students mark the same day, the calendar shows it, and so does every suggestion to move a test there. The request never says who asked.
 - **Let the votes shape the plan.** What students picked goes in first, and the rest is planned around it. Sometimes that costs something: in the sample, following the votes leaves 43 overloaded days, and ignoring them leaves 36. The page puts both side by side, and the planner decides. The rules are in [`src/votes.js`](src/votes.js): a change needs five votes to count, a phone counts once, and a change that more voters are against than for is left out. If they are against it because it would overload them, it can come back when the rest of the plan takes that problem away. A game or a show stays a reason. In the sample, points alone would put an art test on Monday, February 8. Seven of its students have one then, so CrunchCast suggests Tuesday the 16th.
-- **Collect many requests at once.** Students can put theirs in a form or sheet your school already uses. Copy the column and paste it in one go.
+- **Collect every reply in one Google Form.** Make a form with one question and paste its pre-filled link once, in the share window. Students and teachers then get a **Send** button, which opens the form with their message filled in. A hundred replies are one column to copy and one paste. CrunchCast still has no server, only opens Google and Microsoft forms, and counts a reply once however often it is pasted ([`src/form.js`](src/form.js)).
 - **Ask the teachers.** Every planned move becomes a link, an email you can send as it is, or a QR code. The teacher sees what else their students have due around both dates, how many it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. A date a teacher agreed to is never moved again by a later plan. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
 - **Add a test** for one or more classes before announcing it. If every day that week is bad, it looks a month around.
 - **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month and which tests to move.
@@ -56,7 +58,9 @@ One person runs it: a grade coordinator, an assistant principal, or a teacher wh
 1. Paste the class lists, with codes instead of names, and the dates teachers already picked.
 2. Press **Find better dates**, untick any that won't work, and send each teacher their link. A plan asks for seven tests at most.
 3. Share the calendar with students. Their requests show what the plan missed.
-4. Accept the answers as they come back, then share the new dates.
+4. Paste the replies from your form, accept the answers, then share the new dates.
+
+So a month takes one table of dates, one link for everybody, and one paste of replies. Teachers and students set up nothing.
 
 The class lists only need loading once: next month, choose **Keep my class lists** and paste only the new dates. In between, a teacher with a new test asks that person, who tries it on the calendar before it is announced.
 
@@ -124,6 +128,7 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 | `src/short-link.js` | A part of a big calendar that fits in a QR code |
 | `src/asks.js` | Keeps track of questions to teachers, and decides what to do with the answers |
 | `src/requests.js` | Counts what students ask for, vote for and suggest |
+| `src/form.js` | The Google or Microsoft form that collects replies |
 | `src/votes.js` | What the votes and busy days do to a plan |
 | `src/weeks.js` | The weekly limit |
 | `src/timetable.js` | The days a class meets, and A and B days |
@@ -156,7 +161,7 @@ The lists you paste or load stay in your browser. CrunchCast has no server and n
 
 - Changes are not shared live between teachers. One person loads everyone's dates, and asks each teacher with a link.
 - Links only open on other devices if CrunchCast is on a website, not on `localhost`.
-- Answers and requests have to come back to the browser that asked.
+- Answers and requests have to come back to the browser that asked. A form collects them, but someone still pastes its column.
 - A shared calendar is a snapshot, so share it again after dates change.
 - Nothing stops one person from sending requests from several devices. Treat the count as a hint.
 - Suggestions stay inside the months you load work for, because CrunchCast can't know about work nobody has entered.

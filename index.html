@@ -153,10 +153,26 @@
           <a class="button" id="open-student" target="_blank">Open it as a student</a>
           <button class="close-dialog">Close</button>
         </div>
-        <p class="soft small">
-          Many students? Let them put their request in a shared form or sheet. Then copy the whole column and paste it
-          under "Answers and requests" in one go.
-        </p>
+        <details class="own-way" id="form-setup">
+          <summary>Collect every reply in one Google Form</summary>
+          <p>You set this up once. Students and teachers then press Send, and you don't have to pass messages on.</p>
+          <ol class="how">
+            <li>Make a form with one question, type <b>Paragraph</b>. Turn off collecting email addresses.</li>
+            <li>
+              In the form's ⋮ menu, choose <b>Pre-fill form</b>. Type <b>REQUEST</b> as the answer and get the link.
+            </li>
+            <li>Paste that link here, then share the calendar.</li>
+          </ol>
+          <label class="field">
+            Pre-filled link
+            <input id="form-link" type="url" spellcheck="false" autocomplete="off" />
+          </label>
+          <p class="soft" id="form-problem" role="status"></p>
+          <p class="soft small">
+            To read the replies, open the form's sheet, copy the whole column and paste it under Answers. Replies you
+            pasted before are only counted once. Microsoft Forms works too.
+          </p>
+        </details>
         <button class="link soft" id="show-share-qr">Show a QR code</button>
         <div id="share-qr" hidden></div>
       </div>

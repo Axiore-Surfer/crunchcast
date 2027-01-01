@@ -3,6 +3,8 @@
 
 import { answerLink, describeCount } from "../links.js";
 import { daysBetween, formatDate, isRealDate, isWeekend, today, weekdayOf, LONG_DATE, WEEKDAYS } from "../dates.js";
+import { fillForm } from "../form.js";
+import { askEffect } from "../words.js";
 import { $, h, dayTicks, mailLink } from "./dom.js";
 import { thisPage } from "./asks.js";
 
@@ -10,7 +12,7 @@ import { thisPage } from "./asks.js";
 /** @typedef {import("../types.js").Ask} Ask */
 
 export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy }) {
-  const { near = [], busy = 0, shifted = 0 } = ask;
+  const { near = [], busy = 0, form = "" } = ask;
   const page = $("#ask-page");
   /** @type {"yes" | "no" | "days" | null} */
   let reply = null;
@@ -32,11 +34,27 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
     const text = `${what} ${answerLink(thisPage(), { id: ask.id, reply, dates: reply === "days" ? [...days].sort() : [], meets: meets.length < 5 ? meets : [] })}`;
     return [
       h("p", { class: "good-news" }, what),
-      h("p", {}, "Last step: send this answer back to the person who asked."),
+      h(
+        "p",
+        {},
+        ask.form
+          ? "Last step: Send opens your school's form with this answer filled in. Press Submit there."
+          : "Last step: send this answer back to the person who asked.",
+      ),
       h(
         "div",
         { class: "actions" },
-        h("button", { class: "main", id: "copy-answer", onclick: () => copy(text) }, "Copy answer"),
+        ask.form &&
+          h(
+            "button",
+            {
+              class: "main",
+              id: "send-answer",
+              onclick: () => window.open(fillForm(form, text), "_blank", "noopener"),
+            },
+            "Send answer",
+          ),
+        h("button", { class: ask.form ? "" : "main", id: "copy-answer", onclick: () => copy(text) }, "Copy answer"),
         h("a", { class: "button", id: "email-answer", href: mailLink(`Re: ${ask.title}`, text) }, "Email it"),
         navigator.share &&
           h("button", { id: "share-answer", onclick: () => navigator.share({ text }).catch(() => {}) }, "Share"),
@@ -113,15 +131,7 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
           h("span", { class: "soft" }, "to"),
           h("strong", {}, formatDate(ask.to, LONG_DATE)),
         ),
-        h(
-          "p",
-          {},
-          ask.helped || ask.hurt
-            ? `Fewer overloaded days for ${describeCount(ask.helped)}, and more for ${describeCount(ask.hurt)}.`
-            : "Students have too much on the old date. This makes that day lighter, without adding overloaded days.",
-        ),
-        shifted > 0 && h("p", {}, `For ${describeCount(shifted)}, the overloaded day only moves to another date.`),
-        ask.together && h("p", {}, "This counts on other tests moving too."),
+        askEffect(ask).map((text) => h("p", {}, text)),
         (ask.picked || ask.wanted) > 0 &&
           h(
             "p",
@@ -201,7 +211,9 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
           { class: "soft small" },
           "Your answer goes nowhere until you send it. This link has no student names or codes.",
         ),
-      ].filter(Boolean),
+      ]
+        .flat()
+        .filter(Boolean),
     );
     if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
   }

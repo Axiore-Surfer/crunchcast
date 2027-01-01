@@ -2,6 +2,7 @@
 
 import { keepLinks } from "./asks.js";
 import { isRealDate } from "./dates.js";
+import { isFormLink } from "./form.js";
 import { DEFAULT_SETTINGS } from "./load.js";
 import { isDayNumber, isRotation } from "./timetable.js";
 
@@ -83,6 +84,7 @@ export function repair(/** @type {any} */ saved) {
         [null, "yes", "no", "days"].includes(ask.reply),
     );
   }
+  if (!isFormLink(saved.formLink)) delete school.formLink;
   if (!["day", "month"].includes(saved.dateOrder)) delete school.dateOrder;
   if (saved.requests)
     school.requests = keep(

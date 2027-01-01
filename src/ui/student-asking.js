@@ -6,6 +6,7 @@ import { describeCount, requestLink } from "../links.js";
 import { OBJECTION, requestId } from "../requests.js";
 import { freeDays, ownIdeas, tryOffer } from "../my-days.js";
 import { plural } from "../words.js";
+import { fillForm } from "../form.js";
 import { thisPage } from "./asks.js";
 import { h } from "./dom.js";
 import { saveMine } from "./student-memory.js";
@@ -32,6 +33,31 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   let pick = ""; // the offer they chose for it, or OWN
   /** @type {{ item: Item, to: string } | null} */
   let own = null; // the change they thought of: { item, to }
+
+  // With a form, one press opens it with the message filled in. Without one, the message is copied.
+  function sendButtons(/** @type {() => string} */ text, /** @type {string} */ name, isOff = false) {
+    const send = () => window.open(fillForm(shared.form, text()), "_blank", "noopener");
+    return h(
+      "div",
+      { class: "actions" },
+      shared.form && h("button", { class: "main", id: `send-${name}`, disabled: isOff, onclick: send }, "Send"),
+      h(
+        "button",
+        { class: shared.form ? "" : "main", id: `copy-${name}`, disabled: isOff, onclick: () => copy(text()) },
+        "Copy message",
+      ),
+      !shared.form &&
+        navigator.share &&
+        h(
+          "button",
+          { id: `share-${name}`, disabled: isOff, onclick: () => navigator.share({ text: text() }).catch(() => {}) },
+          "Share",
+        ),
+    );
+  }
+  const howToSend = shared.form
+    ? "Send opens your school's form with your message filled in, so just press Submit there. The form may note your email address if your school set it to."
+    : "Send this to whoever shared the calendar.";
 
   // ---- Busy days ----
   // Only the student knows about a game, show or trip. So before any choice, this asks about the days
@@ -233,19 +259,9 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       h(
         "p",
         {},
-        "Send this to whoever shared the calendar. It says which day, what you chose here, and which changes would overload you or fall on a day you are busy. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.",
+        `${howToSend} Your message says which day, what you chose here, and which changes would overload you or fall on a day you are busy. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.`,
       ),
-      h(
-        "div",
-        { class: "actions" },
-        h("button", { class: "main", id: "copy-request", onclick: () => copy(sendText(day)) }, "Copy request"),
-        navigator.share &&
-          h(
-            "button",
-            { id: "share-request", onclick: () => navigator.share({ text: sendText(day) }).catch(() => {}) },
-            "Share",
-          ),
-      ),
+      sendButtons(() => sendText(day), "request"),
       ownWay(day),
     );
   }
@@ -354,17 +370,9 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       h(
         "p",
         { class: "soft" },
-        "If one of these days doesn't work for you, say so. Only the days are sent, not your name.",
+        `If one of these days doesn't work for you, say so. ${howToSend} Only the days are in it, not your name.`,
       ),
-      h(
-        "button",
-        {
-          id: "copy-objection",
-          disabled: harmful.length + busyOn.length === 0 && !mine.hasObjected,
-          onclick: () => copy(text()),
-        },
-        "Copy a message saying so",
-      ),
+      sendButtons(text, "objection", harmful.length + busyOn.length === 0 && !mine.hasObjected),
     );
   }
 

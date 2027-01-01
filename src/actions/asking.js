@@ -160,6 +160,8 @@ export function askingActions(app, store, page) {
         };
       });
     },
+    // The form that collects everybody's messages, or "" to stop using one.
+    setFormLink: (/** @type {string} */ link) => store.keep({ ...app.school, formLink: link || undefined }),
     // Everyone has heard about the dates as they are now.
     markTold: () => store.keep({ ...app.school, told: datesNow(app.school) }),
   };

@@ -7,7 +7,7 @@ import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading, mailLink } from "./dom.js";
-import { describeEffect, plural, whoIsAffected, whyAgainst } from "../words.js";
+import { askEffect, describeEffect, plural, whoIsAffected, whyAgainst } from "../words.js";
 import { drawQr } from "./qr.js";
 
 /** @typedef {import("../types.js").Offer} Offer */
@@ -21,9 +21,8 @@ const REPLIES = { yes: "Said yes", no: "Said no", days: "Suggested other days" }
 
 export const thisPage = () => location.href.split("#")[0];
 
-function message(/** @type {Ask} */ ask) {
+function message(/** @type {Ask} */ ask, /** @type {App} */ { school }) {
   const swap = ask.swap ? ` ${ask.swap} would take the old date.` : "";
-  const hurt = ask.hurt ? `, and more for ${describeCount(ask.hurt)}` : "";
   const wanted = ask.picked
     ? ` ${describeCount(ask.picked).replace(/^a/, "A")} picked this change.`
     : ask.wanted
@@ -31,7 +30,7 @@ function message(/** @type {Ask} */ ask) {
       : "";
   return (
     `Could ${ask.title} (${ask.classes}) move from ${formatDate(ask.from)} to ${formatDate(ask.to)}?${swap}${wanted} ` +
-    `${ask.helped ? `That would mean fewer overloaded days for ${describeCount(ask.helped)}${hurt}. ` : ""}You can answer here: ${askLink(thisPage(), ask)}`
+    `${askEffect(ask).join(" ")} You can answer here: ${askLink(thisPage(), { ...ask, form: school.formLink })}`
   );
 }
 
@@ -68,7 +67,7 @@ function askCard(/** @type {Ask} */ ask, /** @type {App} */ app) {
           {
             id: `copy-${ask.id}`,
             "aria-label": `Copy the message about ${name}`,
-            onclick: () => app.copy(message(ask)),
+            onclick: () => app.copy(message(ask, app)),
           },
           "Copy message",
         ),
@@ -78,7 +77,7 @@ function askCard(/** @type {Ask} */ ask, /** @type {App} */ app) {
             class: "button",
             id: `email-${ask.id}`,
             "aria-label": `Email the message about ${name}`,
-            href: mailLink(`Could ${ask.title} move?`, message(ask)),
+            href: mailLink(`Could ${ask.title} move?`, message(ask, app)),
           },
           "Email",
         ),
@@ -93,7 +92,7 @@ function askCard(/** @type {Ask} */ ask, /** @type {App} */ app) {
           isShown ? "Hide QR code" : "QR code",
         ),
       ),
-      isShown && drawQr(askLink(thisPage(), ask), `QR code that asks about ${name}`),
+      isShown && drawQr(askLink(thisPage(), { ...ask, form: app.school.formLink }), `QR code that asks about ${name}`),
     ];
   }
   return [...parts, h("p", { class: ask.reply === "yes" ? "good-news" : "bad-news" }, REPLIES[ask.reply])];
@@ -326,7 +325,7 @@ export function asksPanel(/** @type {App} */ app) {
     waiting.length > 1 &&
       h(
         "button",
-        { id: "copy-all", onclick: () => app.copy(waiting.map(message).join("\n\n")) },
+        { id: "copy-all", onclick: () => app.copy(waiting.map((ask) => message(ask, app)).join("\n\n")) },
         `Copy all ${waiting.length} messages`,
       ),
     agreed.length > 1 &&

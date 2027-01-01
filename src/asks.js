@@ -397,7 +397,7 @@ function onlyCounts(/** @type {Effect} */ { helped, hurt, shifted }) {
  * @returns {School}
  */
 export function keepLinks(old, now) {
-  const { shareId, requests, offers, told, meets, rotation } = now;
+  const { shareId, requests, offers, told, meets, rotation, formLink } = now;
   const known = new Set((now.asks ?? []).map((ask) => ask.id));
   const askedAgain = new Set((now.asks ?? []).flatMap((ask) => ask.ids));
   const replaced = new Set(
@@ -414,6 +414,7 @@ export function keepLinks(old, now) {
     told,
     meets,
     rotation,
+    formLink,
     asks: asks.length > 0 ? asks : undefined,
   });
   return { ...old, ...Object.fromEntries(links.filter(([, value]) => value !== undefined)) };

@@ -715,6 +715,36 @@ try {
     assert.ok(await student.locator("#copy-objection").isEnabled());
   });
 
+  await check("with a form, a student's request and a teacher's answer are one press away", async (page) => {
+    const form = "https://docs.google.com/forms/d/e/abc/viewform?usp=pp_url&entry.1=REQUEST";
+    await page.evaluate(() => document.querySelector("#share-students").click());
+    await page.click("#form-setup summary");
+    await page.fill("#form-link", "https://docs.google.com/forms/d/e/abc/viewform");
+    await page.keyboard.press("Tab");
+    assert.match(await page.locator("#form-problem").innerText(), /pre-filled link/);
+    await page.fill("#form-link", form);
+    await page.keyboard.press("Tab");
+    await page.locator("#form-problem", { hasText: "In use" }).waitFor();
+    const link = await page.locator("#open-student").getAttribute("href");
+    await page.locator("#share-dialog .close-dialog").click();
+    const sent = async (/** @type {import("playwright").Page} */ tab, /** @type {string} */ button) => {
+      await tab.evaluate(() => (window.open = (url) => ((window.sentTo = String(url)), null)));
+      await tab.click(button);
+      return new URL(await tab.evaluate(() => window.sentTo)).searchParams.get("entry.1");
+    };
+    const student = await page.context().newPage();
+    await student.goto(link);
+    await student.locator(".class-picker label", { hasText: "Algebra 1" }).click();
+    await student.locator(".class-picker label", { hasText: "English 7B" }).click();
+    await student.click("#show-mine");
+    await student.locator("[id^=ask-2]").first().click();
+    assert.match(await sent(student, "#send-request"), /#request=/);
+    const [teacher] = await Promise.all([page.context().waitForEvent("page"), page.click("#try-teacher")]);
+    await teacher.click("#reply-yes");
+    const answer = await sent(teacher, "#send-answer");
+    assert.match(answer, /^Yes, .*#answer=/);
+  });
+
   await check("the card about the students opens the plan that follows their votes", async (page) => {
     await page.click("#student-plan");
     await page.locator("#panel h2", { hasText: "Better dates" }).waitFor();

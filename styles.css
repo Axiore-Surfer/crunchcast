@@ -1417,3 +1417,13 @@ dialog[open] {
 .busy-note span {
   font-weight: 400;
 }
+
+#form-setup .how {
+  margin: 0.75rem 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
+
+#form-setup .field {
+  margin-bottom: 0.5rem;
+}

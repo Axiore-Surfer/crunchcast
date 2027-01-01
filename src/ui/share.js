@@ -3,6 +3,7 @@
 import { formatDate } from "../dates.js";
 import { askLink, calendarLink } from "../links.js";
 import { crunchReport } from "../load.js";
+import { formProblem } from "../form.js";
 import { MOST_IN_A_QR_CODE, shortLink } from "../short-link.js";
 import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
@@ -10,6 +11,22 @@ import { drawQr } from "./qr.js";
 import { readMine, saveMine } from "./student-memory.js";
 
 /** @typedef {import("../types.js").App} App */
+
+// Saves the form that collects messages, and makes the link again so that it holds the form.
+function setUpForm(/** @type {App} */ app) {
+  const box = /** @type {HTMLInputElement} */ ($("#form-link"));
+  const say = (/** @type {string} */ text) => ($("#form-problem").textContent = text);
+  box.value = app.school.formLink ?? "";
+  say(app.school.formLink ? "In use. Students and teachers get a Send button." : "");
+  box.onchange = async () => {
+    const link = box.value.trim();
+    const problem = link && formProblem(link);
+    if (problem) return say(problem);
+    app.setFormLink(link);
+    await openShare(app);
+    return undefined;
+  };
+}
 
 async function openShare(/** @type {App} */ app) {
   const found = await app.prepareShare();
@@ -48,7 +65,8 @@ async function openShare(/** @type {App} */ app) {
           )
         : h("p", { class: "soft" }, "This calendar is too big for a QR code, so send the link."),
   );
-  $("#share-dialog").showModal();
+  setUpForm(app);
+  if (!$("#share-dialog").open) $("#share-dialog").showModal();
 }
 
 export function setUpShare(/** @type {App} */ app) {
@@ -90,6 +108,6 @@ export function setUpTours(/** @type {App} */ app) {
         app.askTeachers();
       }
       const ask = app.school.asks?.find(({ reply }) => !reply);
-      return ask ? askLink(thisPage(), ask) : null;
+      return ask ? askLink(thisPage(), { ...ask, form: app.school.formLink }) : null;
     });
 }

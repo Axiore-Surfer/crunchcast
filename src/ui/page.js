@@ -65,10 +65,11 @@ function bestChanges(app) {
   const months = found.get(school) ?? new Map();
   found.set(school, months);
   const isQuick = app.studentCount * school.work.length <= QUICK_TO_FIND;
-  if (!months.has(month) && isQuick) months.set(month, findHighlights(school, { month, today }));
   if (!months.has(month)) {
-    months.set(month, NOTHING); // until they are found
-    runQuietly("findHighlights", school, { month, today }).then(
+    months.set(month, isQuick ? findHighlights(school, { month, today }) : NOTHING); // until the rest is found
+    const withPlans = (school.requests ?? []).length > 0;
+    if (isQuick && !withPlans) return months.get(month);
+    runQuietly("findHighlights", school, { month, today, withPlans }).then(
       (result) => {
         months.set(month, result);
         if (app.school === school && app.view.month === month) drawHighlights(app);
@@ -81,7 +82,7 @@ function bestChanges(app) {
 
 // The best single move, and the best trade for when one move isn't enough. Select one to open it.
 function drawHighlights(/** @type {App} */ app) {
-  const { single, trade } = bestChanges(app);
+  const { single, trade, left } = bestChanges(app);
   const nameOf = (/** @type {Move} */ move) => {
     const items = app.school.work.filter((item) => move.ids.includes(item.id));
     return `${items[0].title} (${classNames(items)})`;
@@ -95,7 +96,10 @@ function drawHighlights(/** @type {App} */ app) {
   const { asked } = countStudents(app.school);
   const { voted, refused } = countVotes(app.school, app.today);
   const busy = Math.max(0, ...refused.filter(isBusyDay).map((vote) => vote.busy));
-  const reason = busy > 0 ? ` It skips a date when ${busy} of them have a game, show or trip.` : "";
+  const reason = busy > 0 ? ` It skips a date when ${plural(busy, "student")} have a game, show or trip.` : "";
+  const cost = left
+    ? `Following their votes leaves ${plural(left.following, "overloaded day")}. Ignoring them leaves ${left.ignoring}.`
+    : "See the plan that follows their votes, and what ignoring them would change.";
   const hasVotes = voted.length + refused.length > 0;
   $("#highlights").replaceChildren(
     ...[
@@ -104,7 +108,7 @@ function drawHighlights(/** @type {App} */ app) {
           "button",
           { id: "student-plan", onclick: () => app.showPlan() },
           h("strong", {}, `${plural(asked, "student")} asked for better dates`),
-          h("span", {}, `See the plan that follows their votes, and what ignoring them would change.${reason}`),
+          h("span", {}, `${cost}${reason}`),
         ),
       !hasVotes &&
         single &&

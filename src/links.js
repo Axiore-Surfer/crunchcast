@@ -9,6 +9,7 @@
 // Links can hold numbers of students, but never student codes.
 
 import { addDays, daysBetween, isRealDate } from "./dates.js";
+import { isFormLink } from "./form.js";
 import { groupWork } from "./load.js";
 import { isDayNumber, isRotation } from "./timetable.js";
 
@@ -43,7 +44,7 @@ function shorten(/** @type {string} */ text) {
   return start.includes(", ") ? `${start.slice(0, start.lastIndexOf(", "))}, and more` : `${start}…`;
 }
 
-// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near, busy, shifted }.
+// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near, busy, shifted, form }.
 // It is stored as a plain list to keep the link and its QR code small.
 /**
  * @param {string} page
@@ -66,6 +67,7 @@ export function askLink(page, ask) {
     near = [],
     busy = 0,
     shifted = 0,
+    form = "",
   } = ask;
   return `${page}#ask=${pack([
     id,
@@ -83,6 +85,7 @@ export function askLink(page, ask) {
     near.map(([date, name, count]) => [date, shorten(name), roughly(count)]),
     roughly(busy),
     roughly(shifted),
+    ...(form ? [form] : []),
   ])}`;
 }
 
@@ -165,6 +168,7 @@ const READERS = {
     near = [],
     busy = 0,
     shifted = 0,
+    form = "",
   ]) {
     const valid =
       [id, title, classes, swap].every(isText) &&
@@ -192,6 +196,7 @@ const READERS = {
           near,
           busy,
           shifted,
+          ...(isFormLink(form) && { form }),
         }
       : null;
   },
@@ -228,7 +233,8 @@ async function zip(bytes, Stream) {
 // [id, its day, [[test number, new day], ...], students it helps, students who picked it, 1 if a
 // student thought of it or 2 if its teachers are being asked, students it hurts, students who are busy then]. After those come the moves students may suggest, one list for each test:
 // [days later, students it helps, students it hurts, days later, ...], and the classes that don't
-// meet every day, as [class number, ...days], and [days in the rotation, an A day] or 0. Class lists are left out.
+// meet every day, as [class number, ...days], [days in the rotation, an A day] or 0, and the form that
+// collects requests, if there is one. Class lists are left out.
 /**
  * @param {string} page
  * @param {import("./types.js").School} school
@@ -236,7 +242,7 @@ async function zip(bytes, Stream) {
  * @param {import("./types.js").OpenMove[]} [open] moves students may suggest
  */
 export async function calendarLink(page, school, offers = [], open = []) {
-  const { shareId, work, courses, closedDays, settings, meets = {}, rotation, isSample } = school;
+  const { shareId, work, courses, closedDays, settings, meets = {}, rotation, isSample, formLink } = school;
   const classes = Object.keys(courses).sort();
   const first = [
     ...work.map((item) => item.date),
@@ -278,22 +284,23 @@ export async function calendarLink(page, school, offers = [], open = []) {
     ),
     Object.entries(meets).map(([course, days]) => [classes.indexOf(course), ...days]),
     rotation ? [rotation.days, rotation.first] : 0,
+    ...(formLink ? [formLink] : []),
   ];
   return `${page}#calendar=${toLetters(await zip(new TextEncoder().encode(JSON.stringify(message)), CompressionStream))}`;
 }
 
 // Reads it back, or returns null if anything is off. Gives { shareId, classes, work, closedDays,
-// settings, offers, ideas, meets, rotation, isSample }, where each piece of work has the number of its "test", and
+// settings, offers, ideas, meets, rotation, form, isSample }, where each piece of work has the number of its "test", and
 // offers are [{ id, date, moves: [{ test, to }], helped, hurt, picks }] and ideas are [{ test, to, helped, hurt }].
 export async function readCalendar(/** @type {string} */ text) {
   const [, packed] = text.match(/#calendar=([\w-]{1,60000})/) ?? [];
   if (!packed) return null;
   try {
     // What it should look like. Everything in it is checked below.
-    /** @type {[string, string, string[], PackedTest[], string[], number[], PackedOffer[]?, number?, number[][]?, number[][]?, ([number, string] | 0)?]} */
+    /** @type {[string, string, string[], PackedTest[], string[], number[], PackedOffer[]?, number?, number[][]?, number[][]?, ([number, string] | 0)?, string?]} */
     const message = JSON.parse(new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)));
     const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0, ...others] = message;
-    const [open = [], meets = [], turn = 0] = others;
+    const [open = [], meets = [], turn = 0, form = ""] = others;
     const isNumber = (/** @type {unknown} */ value) => Number.isFinite(value) && Number(value) >= 0;
     const isDay = (/** @type {unknown} */ value) => isCount(value) && Number(value) < 1000;
     const valid =
@@ -358,6 +365,7 @@ export async function readCalendar(/** @type {string} */ text) {
         ),
       ),
       meets: Object.fromEntries(meets.map(([index, ...days]) => [classes[index], days])),
+      form: isFormLink(form) ? form : "",
       rotation: turn === 0 ? null : { days: turn[0], first: turn[1] },
     };
   } catch {

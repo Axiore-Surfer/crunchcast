@@ -15,8 +15,9 @@
  * the days a class meets, only for classes that don't meet every day, and "rotation" is for A and B
  * days. See timetable.js. "openDays" are holidays on which this school is open, and "dateOrder" says how its
  * dates are written, so next month's don't need asking about.
+ * days. "formLink" is the form that collects messages, see form.js.
  * @typedef {{ courses: Record<string, string[]>, work: Work[], closedDays: string[], settings: Settings,
- *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, rotation?: Rotation | null, openDays?: string[], dateOrder?: "day" | "month", isSample?: boolean }} School */
+ *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, rotation?: Rotation | null, openDays?: string[], dateOrder?: "day" | "month", formLink?: string, isSample?: boolean }} School */
 
 /** One test moving, for all the classes that take it.
  * @typedef {{ ids: string[], from: string, to: string }} Move */
@@ -40,7 +41,7 @@
  * @typedef {[string, string, number]} Due */
 
 /** A question for a teacher, and their answer once it arrives.
- * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, shifted?: number, swap: string | null,
+ * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, shifted?: number, form?: string, swap: string | null,
  *   dates: string[], together: boolean, wanted: number, picked?: number, busy?: number, type?: WorkType, near?: Due[], reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
 
 /** A change students can vote for, to make one day lighter. "own" means a student thought of it,
@@ -133,6 +134,7 @@
  *   confirmDay: (day: string, isOpen: boolean) => void,
  *   setMeetingDays: (courses: string[], days: number[], kind: "weekdays" | "letters") => void,
  *   removeRequests: (date: string) => void,
+ *   setFormLink: (link: string) => void,
  *   prepareShare: () => Promise<{ offers: Offer[], moves: OpenMove[] } | void>,
  *   markTold: () => void,
  *   dateProblem: (date: string) => string | null,
