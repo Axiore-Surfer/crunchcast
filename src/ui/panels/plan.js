@@ -4,7 +4,7 @@ import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf, monthRows } from "../../dates.js";
 import { crunchReport, TWO_TESTS } from "../../load.js";
 import { followPlan, MOST_TESTS, stepKey } from "../../plan.js";
-import { objectionsIn } from "../../votes.js";
+import { includesChange, objectionsIn } from "../../votes.js";
 import { applyStep } from "../../suggest.js";
 import { weekChange } from "../../weeks.js";
 import { h, heading } from "../dom.js";
@@ -181,8 +181,7 @@ const nameStep = (/** @type {Step} */ step, /** @type {App} */ app) =>
 // What the votes did to this plan, in words.
 function votesNotes(/** @type {App} */ app) {
   const { steps } = app.openedPlan();
-  const used = new Set(steps.map(stepKey));
-  const left = app.refusedOffers().filter(({ offer }) => !used.has(stepKey(offer.step)));
+  const left = app.refusedOffers().filter(({ offer }) => !includesChange(steps, offer.step));
   return [
     ...objectionsIn(expectedSchool(app.school), steps, app.refusedOffers())
       .filter(({ isSolved }) => isSolved)
@@ -216,7 +215,7 @@ function warnings(/** @type {App} */ app, /** @type {Step[]} */ picked) {
 export function planPanel(/** @type {App} */ app) {
   const { month } = app.view;
   const plan = app.openedPlan();
-  const { steps, chosen, swap, planDay, isTrade, laterOnly, withVotes, choices, counted } = plan;
+  const { steps, chosen, swap, planDay, isTrade, laterOnly, withVotes, choices, counted, tradeSaves = 0 } = plan;
   const title = heading(isTrade ? "Trade dates" : planDay ? `A lighter ${formatDate(planDay)}` : "Better dates", app);
   const later =
     !planDay &&
@@ -292,6 +291,12 @@ export function planPanel(/** @type {App} */ app) {
     trades.length > 0 && [
       !isTrade && h("h3", {}, "Trade dates"),
       swap && h("p", { class: "soft" }, `${describeAlone(swap.alone)}. Trading does.`),
+      tradeSaves > 0 &&
+        h(
+          "p",
+          { class: "soft" },
+          `Without a trade, a plan with as many tests would leave ${plural(tradeSaves, "more overloaded day")}.`,
+        ),
       h("ul", { class: "moves" }, trades),
     ],
     singles.length > 0 && [trades.length > 0 && h("h3", {}, "Move one test"), h("ul", { class: "moves" }, singles)],

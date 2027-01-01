@@ -233,7 +233,7 @@ const WORK_FOR_RESTARTS = 60000; // students times tests. A bigger school gets f
 /**
  * @param {School} school
  * @param {{ month: string, today: string, skip?: string[], voted?: Step[], unwanted?: Set<string> }} options
- * @returns {{ swap: Swap | null, steps: Step[] }}
+ * @returns {{ swap: Swap | null, steps: Step[], tradeSaves: number }} tradeSaves: how many more days a plan without the swap leaves
  */
 export function planMonth(school, { month, today, skip = [], voted = [], unwanted = new Set() }) {
   const picks = stepsToKeep(school, voted, { month, today, skip });
@@ -251,10 +251,11 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
     return { swap: steps.includes(first) ? swap : null, steps, left };
   };
   const swap = room < 2 ? null : findSwap(start, { month, today, skip: taken, unwanted });
-  const plans = [planFrom(null), ...(swap ? [planFrom(swap)] : [])];
+  const single = planFrom(null);
+  const plans = [single, ...(swap ? [planFrom(swap)] : [])];
   const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
-  return { swap: best.swap, steps: best.steps };
+  return { swap: best.swap, steps: best.steps, tradeSaves: single.left - best.left };
 }
 
 /** @typedef {{ moves: Move[], steps: Step[], left: number }} Finished a plan in order, and the overloaded days it leaves */

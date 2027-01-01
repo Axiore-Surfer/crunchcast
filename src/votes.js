@@ -5,7 +5,7 @@
 //    takes that problem away.
 
 import { crunchReport } from "./load.js";
-import { planMonth, stepKey } from "./plan.js";
+import { moveKey, planMonth, stepKey } from "./plan.js";
 import { offeredDays, votesFor } from "./requests.js";
 import { applyStep, newlyOverloaded, pointsByStudent } from "./suggest.js";
 
@@ -36,6 +36,12 @@ export function countVotes(school, today) {
   };
 }
 
+// Is all of this change somewhere in the plan? It can also be one half of a trade.
+export function includesChange(/** @type {Step[]} */ steps, /** @type {Step} */ change) {
+  const moves = new Set(steps.flat().map(({ ids, to }) => moveKey(ids, to)));
+  return change.every(({ ids, to }) => moves.has(moveKey(ids, to)));
+}
+
 // The changes in a plan that students objected to. isSolved says that the other steps take the
 // problem away: nobody that change would overload on its own gets a new overloaded day.
 /**
@@ -46,8 +52,7 @@ export function countVotes(school, today) {
  * @returns {(Objection & { isSolved: boolean })[]}
  */
 export function objectionsIn(school, steps, refused) {
-  const keys = new Set(steps.map(stepKey));
-  const used = refused.filter(({ offer }) => keys.has(stepKey(offer.step)));
+  const used = refused.filter(({ offer }) => includesChange(steps, offer.step));
   if (used.length === 0) return [];
   const everyone = pointsByStudent(school);
   const hurt = newlyOverloaded(school, steps.flat(), everyone);
@@ -81,11 +86,13 @@ export function planWithVotes(school, { month, today, skip, withVotes }) {
 
   const stillHurts = (/** @type {Step[]} */ steps) =>
     objectionsIn(school, steps, refused).filter(({ isSolved }) => !isSolved);
-  const unwanted = new Set();
-  const planAgain = () => planMonth(school, { month, today, skip, voted, unwanted });
+  /** @type {Set<string>} */
+  const unwanted = new Set(); // moves, because a change can come back as part of a trade
+  const isFine = (/** @type {Step} */ step) => !step.some(({ ids, to }) => unwanted.has(moveKey(ids, to)));
+  const planAgain = () => planMonth(school, { month, today, skip, voted: voted.filter(isFine), unwanted });
   let following = planAgain();
   for (let broken = stillHurts(following.steps); broken.length > 0; broken = stillHurts(following.steps)) {
-    for (const { offer } of broken) unwanted.add(stepKey(offer.step));
+    for (const { ids, to } of broken.flatMap(({ offer }) => offer.step)) unwanted.add(moveKey(ids, to));
     following = planAgain();
   }
 
@@ -96,6 +103,7 @@ export function planWithVotes(school, { month, today, skip, withVotes }) {
   });
   return {
     ...(withVotes ? following : ignoring),
+    tradeSaves: ignoring.tradeSaves,
     choices: { following: resultOf(following), ignoring: resultOf(ignoring) },
   };
 }

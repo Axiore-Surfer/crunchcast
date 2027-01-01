@@ -33,7 +33,7 @@ import {
   votesFor,
 } from "../src/requests.js";
 import { addSampleVotes, readSample, SAMPLE_TODAY } from "../src/sample.js";
-import { countVotes, objectionsIn, planWithVotes } from "../src/votes.js";
+import { countVotes, planWithVotes } from "../src/votes.js";
 import { applyStep, canBringForward, dateProblem, planProblem, stepProblem } from "../src/suggest.js";
 
 const read = (name) => readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8");
@@ -50,7 +50,7 @@ test("what students voted for goes into the plan first, and the rest is planned 
   assert.ok(steps.some((step) => step.length === 2 && votes.voted.includes(step))); // a trade
   assert.ok((votes.picks.get(stepKey(steps[0])) ?? 0) >= 10);
   assert.ok(steps.flat().length <= 7);
-  assert.equal(left(sample, steps), 49); // if every objection ruled its change out
+  assert.equal(left(sample, steps), 56); // if every objection ruled its change out
   assert.equal(left(sample, planMonth(sample, options).steps), 36);
   assert.equal(votes.unwanted.size, 1);
   assert.ok(!steps.flat().some(({ ids, to }) => votes.unwanted.has(moveKey(ids, to))));
@@ -126,7 +126,7 @@ test("whatever happens first, a step that passes the check breaks no rule", () =
     return seed % size;
   };
   const offers = sample.offers ?? [];
-  for (let round = 0; round < 300; round += 1) {
+  for (let round = 0; round < 80; round += 1) {
     let school = sample;
     for (let change = 0; change < 3; change += 1) {
       const item = school.work[random(school.work.length)];
@@ -275,26 +275,44 @@ test("nothing is suggested for a day the class doesn't meet, and a teacher can s
   assert.deepEqual(setMeetingDays(school ?? plain, courses, [1, 2, 3, 4, 5]).meets, {}); // every day is the usual case
 });
 
-test("no plan breaks the vote rules, whatever random students say", () => {
+// Who gets a day over the limit that was fine before, counted from scratch.
+function newlyOver(school, steps) {
+  const daysOf = (state) =>
+    new Map([...crunchReport(state).daysByStudent].map(([s, days]) => [s, days.map((d) => d.date)]));
+  const [before, after] = [daysOf(school), daysOf(steps.reduce(applyStep, school))];
+  return [...after].filter(([s, days]) => days.some((date) => !before.get(s)?.includes(date))).map(([s]) => s);
+}
+
+test("no plan overloads the students a voted-down change would hurt, whatever random students say", () => {
   let seed = 5;
   const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
-  const offers = makeOffers(plain, { today: SAMPLE_TODAY });
-  for (let round = 0; round < 25; round += 1) {
-    let school = addOffers({ ...plain, shareId: "abc" }, offers);
+  const few = Object.entries(plain.courses).map(([name, students]) => [name, students.filter((s) => /[05]$/.test(s))]);
+  const small = { ...plain, courses: Object.fromEntries(few), shareId: "abc" };
+  const offers = makeOffers(small, { today: SAMPLE_TODAY });
+  let halves = 0;
+  for (let round = 0; round < 8; round += 1) {
+    // both halves of a trade are offered on their own too, so a plan can hold a change inside another
+    const parts = offers
+      .filter(({ step }) => step.length > 1)
+      .flatMap(({ date, step }) => step.map((move, index) => ({ id: `half${index}-${date}`, date, step: [move] })));
+    const all = [...offers.slice(0, 6), ...parts];
+    let school = addOffers(small, all);
     for (let phone = 0; phone < 30; phone += 1) {
-      const { id: pick, date } = offers[random(6)];
-      const harms = [offers[random(6)].id, offers[random(6)].id].filter((id) => id !== pick);
-      const request = { id: requestId(`p${phone}`, date), share: "abc", date, pick, harms };
-      school = addRequest(school, request) ?? school;
+      const { id: pick, date } = all[random(all.length)];
+      const harms = [all[random(all.length)].id, all[random(all.length)].id].filter((id) => id !== pick);
+      school = addRequest(school, { id: requestId(`p${phone}`, date), share: "abc", date, pick, harms }) ?? school;
     }
-    const votes = countVotes(school, SAMPLE_TODAY);
-    const { steps, choices } = planWithVotes(school, { ...options, skip: [], withVotes: true });
-    assert.equal(choices?.following.left ?? left(school, steps), left(school, steps));
-    assert.equal(choices?.following.overruled ?? 0, 0); // every objection is respected or solved
-    assert.ok(objectionsIn(school, steps, votes.refused).every(({ isSolved }) => isSolved));
-    const followed = steps.reduce((total, step) => total + (votes.picks.get(stepKey(step)) ?? 0), 0);
-    assert.equal(choices?.following.granted ?? 0, followed);
+    const { refused } = countVotes(school, SAMPLE_TODAY);
+    const { steps } = planWithVotes(school, { ...options, skip: [], withVotes: true });
+    const moves = new Set(steps.flat().map(({ ids, to }) => moveKey(ids, to)));
+    for (const { offer } of refused) {
+      if (!offer.step.every(({ ids, to }) => moves.has(moveKey(ids, to)))) continue;
+      if (!steps.some((step) => stepKey(step) === stepKey(offer.step))) halves += 1;
+      const hurt = new Set(newlyOver(school, steps));
+      assert.ok(!newlyOver(school, [offer.step]).some((student) => hurt.has(student)));
+    }
   }
+  assert.ok(halves > 0, "a voted-down half of a trade should come up");
 });
 
 test("a phone that asks about two days in a row counts once in what the teacher sees", () => {

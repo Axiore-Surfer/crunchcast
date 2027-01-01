@@ -71,7 +71,7 @@
 
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
  * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult } | null, planDay: string | null, picks: Map<string, number>,
- *   isTrade: boolean, counted: boolean, left?: number[] }} Plan */
+ *   isTrade: boolean, counted: boolean, tradeSaves?: number, left?: number[] }} Plan */
 
 /** Everything the page can read and do, as app.js makes it. "ids" always name the work that is meant.
  * @typedef {{

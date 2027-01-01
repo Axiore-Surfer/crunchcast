@@ -15,7 +15,7 @@ export const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027,
 // The days some of them asked about, and how many did.
 const ASKED_ABOUT = [
   { date: "2027-02-11", voters: 14 },
-  { date: "2027-02-10", voters: 14 },
+  { date: "2027-02-05", voters: 9 },
   { date: "2027-02-26", voters: 9 },
 ];
 
