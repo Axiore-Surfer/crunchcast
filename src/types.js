@@ -10,7 +10,7 @@
 
 /** Everything that is saved. Courses are class lists: a class name and its student codes.
  * @typedef {{ courses: Record<string, string[]>, work: Work[], closedDays: string[], settings: Settings,
- *   asks?: Ask[], requests?: { id: string, date: string }[], shareId?: string, skipped?: string[], isSample?: boolean }} School */
+ *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], isSample?: boolean }} School */
 
 /** One test moving, for all the classes that take it.
  * @typedef {{ ids: string[], from: string, to: string }} Move */
@@ -30,6 +30,13 @@
 
 /** A question for a teacher, and their answer once it arrives.
  * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, swap: string | null,
- *   dates: string[], together: boolean, wanted: number, reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
+ *   dates: string[], together: boolean, wanted: number, picked?: number, type?: WorkType, reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
+
+/** A change students can vote for, to make one day lighter.
+ * @typedef {{ id: string, date: string, step: Step }} Offer */
+
+/** A student asking for a lighter day. "pick" is the offer they chose, and "harms" are offers
+ * that would give them another overloaded day.
+ * @typedef {{ id: string, date: string, pick?: string, harms?: string[] }} Request */
 
 export {};

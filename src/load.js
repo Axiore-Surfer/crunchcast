@@ -94,11 +94,11 @@ export function subjectOf(course) {
   return course.replace(/[\s-]+([a-z]?\d+[a-z]?|[a-z])$/i, "");
 }
 
-// Classes that could sit the very same test. "English 7" and "English 8" are two grades,
-// so they never do, but "Math 7A" and "Math 7B" might.
-export function yearGroupOf(course) {
-  const grade = course.match(/[\s-](6|7|8|9|10|11|12)[a-z]?$/i)?.[1];
-  return grade ? `${subjectOf(course)} ${grade}` : subjectOf(course);
+// The course without its section, for classes that could sit the very same test: "Math 7A"
+// and "Math 7B" are both "Math 7". A number on its own means another course or grade, so
+// "Algebra 1" and "Algebra 2" stay apart, and so do "English 7" and "English 8".
+export function withoutSection(course) {
+  return course.match(/^(.*\d)[\s-]?[a-z]$/i)?.[1] ?? course.match(/^(.*\d)-\d+$/)?.[1] ?? course.match(/^(.*\S)[\s-]+[a-z]$/i)?.[1] ?? course;
 }
 
 // The same test for several classes on one day is one group, and moves together.
@@ -112,7 +112,7 @@ export function yearGroupOf(course) {
 export function groupWork(work, courses) {
   const groups = [];
   for (const item of work) {
-    const key = JSON.stringify([item.title, item.type, item.date, yearGroupOf(item.course)]);
+    const key = JSON.stringify([item.title, item.type, item.date, withoutSection(item.course)]);
     const students = courses[item.course] ?? [];
     const group = groups.find((other) => other.key === key && !students.some((student) => other.students.has(student)));
     if (group) {
@@ -123,12 +123,19 @@ export function groupWork(work, courses) {
   return groups.map((group) => group.items);
 }
 
-// The whole school at once.
+// The whole school at once. A school object is never changed, only replaced, so the answer
+// can be kept and given again.
+const reports = new WeakMap();
 /**
  * @param {School} school
  * @returns {{ studentsByDay: Map<string, string[]>, daysByStudent: Map<string, { date: string, load: number, work: Work[] }[]>, total: number }}
  */
 export function crunchReport(school) {
+  if (!reports.has(school)) reports.set(school, countEverything(school));
+  return reports.get(school);
+}
+
+function countEverything(school) {
   const studentsByDay = new Map(); // date -> students in a crunch that day
   const daysByStudent = new Map(); // student -> their crunch days (only if they have any)
   let total = 0;
