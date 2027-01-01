@@ -64,6 +64,7 @@ export function askingActions(app, store, page) {
         return page.tell("That isn't an answer or a request from CrunchCast. Paste the whole message.");
       let { school } = app;
       let added = 0;
+      const known = new Set((school.requests ?? []).map((request) => JSON.stringify(request)));
       const refused = []; // why a student's own idea can't be done
       for (const message of messages) {
         const next = message.type === "request" ? addRequest(school, message, app.today) : addAnswer(school, message);
@@ -81,7 +82,9 @@ export function askingActions(app, store, page) {
       const what =
         messages.length === 1
           ? messages[0].type === "request"
-            ? "Request added."
+            ? school.requests?.every((request) => known.has(JSON.stringify(request)))
+              ? "That request was already here."
+              : "Request added."
             : "Answer added."
           : `${plural(added, "message")} added.`;
       const others = strange ? [`${strange} belonged to a different school or browser.`] : [];

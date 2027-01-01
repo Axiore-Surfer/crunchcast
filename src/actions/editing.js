@@ -33,6 +33,7 @@ export function editingActions(app, store, page) {
       return app.changeAndTell({ ...moved, work }, `${items[0].title} moved to ${formatDate(date)}`);
     },
 
+    sayLocked: () => page.tell("This date is locked. Select the test to unlock it."),
     startDrag(/** @type {string[]} */ ids) {
       // wait a moment: changing the page during dragstart cancels the drag
       setTimeout(() =>

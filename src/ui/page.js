@@ -3,11 +3,11 @@
 import { askedIds, askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
-import { findSwap } from "../plan.js";
+import { findSwap, planMoves } from "../plan.js";
 import { countStudents } from "../requests.js";
 import { votesForStep } from "../votes.js";
 import { studentsOverWeek } from "../weeks.js";
-import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
+import { nearbyDates, rateStep, suggestDates, tryDates } from "../suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, h } from "./dom.js";
 import { describeChange, plural } from "../words.js";
@@ -55,6 +55,19 @@ function bestTrade(/** @type {App} */ app) {
   return found.get(month);
 }
 
+// The one move that does the most this month.
+const singles = new WeakMap();
+function bestSingle(/** @type {App} */ { school, today, view: { month } }) {
+  if (!singles.has(school)) singles.set(school, new Map());
+  const found = singles.get(school);
+  if (!found.has(month)) {
+    const [move] = planMoves(school, { month, today, maxMoves: 1, skip: askedIds(school) });
+    const title = move && school.work.find((item) => item.id === move.ids[0])?.title;
+    found.set(month, move ? { title, to: move.to, change: rateStep(school, [move]).change } : { change: 0 });
+  }
+  return found.get(month);
+}
+
 function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
   const inMonth = [...report.studentsByDay].filter(([date]) => monthOf(date) === app.view.month);
   const students = new Set(inMonth.flatMap(([, list]) => list)).size;
@@ -99,6 +112,7 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
   const wanted = swap ? votesForStep(app.school, swap.step, app.today) : 0;
   $("#trade").hidden = !swap;
   if (swap) {
+    const single = bestSingle(app);
     const [first, second] = swap.step
       .map((/** @type {Move} */ move) => app.school.work.filter((item) => move.ids.includes(item.id)))
       .map((/** @type {Work[]} */ items) => `${items[0].title} (${classNames(items)})`);
@@ -109,6 +123,9 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
         {},
         `${first} and ${second} swap days.${wanted > 0 ? ` ${plural(wanted, "student")} voted for it.` : ""}`,
       ),
+      // A trade needs two teachers, so say so when one could do more.
+      single.change <= swap.change &&
+        h("span", {}, `One move alone: ${single.title} to ${formatDate(single.to)}, ${describeChange(single.change)}.`),
     );
     $("#trade").onclick = () => app.planTrade(swap);
   }

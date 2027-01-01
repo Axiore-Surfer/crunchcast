@@ -38,13 +38,17 @@ function workButton(/** @type {Work[]} */ items, /** @type {App} */ app, /** @ty
     {
       class: `work${app.view.workIds?.includes(first.id) ? " selected" : ""}`,
       id: `work-${first.id}`,
-      draggable: fixed ? "false" : "true",
+      draggable: "true",
       title: `${first.title}, ${classes}`,
       onclick: () => app.selectWork(ids),
       ondragstart: (event) => {
+        if (fixed) {
+          event.preventDefault();
+          return app.sayLocked();
+        }
         event.dataTransfer.setData("text/plain", ids.join(","));
         event.dataTransfer.effectAllowed = "move";
-        app.startDrag(ids);
+        return app.startDrag(ids);
       },
       ondragend: () => app.endDrag(),
     },
