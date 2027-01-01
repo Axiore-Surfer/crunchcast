@@ -159,10 +159,18 @@ const studentIn = (/** @type {string[]} */ cells, /** @type {Layout} */ { column
 
 // "Math 8" in section "A" is "Math 8 A", and "Biology" in period 6 is "Biology (6)", because
 // "Biology 6" could be another grade. Some lists repeat the section in the name already.
-function courseIn(/** @type {string[]} */ cells, /** @type {Layout} */ { columns, section }) {
+function courseIn(/** @type {string[]} */ cells, /** @type {Layout} */ layout) {
+  const course = cells[layout.columns.course] ?? "";
+  const extra = cellAt(cells, layout.section);
+  return !course || !extra || nameKey(course).endsWith(nameKey(extra)) ? course : sectionIn(cells, layout);
+}
+
+// Always with the section, for a course that has several. Then "Algebra 2" in period 2 is one of
+// them, and the 2 in its name is the grade.
+function sectionIn(/** @type {string[]} */ cells, /** @type {Layout} */ { columns, section }) {
   const course = cells[columns.course] ?? "";
   const extra = cellAt(cells, section);
-  if (!course || !extra || nameKey(course).endsWith(nameKey(extra))) return course;
+  if (!extra) return course;
   return /^[a-z]$/i.test(extra) ? `${course} ${extra}` : `${course} (${extra})`;
 }
 
@@ -478,8 +486,8 @@ function findClasses(
         .find(Boolean);
   const sections = all ? sectionsOf(all, [...courseNames.values()]) : [];
   if (sections.length > 0) return sections;
-  const joined = findCourses(courseIn(cells, layout).toLowerCase(), courseNames);
-  return joined.length > 0 ? joined : findCourses(course, courseNames);
+  const names = [sectionIn(cells, layout).toLowerCase(), courseIn(cells, layout).toLowerCase(), course];
+  return names.map((name) => findCourses(name, courseNames)).find((found) => found.length > 0) ?? [];
 }
 
 // "Math 7A, Art" in one cell is two classes if the list has one row per student and most rows look
@@ -515,7 +523,7 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
         return studentNames.get(codeKey(code));
       });
     const courses = split.has(nameKey(cells[courseColumn] ?? ""))
-      ? [courseIn(cells, layout)]
+      ? [sectionIn(cells, layout)]
       : cells
           .filter((_, column) => isClassColumn(column))
           .flatMap((cell) => (isListed ? cell.split(CLASS_SEPARATOR) : [cell]))

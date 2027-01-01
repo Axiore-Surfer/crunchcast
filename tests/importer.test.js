@@ -669,3 +669,23 @@ test("a heading that would count as a student is noticed", () => {
   const { courses } = importClassLists(wide, guessLayout(wide, CLASS_LIST_FIELDS));
   assert.deepEqual(courses, { Math: ["Ana", "Ben"], Art: ["Ana", "Ben"] });
 });
+
+test("a grade in a course name isn't taken for its period", () => {
+  const rows = [
+    ["Student", "Course", "Period"],
+    ...["1", "2", "3"].flatMap((p) => [`S${p}a`, `S${p}b`].map((s) => [s, "Alg 2", p])),
+  ];
+  const { courses } = importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS));
+  assert.deepEqual(Object.keys(courses), ["Alg 2 (1)", "Alg 2 (2)", "Alg 2 (3)"]);
+  const tests = [
+    ["Class", "Period", "Title", "Type", "Date"],
+    ["Alg 2", "2", "Ratios", "test", "2027-02-10"],
+    ["Alg 2", "", "Graphs", "test", "2027-02-11"],
+  ];
+  const { work, unknownClasses } = importWork(tests, guessLayout(tests, WORK_FIELDS), courses, { now: "2027-01-20" });
+  assert.deepEqual(
+    work.map(({ course }) => course),
+    ["Alg 2 (2)"],
+  );
+  assert.deepEqual(unknownClasses, ["alg 2"]); // without a period, a person says which
+});
