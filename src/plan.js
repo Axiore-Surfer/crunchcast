@@ -1,7 +1,7 @@
 // Plans: which moves and swaps to ask for, out of everything suggest.js can try.
 
 import { addDays, daysBetween, monthOf } from "./dates.js";
-import { crunchReport, groupWork } from "./load.js";
+import { allStudents, crunchReport, groupWork } from "./load.js";
 import {
   applyStep,
   canBringForward,
@@ -21,6 +21,7 @@ import {
   shift,
   tallyOf,
 } from "./suggest.js";
+import { isUnsure } from "./holidays.js";
 import { weekChange } from "./weeks.js";
 
 /** @typedef {import("./types.js").Effect} Effect */
@@ -195,6 +196,7 @@ export function findSwap(
       const [sooner, later] = [a, b].sort();
       if (notEarlier.has(later) || !canBringForward(school, later, sooner, today)) continue; // one half always comes forward
       if (classWithoutLesson(school, first, b) || classWithoutLesson(school, second, a)) continue;
+      if (isUnsure(school, a) || isUnsure(school, b)) continue;
       const { change } = rateMoves(
         school,
         [
@@ -223,6 +225,8 @@ export function findSwap(
 // ---- Whole plans ----
 
 const MOST_TESTS = 7; // every test that moves means asking a teacher
+const MOST_RESTARTS = 7;
+const WORK_FOR_RESTARTS = 60000; // students times tests. A bigger school gets fewer, so nobody waits long
 
 // A plan for the month, up to seven tests. What students voted for goes in first, as long as it
 // still helps. The rest is planned around it, twice: with single moves only, and starting with
@@ -233,7 +237,7 @@ const MOST_TESTS = 7; // every test that moves means asking a teacher
 /**
  * @param {School} school
  * @param {{ month: string, today: string, skip?: string[], voted?: Step[], unwanted?: Set<string>, notEarlier?: Set<string> }} options
- * @returns {{ swap: { step: Step, change: number, alone: number[] } | null, steps: Step[] }}
+ * @returns {{ swap: Swap | null, steps: Step[] }}
  */
 export function planMonth(
   school,
@@ -245,12 +249,12 @@ export function planMonth(
   const taken = [...skip, ...idsOf(picks.flat())];
   const planFrom = (/** @type {Swap | null} */ swap) => {
     const first = swap?.step ?? [];
-    const begun = applyStep(start, first);
     const options = { month, today, unwanted, notEarlier, skip: [...taken, ...idsOf(first)] };
-    const greedy = planMoves(begun, { ...options, maxMoves: room - first.length });
-    const moves = improve(begun, greedy, options);
-    const steps = inOrder(school, picks, [...(swap ? [first] : []), ...moves.map((move) => [move])]);
-    const left = crunchReport(steps.reduce(applyStep, school)).total;
+    const finish = (/** @type {Move[]} */ moves) => {
+      const steps = inOrder(school, picks, [...(swap ? [first] : []), ...moves.map((move) => [move])]);
+      return { moves, steps, left: crunchReport(steps.reduce(applyStep, school)).total };
+    };
+    const { steps, left } = searchMoves(applyStep(start, first), { ...options, maxMoves: room - first.length }, finish);
     return { swap: steps.includes(first) ? swap : null, steps, left };
   };
   const swap = room < 2 ? null : findSwap(start, { month, today, skip: taken, unwanted, notEarlier });
@@ -258,6 +262,35 @@ export function planMonth(
   const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
   return { swap: best.swap, steps: best.steps };
+}
+
+/** @typedef {{ moves: Move[], steps: Step[], left: number }} Finished a plan in order, and the overloaded days it leaves */
+/** @typedef {{ month: string, today: string, skip: string[], unwanted: Set<string>, notEarlier: Set<string>, maxMoves: number }} SearchOptions */
+
+// Always taking the best next move can lead to a dead end. So this starts again a few times, each
+// time without one of the moves it took first, and keeps the best plan of all. "finish" puts a
+// list of moves in order and counts what they leave.
+/**
+ * @param {School} school
+ * @param {SearchOptions} options
+ * @param {(moves: Move[]) => Finished} finish
+ * @returns {Finished}
+ */
+function searchMoves(school, options, finish) {
+  const without = (/** @type {Move} */ { ids, to }) => new Set([...options.unwanted, moveKey(ids, to)]);
+  const first = planMoves(school, options);
+  const restarts = Math.min(
+    MOST_RESTARTS,
+    Math.floor(WORK_FOR_RESTARTS / (allStudents(school).length * school.work.length)),
+  );
+  let best = improve(school, finish(first), options, finish);
+  for (const move of first.slice(0, restarts)) {
+    if (best.left === 0) break;
+    const others = { ...options, unwanted: without(move) };
+    const next = improve(school, finish(planMoves(school, others)), others, finish);
+    if (next.left < best.left) best = next;
+  }
+  return best;
 }
 
 // A test on a no-school day has to move whatever happens, so it comes before everything. Then
@@ -321,30 +354,26 @@ function bestFirst(school, steps) {
 
 const idsOf = (/** @type {Step} */ step) => step.flatMap((move) => move.ids);
 
-// Goes over a finished plan again. It takes each move out and looks for a better one to put
-// in its place, now that the others are known, until nothing gets better.
+// Goes over a finished plan again. It takes each move out and fills the gap with something else,
+// now that the other moves are known, until nothing gets better.
 /**
  * @param {School} school
- * @param {Move[]} moves
- * @param {{ month: string, today: string, skip: string[], unwanted: Set<string>, notEarlier: Set<string> }} options
+ * @param {Finished} plan
+ * @param {SearchOptions} options
+ * @param {(moves: Move[]) => Finished} finish
+ * @returns {Finished}
  */
-function improve(school, moves, { month, today, skip, unwanted, notEarlier }) {
-  let plan = moves;
-  let left = crunchReport(applyStep(school, plan)).total;
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const move of plan) {
-      const others = plan.filter((other) => other !== move);
-      const without = applyStep(school, others);
-      const options = { month, today, unwanted, notEarlier, skip: [...skip, ...idsOf(others)] };
-      const [better] = planMoves(without, { ...options, maxMoves: 1 });
-      const total = better ? crunchReport(applyStep(without, [better])).total : Infinity;
-      if (total >= left || weekChange(school, [...others, better]) > Math.max(0, weekChange(school, plan))) continue;
-      plan = [...others, better];
-      left = total;
-      changed = true;
-      break; // start again with the new plan
-    }
+function improve(school, plan, options, finish) {
+  for (const move of plan.moves) {
+    const others = plan.moves.filter((other) => other !== move);
+    const more = planMoves(applyStep(school, others), {
+      ...options,
+      skip: [...options.skip, ...idsOf(others)],
+      unwanted: new Set([...options.unwanted, moveKey(move.ids, move.to)]),
+      maxMoves: options.maxMoves - others.length,
+    });
+    const next = finish([...others, ...more]);
+    if (next.left < plan.left) return improve(school, next, options, finish); // go over the new plan
   }
   return plan;
 }

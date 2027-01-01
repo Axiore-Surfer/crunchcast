@@ -12,13 +12,11 @@ import {
   guessLayout,
   importClassLists,
   importWork,
-  readGrid,
-  readTicks,
   sectionsOf,
   SKIP,
-  unstackClasses,
   WORK_FIELDS,
 } from "../src/importer.js";
+import { readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
 import { importDays } from "../src/read-dates.js";
 
 const NOW = "2026-12-31"; // fixed, so the tests still pass next year

@@ -13,10 +13,11 @@
 import { EVERYONE, subjectOf, withEveryone } from "./load.js";
 import { cleanDate, numberDate, readDate } from "./read-dates.js";
 import { toCsv } from "./csv.js";
+import { readMeets } from "./timetable.js";
 import { daysBetween, isWeekend, today } from "./dates.js";
 
 /** How to read a table, as explained above.
- * @typedef {{ headerRow: number, columns: Record<string, number>, section?: number, wide?: boolean, classColumns?: number[], lastName?: number }} Layout */
+ * @typedef {{ headerRow: number, columns: Record<string, number>, section?: number, meets?: number, fill?: boolean, wide?: boolean, classColumns?: number[], lastName?: number }} Layout */
 /** What a table needs: each field with the headings we recognise.
  * @typedef {Record<string, string[]>} Fields */
 /** @typedef {Map<string, string>} CourseNames how a class is written -> its name */
@@ -69,8 +70,13 @@ const TYPE_WORDS = [
   ["project", /\b(project|essay|presentation|lab|report|paper|performance task)s?\b/g],
   ["test", /\b(test|exam|examination|midterm|final|assessment|benchmark)s?\b/g],
 ];
-const SECTION_HEADINGS = ["section", "class section", "sec", "period", "class period", "per", "block", "hour", "group"];
-const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
+// "Section", "Pd", "Class Period(s)", "Sec. Number" and other ways to say which group of a course it is.
+const SECTION_HEADING =
+  /^((class|course|student|meeting) )?(section|sect?|period|per|p[dr]|prd|block|blk|hour|hr|mod|group|slot)s?( (number|num|no|id|code|name))?$/;
+// Columns that say on which days a class meets.
+const MEETS_HEADING =
+  /^((class|meeting|lesson) )?(meets|days?|days met|meeting pattern|pattern|rotation|cycle|cycle days?|a b( days?)?)( on)?$/;
+export const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
 
 const OTHER_HEADINGS = [
   "first name",
@@ -88,19 +94,16 @@ const OTHER_HEADINGS = [
 // Columns that describe a student, so they never hold a class.
 const ABOUT_STUDENTS =
   /^(name|.*\bname|surname|.*e-?mail|grade( level)?|year|age|gender|sex|birth.*|dob|homeroom|advisor|advisory|counsell?or|teacher|phone|notes?|status|house|form|tutor.*|parent.*|id|.*\b(id|number|code))$/;
-const TICK = /^(x|✓|✔|1|y|yes|true)$/i;
-const NO_TICK = /^(|-|0|n|no|false)$/i;
 
 // "Section_Number", "Sec #" and "Student Last Name" are ways to write "section" and "last name".
 function headingKey(/** @type {string} */ cell) {
   return cell
     .toLowerCase()
-    .replace(/[_#.:]+/g, " ")
+    .replace(/\(s\)/g, "s")
+    .replace(/[_#.:/]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
-const isSection = (/** @type {string} */ heading) =>
-  SECTION_HEADINGS.includes(heading.replace(/ (number|num|no|id|code|name)$/, ""));
 
 // Headings we don't know still give themselves away: they are a common heading word,
 // or they sit above student codes or dates but have no number in them.
@@ -121,7 +124,7 @@ function looksLikeHeadings(/** @type {string[][]} */ [first = [], ...others], /*
  * @param {Fields} fields
  * @returns {Layout}
  */
-function readHeadings(headerRow, row, fields) {
+export function readHeadings(headerRow, row, fields) {
   const cells = row.map(headingKey);
   const columns = Object.fromEntries(
     Object.entries(fields).map(([field, names]) => [
@@ -141,8 +144,8 @@ function readHeadings(headerRow, row, fields) {
   // Two students can share a last name, so both parts are used, unless there is a code.
   const names = columns.student === -1 && first !== -1 && last !== -1 ? { lastName: last } : {};
   if (names.lastName !== undefined) columns.student = first;
-  const section = cells.findIndex(isSection);
-  return section === -1 || columns.course === -1 || section === columns.course
+  const section = cells.findIndex((cell, index) => SECTION_HEADING.test(cell) && index !== columns.course);
+  return section === -1 || columns.course === -1
     ? { headerRow, ...names, columns }
     : { headerRow, ...names, section, columns };
 }
@@ -171,13 +174,30 @@ export function guessLayout(/** @type {string[][]} */ rows, /** @type {Fields} *
     Object.values(columns).filter((position) => position !== -1).length;
   // Below the first row, one matching word could be a coincidence, so ask for two.
   const found = options.find((option) => known(option) >= (option.headerRow === 0 ? 1 : 2));
-  if (found) return "student" in fields && found.columns.course === -1 ? withSubjects(rows, found) : found;
+  if (found && !("student" in fields)) return found;
+  if (found) return withDetails(rows, found.columns.course === -1 ? withSubjects(rows, found) : found);
   if (looksLikeHeadings(rows, fields)) return options[0];
   return { headerRow: -1, columns: columnsInOrder(rows, fields) };
 }
 
+const MANY_BLANKS = 0.2;
+
+// Two more things a class list can show: a column with the days a class meets, and merged cells.
+function withDetails(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
+  const below = dataRows(rows, layout).map(({ cells }) => cells);
+  const meets = rows[layout.headerRow].findIndex(
+    (heading, column) =>
+      MEETS_HEADING.test(headingKey(heading)) &&
+      below.some((cells) => cells[column]) &&
+      below.every((cells) => readMeets(cells[column] ?? "") !== null),
+  );
+  const blanks = countBlanks(rows, layout);
+  const fill = blanks > 1 && blanks > below.length * MANY_BLANKS; // one on its own is a mistake
+  return { ...layout, ...(meets !== -1 && !layout.wide && { meets }), ...(fill && { fill }) };
+}
+
 // The columns that could hold classes: everything with a heading that isn't about the student.
-function possibleClasses(/** @type {string[]} */ headings, /** @type {number} */ student) {
+export function possibleClasses(/** @type {string[]} */ headings, /** @type {number} */ student) {
   return [...headings.keys()].filter(
     (index) => index !== student && headings[index] && !ABOUT_STUDENTS.test(headingKey(headings[index])),
   );
@@ -199,105 +219,68 @@ function withSubjects(/** @type {string[][]} */ rows, /** @type {Layout} */ layo
   return { ...layout, wide: true, classColumns, columns: { ...layout.columns, course: classColumns[0] } };
 }
 
-// A table with a tick for every class a student takes: "Student, Math 7A, Art 7" over "S001, x, ".
-// It becomes the usual two columns. Any other table is left alone.
-export function readTicks(/** @type {string[][]} */ rows) {
-  const headerRow = rows.slice(0, ROWS_TO_SEARCH).findIndex((row) => row.filter(Boolean).length > 2);
-  if (headerRow === -1) return rows;
-  const headings = rows[headerRow];
-  const below = rows.slice(headerRow + 1);
-  const { columns } = readHeadings(headerRow, headings, CLASS_LIST_FIELDS);
-  const student = Math.max(columns.student, 0);
-  const classes = possibleClasses(headings, student).filter((index) => {
-    const cells = below.map((row) => row[index] ?? "");
-    return cells.some((cell) => TICK.test(cell)) && cells.every((cell) => TICK.test(cell) || NO_TICK.test(cell));
-  });
-  if (classes.length < 2 || TICK.test(headings[student])) return rows;
-  const pairs = below.flatMap((row) =>
-    classes.filter((index) => TICK.test(row[index] ?? "")).map((index) => [row[student], headings[index]]),
-  );
-  return [["student", "class"], ...pairs];
-}
-
-// Some lists have a column for each class, with its students underneath. The giveaway is
-// a student from the first column who also appears in another one, or the same kind of code in
-// every column, under headings that aren't the usual ones. This turns such a
-// list into the usual two columns, and leaves any other list alone.
-export function unstackClasses(/** @type {string[][]} */ rows) {
-  const [classes = [], ...below] = rows;
-  const { columns } = readHeadings(0, classes, CLASS_LIST_FIELDS);
-  if (columns.student !== -1 || columns.course !== -1) return rows;
-  const firstColumn = new Set(below.map((row) => row[0]).filter(Boolean));
-  const isShared = below.some((row) => row.slice(1).some((cell) => firstColumn.has(cell)));
-  if (classes.filter(Boolean).length < 2 || !(isShared || isAllCodes(classes, below))) return rows;
-  const pairs = below.flatMap((row) => row.map((student, column) => [student, classes[column] ?? ""]));
-  return [["student", "class"], ...pairs.filter(([student]) => student !== "")];
-}
-
-// Codes written the same way in every column, like S001 or 48213, but not in the headings.
-function isAllCodes(/** @type {string[]} */ classes, /** @type {string[][]} */ below) {
-  const shape = (/** @type {string} */ text) => text.replace(/\d+/g, "9").replace(/[a-z]+/gi, "a");
-  const cells = below.flat().filter(Boolean);
-  const shapes = new Set(cells.map(shape));
-  const columns = classes.map((_, index) => below.filter((row) => row[index]).length);
-  return (
-    cells.length > 2 &&
-    shapes.size === 1 &&
-    /9/.test([...shapes][0]) &&
-    columns.every((count) => count > 0) &&
-    !classes.some((heading) => shapes.has(shape(heading)))
-  );
-}
-
 export function columnsInOrder(/** @type {string[][]} */ rows, /** @type {Fields} */ fields) {
   const width = rows[0]?.length ?? 0;
   return Object.fromEntries(Object.keys(fields).map((field, index) => [field, index < width ? index : -1]));
 }
 
-// Some schools keep a grid: a date on every row, a class on every column, and the tests in between.
-// This turns it into the usual list. Any other table is left alone.
-/**
- * @param {string[][]} rows
- * @param {string[]} courses the classes this school has
- * @param {string} [now]
- */
-export function readGrid(rows, courses, now = today()) {
-  const isDate = (/** @type {string} */ cell = "") =>
-    Boolean(numberDate(cleanDate(cell)) ?? readDate(cleanDate(cell), "month", now));
-  const isMostly = (/** @type {string[]} */ cells, /** @type {(cell: string) => boolean} */ matches) => {
-    const filled = cells.filter(Boolean);
-    return filled.length > 0 && filled.filter(matches).length > filled.length / 2;
-  };
-  const names = new Map(courses.map((course) => [nameKey(course), course]));
-  const isClass = (/** @type {string} */ cell) =>
-    findCourses(cell.toLowerCase(), names).length > 0 || sectionsOf(cell, courses).length > 0;
-  const top = rows.findIndex((row) => row.filter(Boolean).length > 1);
-  if (top === -1) return rows;
-  const width = Math.max(...rows.map((row) => row.length));
-  const turned = Array.from({ length: width }, (_, column) => rows.slice(top).map((row) => row[column] ?? ""));
-  for (const [head, ...lines] of [rows.slice(top), turned]) {
-    const classes = head.slice(1);
-    const dates = lines.map((line) => line[0] ?? "");
-    if (classes.filter(Boolean).length < 2 || !isMostly(classes, isClass) || !isMostly(dates, isDate)) continue;
-    const tests = lines.flatMap((line) =>
-      classes.flatMap((name, index) =>
-        (line[index + 1] ?? "")
-          .split(/\s*[;\n]\s*/)
-          .filter((title) => name && title)
-          .map((title) => [title, name, "", line[0] ?? ""]),
-      ),
-    );
-    return [["title", "class", "type", "date"], ...tests];
-  }
-  return rows;
-}
-
-// Gives each usable row as { row, cells }, where row is its number in the spreadsheet.
+// Gives each usable row as { row, cells }, where row is its number in the spreadsheet. With
+// layout.fill, an empty student, class or date means "the same as above", the way it looks when
+// cells were merged.
 function dataRows(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
-  return rows
+  const used = rows
     .map((cells, index) => ({ row: index + 1, cells }))
     .slice(layout.headerRow + 1)
     .filter(({ cells }) => cells.some((cell) => cell !== ""));
+  if (!layout.fill) return used;
+  /** @type {string[]} */
+  let above = [];
+  return used.map(({ row, cells }) => {
+    const filled = [...cells];
+    for (const column of repeatingColumns(layout)) filled[column] ||= above[column] ?? "";
+    above = filled;
+    return { row, cells: filled };
+  });
+}
+
+// The columns that merged cells can leave empty: who, which class and when, but never the title.
+const repeatingColumns = (/** @type {Layout} */ { columns, lastName = -1 }) =>
+  [columns.student ?? -1, lastName, columns.course, columns.date ?? -1].filter((column) => column !== -1);
+
+// How many rows have an empty cell that the row above could fill.
+export function countBlanks(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
+  if (layout.wide) return 0;
+  const [first, ...others] = dataRows(rows, { ...layout, fill: false });
+  const columns = repeatingColumns(layout).filter((column) => first?.cells[column]);
+  const isUseful = (/** @type {string[]} */ cells) =>
+    layout.columns.title === undefined ? columns.some((column) => cells[column]) : cells[layout.columns.title];
+  return others.filter(({ cells }) => isUseful(cells) && columns.some((column) => !cells[column])).length;
+}
+
+// The heading of a column nobody reads that may still matter: it splits a course into groups of
+// students, and the same student has different ones. That is what a period does, whatever it is
+// called. Returns the column, or -1.
+export function findSpareSection(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
+  if (layout.wide || layout.section !== undefined || layout.headerRow === -1) return -1;
+  const taken = [layout.columns.student, layout.columns.course, layout.lastName, layout.meets];
+  const below = dataRows(rows, layout).map(({ cells }) => cells);
+  return rows[layout.headerRow].findIndex((heading, column) => {
+    if (!heading || taken.includes(column)) return false;
+    /** @type {Map<string, Set<string>>} */
+    const byStudent = new Map();
+    /** @type {Map<string, Map<string, number>>} */
+    const byCourse = new Map();
+    for (const cells of below) {
+      const [student, course, value = ""] = [studentIn(cells, layout), cells[layout.columns.course], cells[column]];
+      if (!value) return false; // a period is never empty
+      byStudent.set(student, (byStudent.get(student) ?? new Set()).add(value));
+      const groups = byCourse.get(course) ?? new Map();
+      byCourse.set(course, groups.set(value, (groups.get(value) ?? 0) + 1));
+    }
+    const isShared = (/** @type {Map<string, number>} */ groups) =>
+      [...groups.values()].filter((count) => count > 1).length > 1;
+    return [...byStudent.values()].some((values) => values.size > 1) && [...byCourse.values()].some(isShared);
+  });
 }
 
 // "A1, A2, A3" in one cell is three students, but "Smith, John" is one. Codes have numbers in them.
@@ -310,7 +293,7 @@ function splitStudents(/** @type {string} */ text) {
 }
 
 // Class names are compared like codes, and "U.S. History" is "US History", and period "01" is "1".
-function nameKey(/** @type {string} */ name) {
+export function nameKey(/** @type {string} */ name) {
   return codeKey(name.replace(/(?<!\d)\.|\.(?!\d)/g, "").replace(/(?<![\d.])0+(?=\d)/g, ""));
 }
 
@@ -373,7 +356,7 @@ function coursesWithSections(/** @type {string[][]} */ rows, /** @type {Layout} 
 }
 
 // Finds the classes a cell names: "Math 7A", or "Math 7A, 7B". Returns [] if any is unknown.
-function findCourses(/** @type {string} */ text, /** @type {CourseNames} */ courseNames) {
+export function findCourses(/** @type {string} */ text, /** @type {CourseNames} */ courseNames) {
   const whole = courseNames.get(nameKey(text));
   if (whole) return [whole];
   if (/^(all|everyone|all (classes|students|courses)|(the )?whole school|school[ -]?wide)$/.test(text))
@@ -421,6 +404,8 @@ function splitsClasses(/** @type {string[][]} */ rows, /** @type {Layout} */ lay
 }
 const CLASS_SEPARATOR = /\s*[,;|\n]\s*/;
 
+const EVERY_DAY = 0; // for a row that doesn't say, or says every day
+
 export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layout} */ layout) {
   const { course: courseColumn } = layout.columns;
   const isClassColumn = (/** @type {number} */ column) =>
@@ -431,7 +416,7 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
   const isListed = splitsClasses(rows, layout);
   const problems = [];
   const studentNames = new Map(); // student key -> the first spelling
-  const lists = new Map(); // class key -> { name, students }, keeping the first spelling
+  const lists = new Map(); // class key -> { name, students, days }, keeping the first spelling
   for (const { row, cells } of dataRows(rows, layout)) {
     const typed = studentIn(cells, layout);
     const students = splitStudents(typed)
@@ -452,12 +437,20 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
     }
     for (const course of courses) {
       const key = nameKey(course);
-      if (!lists.has(key)) lists.set(key, { name: course, students: new Set() });
-      students.forEach((student) => lists.get(key).students.add(student)); // a Set ignores repeated rows
+      if (!lists.has(key)) lists.set(key, { name: course, students: new Set(), days: new Set() });
+      const { students: list, days } = lists.get(key);
+      students.forEach((student) => list.add(student)); // a Set ignores repeated rows
+      const meetsOn = readMeets(cellAt(cells, layout.meets)) ?? [];
+      (meetsOn.length > 0 ? meetsOn : [EVERY_DAY]).forEach((day) => days.add(day));
     }
   }
   const courses = Object.fromEntries([...lists.values()].map(({ name, students }) => [name, [...students]]));
-  return { courses, problems, merged };
+  const meets = Object.fromEntries(
+    [...lists.values()]
+      .filter(({ days }) => !days.has(EVERY_DAY))
+      .map(({ name, days }) => [name, [...days].sort((a, b) => a - b)]),
+  );
+  return { courses, problems, merged, meets };
 }
 
 // Is 2/3/2027 in February or March? A number above 12 can only be a day,
@@ -585,13 +578,13 @@ export function importWork(
 // Returns { school, added, moved, repeats, dropped }, where dropped counts work whose class is gone.
 /**
  * @param {import("./types.js").School} old
- * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[], settings?: import("./types.js").Settings }} loaded
+ * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[], settings?: import("./types.js").Settings, meets?: Record<string, number[]>, rotation?: import("./types.js").Rotation | null }} loaded
  * @param {string} stamp
  * @param {{ updateDates?: boolean }} [options]
  */
 export function addToSchool(
   old,
-  { courses, work, closedDays, skipped, settings = old.settings },
+  { courses, work, closedDays, skipped, settings = old.settings, meets, rotation = old.rotation },
   stamp,
   { updateDates = false } = {},
 ) {
@@ -611,6 +604,8 @@ export function addToSchool(
   const school = {
     ...old,
     settings,
+    rotation,
+    ...((old.meets || meets) && { meets: { ...old.meets, ...meets } }),
     courses: withEveryone(courses, all),
     work: all,
     closedDays: [...new Set([...old.closedDays, ...closedDays])],

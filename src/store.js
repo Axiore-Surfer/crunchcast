@@ -3,6 +3,7 @@
 import { keepLinks } from "./asks.js";
 import { isRealDate } from "./dates.js";
 import { DEFAULT_SETTINGS } from "./load.js";
+import { isDayNumber, isRotation } from "./timetable.js";
 
 export const KEY = "crunchcast-school-v1";
 const UNDO_LIMIT = 50;
@@ -101,11 +102,12 @@ export function repair(/** @type {any} */ saved) {
     );
   if (saved.meets) {
     const days = typeof saved.meets === "object" ? Object.entries(saved.meets) : [];
-    const isWeekday = (/** @type {unknown} */ day) => [1, 2, 3, 4, 5].includes(Number(day));
     const isGood = (/** @type {[string, unknown]} */ [course, list]) =>
-      Object.hasOwn(courses, course) && Array.isArray(list) && list.length > 0 && list.every(isWeekday);
+      Object.hasOwn(courses, course) && Array.isArray(list) && list.length > 0 && list.every(isDayNumber);
     school.meets = Object.fromEntries(keep(days, isGood));
   }
+  if (saved.openDays) school.openDays = keep(saved.openDays, isDate);
+  if (saved.rotation && !isRotation(saved.rotation)) delete school.rotation;
   if (saved.skipped) school.skipped = keep(saved.skipped, isText);
   if (saved.told && !(typeof saved.told === "object" && Object.values(saved.told).every(isDate))) delete school.told;
   return { school, lost };

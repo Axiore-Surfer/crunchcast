@@ -3,9 +3,15 @@
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// The search for better dates works with the same few hundred dates millions of times, so what is
+// worked out about a date is kept. That makes a plan for a big school twice as fast.
+/** @type {Map<string, number>} */
+const times = new Map();
 /** @param {string} date */
 function toTime(date) {
-  return Date.parse(date + "T00:00:00Z");
+  const time = times.get(date) ?? Date.parse(date + "T00:00:00Z");
+  times.set(date, time);
+  return time;
 }
 
 /** @param {number} time */
@@ -21,12 +27,18 @@ export function isRealDate(date) {
   return !Number.isNaN(time) && toText(time) === date;
 }
 
+/** @type {Map<number, Map<string, string>>} */
+const daysAdded = new Map(); // count -> (date -> the date that many days later)
 /**
  * @param {string} date
  * @param {number} count
  */
 export function addDays(date, count) {
-  return toText(toTime(date) + count * DAY_MS);
+  const known = daysAdded.get(count) ?? new Map();
+  daysAdded.set(count, known);
+  const answer = known.get(date) ?? toText(toTime(date) + count * DAY_MS);
+  known.set(date, answer);
+  return answer;
 }
 
 /**
@@ -37,15 +49,20 @@ export function daysBetween(from, to) {
   return Math.round((toTime(to) - toTime(from)) / DAY_MS);
 }
 
-/** @param {string} date */
-export function isWeekend(date) {
-  const weekday = new Date(toTime(date)).getUTCDay();
-  return weekday === 0 || weekday === 6;
-}
-
+/** @type {Map<string, number>} */
+const weekdays = new Map();
 // 1 is Monday and 5 is Friday.
 /** @param {string} date */
-export const weekdayOf = (date) => new Date(toTime(date)).getUTCDay();
+export function weekdayOf(date) {
+  const answer = weekdays.get(date) ?? new Date(toTime(date)).getUTCDay();
+  weekdays.set(date, answer);
+  return answer;
+}
+
+/** @param {string} date */
+export function isWeekend(date) {
+  return weekdayOf(date) === 0 || weekdayOf(date) === 6;
+}
 
 /** @type {Record<number, string>} */
 export const WEEKDAYS = { 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday" };

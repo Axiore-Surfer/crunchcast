@@ -1,8 +1,10 @@
 // The sums behind the student page. Everything here runs on the student's own device, with
 // classes that never leave it. Work comes from the shared calendar, in links.js.
 
-import { addDays, schoolDays, weekdayOf } from "./dates.js";
+import { addDays, schoolDays } from "./dates.js";
+import { holidayOn } from "./holidays.js";
 import { crunchDays } from "./load.js";
+import { meetsOn } from "./timetable.js";
 
 /** @typedef {import("./types.js").Settings} Settings */
 /** @typedef {Omit<import("./types.js").Work, "id"> & { test: number | string }} SharedWork */
@@ -57,13 +59,13 @@ export function ownIdeas(work, day, ideas, settings) {
 /**
  * @param {SharedWork[]} work
  * @param {SharedWork} item
- * @param {{ settings: Settings, closedDays: string[], meets?: Record<string, number[]> }} school
+ * @param {{ settings: Settings, closedDays: string[], meets?: Record<string, number[]>, rotation?: import("./types.js").Rotation | null }} school
  * @returns {string[]}
  */
-export function freeDays(work, item, { settings, closedDays, meets = {} }) {
+export function freeDays(work, item, { settings, closedDays, meets, rotation }) {
   const now = crunchDays(work, settings).length;
   return schoolDays(addDays(item.date, 1), addDays(item.date, DAYS_LATER), closedDays)
-    .filter((date) => meets[item.course]?.includes(weekdayOf(date)) ?? true)
+    .filter((date) => !holidayOn(date) && meetsOn({ meets, rotation, closedDays }, item.course, date))
     .filter(
       (date) =>
         crunchDays(

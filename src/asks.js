@@ -14,6 +14,7 @@ import { classNames, groupWork } from "./load.js";
 import { newId } from "./links.js";
 import { stepKey } from "./plan.js";
 import { requestsAbout } from "./requests.js";
+import { isLetterDay } from "./timetable.js";
 import {
   applyStep,
   isBetter,
@@ -169,7 +170,7 @@ export function addAnswer(school, answer) {
   const asked = school.asks?.find((ask) => ask.id === answer.id);
   if (!asked) return null;
   const courses = school.work.filter((item) => asked.ids.includes(item.id)).map((item) => item.course);
-  const { meets } = answer.meets?.length ? setMeetingDays(school, courses, answer.meets) : school;
+  const { meets } = answer.meets?.length ? setMeetingDays(school, courses, answer.meets, "weekdays") : school;
   return {
     ...school,
     ...(meets && { meets }),
@@ -179,17 +180,25 @@ export function addAnswer(school, answer) {
   };
 }
 
-// Says on which weekdays these classes meet. Every day is the usual case, so that isn't kept.
+// Says on which days these classes meet, either the weekdays or the letters of a rotation. Every
+// day is the usual case, so that isn't kept.
 /**
  * @param {School} school
  * @param {string[]} courses
  * @param {number[]} days
+ * @param {"weekdays" | "letters"} kind
  * @returns {School}
  */
-export function setMeetingDays(school, courses, days) {
-  const others = Object.entries(school.meets ?? {}).filter(([course]) => !courses.includes(course));
-  const own = days.length > 0 && days.length < 5 ? courses.map((course) => [course, [...days].sort()]) : [];
-  return { ...school, meets: Object.fromEntries([...others, ...own]) };
+export function setMeetingDays(school, courses, days, kind) {
+  const all = kind === "letters" ? (school.rotation?.days ?? 0) : 5;
+  const isOther = (/** @type {number} */ day) => isLetterDay(day) !== (kind === "letters");
+  const meets = { ...school.meets };
+  for (const course of courses) {
+    const list = [...(meets[course] ?? []).filter(isOther), ...(days.length < all ? days : [])];
+    delete meets[course];
+    if (list.length > 0) meets[course] = list.sort((a, b) => a - b);
+  }
+  return { ...school, meets };
 }
 
 /**
@@ -381,7 +390,7 @@ function onlyCounts(/** @type {Effect} */ { helped, hurt }) {
  * @returns {School}
  */
 export function keepLinks(old, now) {
-  const { shareId, requests, offers, told, meets } = now;
+  const { shareId, requests, offers, told, meets, rotation } = now;
   const known = new Set((now.asks ?? []).map((ask) => ask.id));
   const askedAgain = new Set((now.asks ?? []).flatMap((ask) => ask.ids));
   const replaced = new Set(
@@ -391,7 +400,15 @@ export function keepLinks(old, now) {
     ...(now.asks ?? []),
     ...(old.asks ?? []).filter((ask) => !known.has(ask.id) && !replaced.has(ask.step)),
   ];
-  const links = Object.entries({ shareId, requests, offers, told, meets, asks: asks.length > 0 ? asks : undefined });
+  const links = Object.entries({
+    shareId,
+    requests,
+    offers,
+    told,
+    meets,
+    rotation,
+    asks: asks.length > 0 ? asks : undefined,
+  });
   return { ...old, ...Object.fromEntries(links.filter(([, value]) => value !== undefined)) };
 }
 
@@ -424,9 +441,16 @@ export function carryLinks(old, next) {
         .map(([id, date]) => [ids.get(id), date])
         .filter(([id]) => id),
     );
-  const meets = old.meets && Object.fromEntries(Object.entries(old.meets).filter(([course]) => next.courses[course]));
-  const links = { ...old, meets, asks: steps.filter((asks) => asks.every(isFound)).flat(), offers, told };
-  return { school: keepLinks(next, links), lost: steps.filter((asks) => !asks.every(isFound)).length };
+  // What the new list says about a class counts. For the others, what was set by hand stays.
+  const known = Object.entries({ ...old.meets, ...next.meets }).filter(([course]) => next.courses[course]);
+  const meets = known.length > 0 ? Object.fromEntries(known) : undefined;
+  const rotation = next.rotation ?? old.rotation;
+  const openDays = old.openDays?.filter((day) => !next.closedDays.includes(day));
+  const links = { ...old, meets, rotation, asks: steps.filter((asks) => asks.every(isFound)).flat(), offers, told };
+  return {
+    school: keepLinks({ ...next, ...(openDays && { openDays }) }, links),
+    lost: steps.filter((asks) => !asks.every(isFound)).length,
+  };
 }
 
 // ---- Telling people ----

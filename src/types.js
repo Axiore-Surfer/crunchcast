@@ -8,10 +8,14 @@
 
 /** @typedef {{ limit: number, points: Record<WorkType, number>, countDayBefore: boolean, maxEarlier: number, weekLimit?: number }} Settings */
 
+/** Rotating days: how many there are, and a date that is an A day.
+ * @typedef {{ days: number, first: string }} Rotation */
+
 /** Everything that is saved. Courses are class lists: a class name and its student codes. "meets" holds
- * the weekdays a class meets, 1 for Monday, and only for classes that don't meet every day.
+ * the days a class meets, only for classes that don't meet every day, and "rotation" is for A and B
+ * days. See timetable.js. "openDays" are holidays on which this school is open.
  * @typedef {{ courses: Record<string, string[]>, work: Work[], closedDays: string[], settings: Settings,
- *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, isSample?: boolean }} School */
+ *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, rotation?: Rotation | null, openDays?: string[], isSample?: boolean }} School */
 
 /** One test moving, for all the classes that take it.
  * @typedef {{ ids: string[], from: string, to: string }} Move */
@@ -65,8 +69,12 @@
  * how many objections it goes against.
  * @typedef {{ left: number, granted: number, overruled: number }} PlanResult */
 
+/** A test that the votes kept from moving earlier: where it would have gone, where it goes now
+ * (null if it stays), and how many students need the time to study for it.
+ * @typedef {{ ids: string[], from: string, instead: string, to: string | null, count: number }} SavedTest */
+
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
- * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult } | null, planDay: string | null, picks: Map<string, number>,
+ * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult, saved: SavedTest[] } | null, planDay: string | null, picks: Map<string, number>,
  *   isTrade: boolean, counted: boolean, left?: number[] }} Plan */
 
 /** Everything the page can read and do, as app.js makes it. "ids" always name the work that is meant.
@@ -96,7 +104,8 @@
  *   planTrade: (swap: Swap) => void,
  *   lookForTrade: (ids: string[]) => unknown,
  *   isAsked: (step: Step) => boolean,
- *   compute: (name: string, options: [School, ...any], use: (result: any) => any) => Promise<any>,
+ *   compute: <Name extends import("./jobs.js").JobName, Result>(name: Name, school: School, options: import("./jobs.js").JobOptions<Name>,
+ *     use: (result: import("./jobs.js").JobResult<Name>) => Result) => Promise<Result | void>,
  *   openPlan: (plan: Partial<Plan> & { steps: Step[] }) => void,
  *   openedPlan: () => Plan,
  *   togglePlanned: (step: Step) => void,
@@ -113,9 +122,11 @@
  *   acceptAll: () => void,
  *   planAround: (ask: Ask) => void,
  *   removeAsk: (number: string) => void,
- *   setMeetingDays: (courses: string[], days: number[]) => void,
+ *   setRotation: (rotation: Rotation | null) => void,
+ *   confirmDay: (day: string, isOpen: boolean) => void,
+ *   setMeetingDays: (courses: string[], days: number[], kind: "weekdays" | "letters") => void,
  *   removeRequests: (date: string) => void,
- *   prepareShare: () => Promise<{ offers: Offer[], moves: OpenMove[] } | undefined>,
+ *   prepareShare: () => Promise<{ offers: Offer[], moves: OpenMove[] } | void>,
  *   markTold: () => void,
  *   dateProblem: (date: string) => string | null,
  *   move: (ids: string[], date: string) => void,

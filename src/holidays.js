@@ -1,5 +1,5 @@
-// Days when most US schools are closed. CrunchCast only asks about them, because every school
-// has its own calendar, and a school somewhere else can ignore the question.
+// Days when most US schools are closed. Every school has its own calendar, so CrunchCast
+// asks about them, and keeps its suggestions off them until somebody says there is school.
 
 import { addDays, isWeekend } from "./dates.js";
 
@@ -19,6 +19,26 @@ function nthWeekday(year, month, weekday, nth) {
   if (nth > 0) return text(first + (nth - 1) * 7);
   const next = month === 12 ? nthWeekday(year + 1, 1, weekday, 1) : nthWeekday(year, month + 1, weekday, 1);
   return addDays(next, -7);
+}
+
+/** @type {Map<string, Map<string, string>>} */
+const names = new Map(); // year -> (date -> name)
+// The name of the holiday on this date, or undefined.
+export function holidayOn(/** @type {string} */ date) {
+  const year = date.slice(0, 4);
+  const known =
+    names.get(year) ?? new Map(holidaysBetween(`${year}-01-01`, `${year}-12-31`).map((day) => [day.date, day.name]));
+  names.set(year, known);
+  return known.get(date);
+}
+
+// Nobody has said yet if there is school on this holiday, so no test is suggested there.
+/**
+ * @param {Pick<import("./types.js").School, "closedDays" | "openDays">} school
+ * @param {string} date
+ */
+export function isUnsure({ closedDays, openDays = [] }, date) {
+  return holidayOn(date) !== undefined && !closedDays.includes(date) && !openDays.includes(date);
 }
 
 // The holidays from one date to another that fall on a school day: [{ date, name }].

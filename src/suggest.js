@@ -14,9 +14,9 @@ import {
   monthOf,
   schoolDays,
   schoolDaysBetween,
-  weekdayOf,
-  WEEKDAYS,
 } from "./dates.js";
+import { holidayOn, isUnsure } from "./holidays.js";
+import { describeDay, meetsOn } from "./timetable.js";
 import { weekChange } from "./weeks.js";
 import { isCrunch, pointsAbove, pointsByDate, workByStudent } from "./load.js";
 
@@ -174,9 +174,10 @@ export function canBringForward(school, from, to, today) {
   );
 }
 
-// School days near the work's date, with three limits:
+// School days near the work's date, with four limits:
 // - Work that is still ahead is never moved into the past.
 // - Planned work only comes forward a little. A new test can go anywhere.
+// - Holidays are left out until somebody says there is school.
 // - Months with no work loaded are left out. They would look free only
 //   because nobody has entered their work yet.
 /**
@@ -199,7 +200,7 @@ export function nearbyDates(school, date, today, isNew = false) {
   const first = latest(addDays(date, -SEARCH_DAYS), start, date >= today ? addDays(today, 1) : start); // a test can't move to today
   const last = earliest(addDays(date, SEARCH_DAYS), end);
   return schoolDays(first, last, school.closedDays).filter(
-    (day) => isNew || day >= date || canBringForward(school, date, day, today),
+    (day) => !isUnsure(school, day) && (isNew || day >= date || canBringForward(school, date, day, today)),
   );
 }
 
@@ -242,16 +243,15 @@ export function compareDates(from) {
     b.date.localeCompare(a.date);
 }
 
-// The first class that doesn't meet on this weekday, or undefined if they all do. A school only
-// fills this in for classes that don't meet every day.
+// The first class that has no lesson on this date, or undefined if they all do.
 /**
  * @param {School} school
  * @param {Work[]} items
  * @param {string} date
  * @returns {string | undefined}
  */
-export function classWithoutLesson({ meets = {} }, items, date) {
-  return items.map((item) => item.course).find((course) => meets[course] && !meets[course].includes(weekdayOf(date)));
+export function classWithoutLesson(school, items, date) {
+  return items.map((item) => item.course).find((course) => !meetsOn(school, course, date));
 }
 
 // Work on a no-school day has to go somewhere, even if no date is better.
@@ -348,7 +348,8 @@ export function planProblem(school, step, today) {
   for (const { ids, to } of step) {
     const items = school.work.filter((item) => ids.includes(item.id));
     const away = classWithoutLesson(school, items, to);
-    if (away) return `${away} doesn't meet on a ${WEEKDAYS[weekdayOf(to)]}.`;
+    if (away) return `${away} doesn't meet on ${describeDay(school, to)}.`;
+    if (isUnsure(school, to)) return `That may be a day off: ${holidayOn(to)}.`;
   }
   const isTooSoon = step.some(({ from, to }) => to < from && !canBringForward(school, from, to, today));
   return (
@@ -379,30 +380,34 @@ export function applyStep(school, step) {
  * @returns {Effect}
  */
 export function rateStep(school, step, everyone = pointsByStudent(school)) {
-  const moves = step.map((move) => ({ ...move, items: school.work.filter((item) => move.ids.includes(item.id)) }));
-  return rateMoves(school, moves, everyone);
+  return rateMoves(school, withWork(school, step), everyone);
 }
 
-// Like rateStep, for moves that already hold their work as "items". Swaps try thousands of these.
+/** @typedef {Omit<Move, "ids"> & { items: Work[] }} MoveOfWork a move that already holds its work */
+
 /**
  * @param {School} school
- * @param {(Omit<Move, "ids"> & { items: Work[] })[]} moves
+ * @param {Step} step
+ * @returns {MoveOfWork[]}
+ */
+const withWork = (school, step) =>
+  step.map(({ ids, from, to }) => ({ from, to, items: school.work.filter((item) => ids.includes(item.id)) }));
+
+// Like rateStep, for moves that already hold their work. Swaps try thousands of these.
+/**
+ * @param {School} school
+ * @param {MoveOfWork[]} moves
  * @param {Map<string, Tally>} everyone
  * @returns {Effect}
  */
-export function rateMoves({ courses, settings }, moves, everyone) {
-  const { shifts, days } = shiftsOf({ courses, settings }, moves);
+export function rateMoves(school, moves, everyone) {
   const result = { change: 0, above: 0, helped: 0, hurt: 0, eased: 0 };
-  for (const [student, delta] of shifts) {
-    const { points } = tallyOf(everyone, student);
-    const before = (/** @type {string} */ date) => points.get(date) ?? 0;
-    const after = (/** @type {string} */ date) => before(date) + (delta.get(date) ?? 0);
+  for (const { days } of changesFrom(school, moves, everyone)) {
     let change = 0;
     let above = 0;
-    for (const { date, dayBefore } of days) {
-      const [old, now] = [before, after].map((due) => pointsAbove(due(date), due(dayBefore), settings));
-      change += Number(now > 0) - Number(old > 0);
-      above += now - old;
+    for (const { was, is } of days) {
+      change += Number(is > 0) - Number(was > 0);
+      above += is - was;
     }
     result.change += change;
     result.above += above;
@@ -413,51 +418,59 @@ export function rateMoves({ courses, settings }, moves, everyone) {
   return result;
 }
 
-// What moves do to everyone's points: { shifts: student -> (date -> points gained or lost), days },
-// where days are the only dates that can become, or stop being, overloaded.
+// What moves do to each student in those classes: { student, days: [{ date, was, is }] }, where
+// "was" and "is" are points over the limit before and after. Everything that rates a step uses
+// this, so the rule is in one place. It gives one student at a time, because a big school has
+// too many to keep them all.
 /**
- * @param {Pick<School, "courses" | "settings">} school
- * @param {{ items: Work[], from: string, to: string }[]} moves
+ * @param {School} school
+ * @param {MoveOfWork[]} moves
+ * @param {Map<string, Tally>} everyone
+ * @returns {Generator<{ student: string, days: { date: string, was: number, is: number }[] }>}
  */
-function shiftsOf({ courses, settings }, moves) {
+function* changesFrom({ courses, settings }, moves, everyone) {
   /** @type {Map<string, Map<string, number>>} */
-  const shifts = new Map();
+  const shifts = new Map(); // student -> (date -> points gained or lost)
   for (const { items, from, to } of moves) {
     for (const item of items) {
       const points = settings.points[item.type];
       for (const student of courses[item.course] ?? []) {
-        const delta = shifts.get(student) ?? new Map();
-        shifts.set(student, delta);
-        delta.set(from, (delta.get(from) ?? 0) - points);
-        delta.set(to, (delta.get(to) ?? 0) + points);
+        const gains = shifts.get(student) ?? new Map();
+        shifts.set(student, gains);
+        gains.set(from, (gains.get(from) ?? 0) - points);
+        gains.set(to, (gains.get(to) ?? 0) + points);
       }
     }
   }
+  // The only dates that can become, or stop being, overloaded.
   const dates = new Set(moves.flatMap(({ from, to }) => [from, addDays(from, 1), to, addDays(to, 1)]));
-  return { shifts, days: [...dates].map(withNeighbours) };
+  for (const [student, gains] of shifts) {
+    const { points } = tallyOf(everyone, student);
+    const before = (/** @type {string} */ date) => points.get(date) ?? 0;
+    const after = (/** @type {string} */ date) => before(date) + (gains.get(date) ?? 0);
+    const days = [...dates].map((date) => {
+      const dayBefore = addDays(date, -1);
+      return {
+        date,
+        was: pointsAbove(before(date), before(dayBefore), settings),
+        is: pointsAbove(after(date), after(dayBefore), settings),
+      };
+    });
+    yield { student, days };
+  }
 }
 
 // The students a step gives an overloaded day they don't have now.
 /**
  * @param {School} school
  * @param {Step} step
- * @param {Map<string, Tally>} everyone
+ * @param {Map<string, Tally>} [everyone]
  * @returns {Set<string>}
  */
 export function newlyOverloaded(school, step, everyone = pointsByStudent(school)) {
-  const moves = step.map((move) => ({ ...move, items: school.work.filter((item) => move.ids.includes(item.id)) }));
-  const { shifts, days } = shiftsOf(school, moves);
   const students = new Set();
-  for (const [student, delta] of shifts) {
-    const { points } = tallyOf(everyone, student);
-    const before = (/** @type {string} */ day) => points.get(day) ?? 0;
-    const after = (/** @type {string} */ day) => before(day) + (delta.get(day) ?? 0);
-    const isNew = days.some(
-      ({ date, dayBefore }) =>
-        isCrunch(after(date), after(dayBefore), school.settings) &&
-        !isCrunch(before(date), before(dayBefore), school.settings),
-    );
-    if (isNew) students.add(student);
+  for (const { student, days } of changesFrom(school, withWork(school, step), everyone)) {
+    if (days.some(({ was, is }) => is > 0 && was === 0)) students.add(student);
   }
   return students;
 }
@@ -472,24 +485,13 @@ export function newlyOverloaded(school, step, everyone = pointsByStudent(school)
  * @returns {{ left: number, cleared: string[] }}
  */
 export function rateOneDay(school, step, date, everyone) {
-  const { settings } = school;
-  const moves = step.map((move) => ({ ...move, items: school.work.filter((item) => move.ids.includes(item.id)) }));
-  const { shifts, days } = shiftsOf(school, moves);
   let left = 0;
   const cleared = [];
-  for (const [student, delta] of shifts) {
-    const { points } = tallyOf(everyone, student);
-    const before = (/** @type {string} */ day) => points.get(day) ?? 0;
-    const after = (/** @type {string} */ day) => before(day) + (delta.get(day) ?? 0);
-    const changes = days.map((day) => ({
-      date: day.date,
-      was: isCrunch(before(day.date), before(day.dayBefore), settings),
-      is: isCrunch(after(day.date), after(day.dayBefore), settings),
-    }));
-    const that = changes.find((day) => day.date === date);
-    if (!that || that.was === that.is) continue;
-    left += that.is ? 1 : -1;
-    if (that.was && !changes.some(({ was, is }) => is && !was)) cleared.push(student);
+  for (const { student, days } of changesFrom(school, withWork(school, step), everyone)) {
+    const that = days.find((day) => day.date === date);
+    if (!that || that.was > 0 === that.is > 0) continue;
+    left += that.is > 0 ? 1 : -1;
+    if (that.was > 0 && !days.some(({ was, is }) => is > 0 && was === 0)) cleared.push(student);
   }
   return { left, cleared };
 }
