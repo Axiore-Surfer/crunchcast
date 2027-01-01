@@ -97,6 +97,11 @@ for (let count = 0; count < 40; count++) {
   slow += Math.min(left, slowSearch(school));
 }
 console.log(`40 small schools: ${now} overloaded days. Plans leave ${planned}. The slow search leaves ${slow}.`);
+const MOST_LEFT = 30;
+if (planned > MOST_LEFT) {
+  console.error(`Plans used to leave 27. Above ${MOST_LEFT}, something made them worse.`);
+  process.exitCode = 1;
+}
 
 const spread = daysOf("2027-01-25", 84); // about a term
 for (const [name, tests, days] of /** @type {const} */ ([
