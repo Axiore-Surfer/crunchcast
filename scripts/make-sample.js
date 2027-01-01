@@ -41,6 +41,7 @@ const WORK = [
   ["Cells test", "test", "02-16", "Science 7B", "Science 7C"],
   ["Novel essay", "project", "02-05", "English 7A", "English 7B", "English 7C"],
   ["Poetry reading", "project", "02-23", "English 7A", "English 7B", "English 7C"],
+  ["Map quiz", "quiz", "02-11", "History 7A"],
   ["Ancient Rome test", "test", "02-19", "History 7A"],
   ["Ancient Rome test", "test", "02-25", "History 7B"],
   ["Unit 3 test", "test", "02-26", "Spanish 7", "French 7"],
