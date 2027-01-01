@@ -27,20 +27,21 @@ npm run test:browser
 
 [GitHub Actions](.github/workflows/test.yml) runs all of it on every push.
 
-It opens with a made-up sample school of 120 students. To use your own, open the **School** menu, choose **Load your school**, and paste two tables from Excel or Google Sheets: your class lists, then your tests and projects. CrunchCast guesses which column is which, and you can correct it. It reads most date styles, understands words like "midterm" or "lab report", asks about types and classes it doesn't know, and tells you which rows it skipped. CSV files like the ones in [`data/sample`](data/sample) work too. Excel workbooks don't open directly, so paste the cells or save as CSV.
+It opens with a made-up sample school of 120 students. To use your own, open the **School** menu, choose **Load your school**, and paste two tables from Excel or Google Sheets: your class lists, then your tests and projects. CrunchCast guesses which column is which, and you can correct it. It reads most date styles, understands words like "midterm" or "lab report", understands a separate section column and work for "all" classes, asks about types and classes it doesn't know, and tells you which rows it skipped. CSV files like the ones in [`data/sample`](data/sample) work too. Excel workbooks don't open directly, so paste the cells or save as CSV.
 
 ## What you can do
 
 - **Drag any work** to another day. The same test for several classes moves together, or you can pick one class. While you hold it, every day shows how many crunch days that move would add or remove.
 - **Select any work** to get up to three better dates.
-- **Find the best moves** for the month, see how many students each one helps or hurts, untick any that won't suit a teacher, and apply the rest.
+- **Find the best moves** for the month. A bar chart shows what is left after each one, so you can choose how many teachers to bother: in the sample, moving 7 tests takes 189 crunch days to 36, and the first 4 already get it to 100. Untick any that won't suit a teacher.
 - **Trade two dates.** Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 crunch days at best. Trading their dates saves 25.
-- **Let students ask.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and asks for a lighter one. They see two or three changes that would help, and what each would do to their own days, and pick one. The request says which day and which change, and which changes would overload them on another day, but nothing about who asked. CrunchCast adds up the votes. When you share the calendar again, students see what happened to the day they asked about. They can also copy a polite message to one teacher, with days that fit them.
-- **Ask the teachers.** Every planned move becomes a link or a QR code. The teacher sees how many students it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
+- **Let students ask.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and asks for a lighter one. They see up to three changes, with the ones that help them first, what each would do to their own days and how many students picked it, and pick one. The request says which day and which change, and which changes would overload them on another day, but nothing about who asked. CrunchCast adds up the votes. When you share the calendar again, students see what happened to the day they asked about. They can also copy a polite message to one teacher, with days that fit them.
+- **Ask the teachers.** Every planned move becomes a link or a QR code. The teacher sees what else their students have due around both dates, how many it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
 - **Try a new test** for one or more classes before announcing it.
 - **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month and which tests to move.
 - **Mark no-school days**, while loading or on the calendar. Work left on one is moved first.
 - **Correct loaded work**, and see every row that could not be read.
+- **Add the next month** without loading your class lists again, and save a backup file to move to another computer.
 - **Change the rule** to match your school, from the **School** menu. It shows what the new rule would mean before you save.
 
 ## Using it at a school
@@ -52,7 +53,7 @@ One person runs it: a grade coordinator, an assistant principal, or a teacher wh
 3. Share the calendar with students. Their requests show what the plan missed.
 4. Accept the answers as they come back, then share the new dates.
 
-The class lists only need loading once. After that, a teacher with a new test asks that person, who tries it on the calendar before it is announced.
+The class lists only need loading once: next month, choose **Keep my class lists** and paste only the new dates. In between, a teacher with a new test asks that person, who tries it on the calendar before it is announced.
 
 ## How it works
 
@@ -60,7 +61,7 @@ Work has points: quiz 1, project 2, test 3. A student's load is the points due t
 
 To rate a date, CrunchCast lifts the work out of the calendar and puts it down there, for every student in that class ([`src/suggest.js`](src/suggest.js)). A move can only change four days for a student: the old date, the new date and the day after each. Checking just those four is what keeps it quick. A test compares this shortcut with a full recount on random schools. The best date has the fewest crunch days. Ties go to the date that is kindest to the student who has it worst, then to the one that leaves the fewest points over the limit, then to the one that piles least on students who are already overloaded, then to the one closest to the teacher's choice, and then to the later date.
 
-To plan a month, it takes the single best move, applies it, and repeats, up to seven tests. This is called a greedy search. It is easy to follow, but early choices can turn out badly, so it then goes over the plan again: it takes each move out and looks for a better one now that the others are known. A second plan starts with the best swap and fills in the rest the same way, and CrunchCast keeps whichever leaves fewer crunch days. That can still miss the perfect plan. It stops at seven because every move means asking a teacher. On the sample, the plan goes from 189 crunch days to 32.
+To plan a month, it takes the single best move, applies it, and repeats, up to seven tests. This is called a greedy search. It is easy to follow, but early choices can turn out badly, so it then goes over the plan again: it takes each move out and looks for a better one now that the others are known. A second plan starts with the best swap and fills in the rest the same way, and CrunchCast keeps whichever leaves fewer crunch days. That can still miss the perfect plan. It stops at seven because every move means asking a teacher. The steps that do the most come first, so a planner can stop early. On the sample, the plan goes from 189 crunch days to 36. One step is a trade, because the lab for one Cells test is booked and can't move.
 
 To find a swap, it starts from the 20 tests with the most overloaded students, tries trading each with every test up to a week away, and keeps one only if it beats the best either test could do alone.
 
@@ -102,7 +103,7 @@ The question is written into the link itself, after the `#`. Browsers never send
 
 ## What already exists
 
-Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. [EvenWeek](https://devpost.com/software/evenweek), another entry in this hackathon, ranks dates for a new test by student load and has a student view. [SchoolMind](https://schoolmind.zendesk.com/hc/en-us/articles/360025378511-Calendar-balancing-when-adding-a-new-homework-assignment-or-exam) colors busy days and blocks full ones. None of those pages mention two teachers trading dates, students voting on a change, or teachers answering a request. CrunchCast concentrates on that: which change would help, who wants it, and who agrees. It is free, and it works from a pasted spreadsheet.
+Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/en/features), for example, warns teachers about overloaded students and shows who is affected before they publish. [EvenWeek](https://devpost.com/software/evenweek), another entry in this hackathon, ranks dates by student load, replans tests that are already set, and has a student view. [SchoolMind](https://schoolmind.zendesk.com/hc/en-us/articles/360025378511-Calendar-balancing-when-adding-a-new-homework-assignment-or-exam) colors busy days and blocks full ones. None of those pages mention two teachers trading dates, students voting on a change, or teachers answering a request. CrunchCast concentrates on that: which change would help, who wants it, and who agrees. It is free, and it works from a pasted spreadsheet.
 
 ## Privacy
 
@@ -119,7 +120,7 @@ The lists you paste or load stay in your browser. CrunchCast has no server and n
 - It assumes a Monday to Friday school week.
 - It doesn't know which days a class meets, so check that on a rotating timetable.
 - Holidays are not known until someone marks them.
-- The downloaded file has the dates only, not the class lists, no-school days or rule.
+- A backup holds your class lists, so keep the file somewhere safe.
 - No school has used it yet.
 
 ## AI disclosure
