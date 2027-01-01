@@ -6,16 +6,20 @@ import { readFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
 
-const PORT = 5199;
+// Each check gets its own fresh page, so they can be shared out: PART=1/3, 2/3 and 3/3 run side by side.
+const [part, parts] = (process.env.PART ?? "1/1").split("/").map(Number);
+const PORT = 5198 + part;
 const server = spawn("node", ["scripts/serve.js"], { env: { ...process.env, PORT } });
 await new Promise((resolve) => server.stdout.once("data", resolve));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }); // unset means the one Playwright installed
 
 // ONLY="a game" npm run test:browser runs just the checks with those words in their name.
 const { ONLY = "" } = process.env;
+let count = 0;
 
 async function check(name, run, options = {}) {
-  if (!name.includes(ONLY)) return;
+  count += 1;
+  if (!name.includes(ONLY) || count % parts !== part % parts) return;
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
@@ -36,7 +40,12 @@ async function check(name, run, options = {}) {
 const headline = (page) => page.locator("#headline").innerText();
 // The numbers a person can really see, not just what is in the page.
 const visibleCounts = (page) => page.locator(".count:visible").allInnerTexts();
-const paste = (page, text) => page.fill("#paste-box", text);
+// Like a real paste, all at once. "fill" takes seconds for a big school.
+const paste = (page, text) =>
+  page.locator("#paste-box").evaluate((box, value) => {
+    box.value = value;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }, text);
 
 async function openMenu(page, item) {
   await page.click("#menu summary");
@@ -682,6 +691,33 @@ try {
     await page.uncheck("#count-day-before");
     await page.click("#settings-form .main");
     assert.match(await page.locator("#rule").innerText(), /due that day\./);
+  });
+
+  await check("the card about the students opens the plan that follows their votes", async (page) => {
+    await page.click("#student-plan");
+    await page.locator("#panel h2", { hasText: "Better dates" }).waitFor();
+  });
+
+  await check("a big school gets its best changes too, and only its own classes are counted", async (page) => {
+    await openMenu(page, "#open-load");
+    const students = Array.from(
+      { length: 450 },
+      (_, index) => `S${index}\tAlg 2\t${1 + (index % 3)}\nS${index}\tArt\t1`,
+    );
+    await paste(page, ["Student\tCourse\tPeriod", ...students].join("\n"));
+    await page.click("#load-next");
+    const soon = new Date(Date.now() + 14 * 864e5);
+    while ([0, 6].includes(soon.getUTCDay())) soon.setUTCDate(soon.getUTCDate() + 1);
+    const day = soon.toISOString().slice(0, 10);
+    await paste(page, `Title\tClass\tType\tDate\nRatios\tAlg 2\t\t${day}\nPoem\tArt\t\t${day}`);
+    // Every section of the course is filled in, and each title without a type has its own question.
+    for (const title of ["Ratios", "Poem"])
+      await page
+        .locator("label", { hasText: `"${title}" has no type` })
+        .locator("select")
+        .selectOption("test");
+    await page.click("#load-next");
+    await page.locator("#best-move").waitFor();
   });
 
   await check(

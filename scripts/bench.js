@@ -1,6 +1,9 @@
 // Checks the numbers in the README about how good and how fast plans are: npm run bench
-// The schools are made up at random, but the same ones every time. It takes about four minutes.
+// The schools are made up at random, but the same ones every time. It takes about a minute
+// on four cores, because the small schools are shared out between them.
 
+import { availableParallelism } from "node:os";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { addDays, isWeekend } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
 import { planMonth } from "../src/plan.js";
@@ -93,41 +96,80 @@ function slowSearch(/** @type {School} */ school) {
   return fewest;
 }
 
-const february = daysOf("2027-02-01", 28);
-let [now, planned, slow] = [0, 0, 0];
-for (let count = 0; count < 100; count++) {
-  const school = makeSchool(20 + random(20), 12 + random(10), 1, february);
-  const left = after(school, planMonth(school, { month: MONTH, today: TODAY }).steps);
-  now += totalOf(school);
-  planned += left;
-  slow += Math.min(left, slowSearch(school));
-}
-console.log(`100 small schools: ${now} overloaded days. Plans leave ${planned}. The slow search leaves ${slow}.`);
-const MOST_LEFT = 55;
-if (planned > MOST_LEFT) {
-  console.error(`Plans used to leave 50. Above ${MOST_LEFT}, something made them worse.`);
-  process.exitCode = 1;
+/** @typedef {{ planned: number, slow: number }} Left */
+
+/**
+ * @param {School[]} schools
+ * @returns {Left}
+ */
+function solve(schools) {
+  const result = { planned: 0, slow: 0 };
+  for (const school of schools) {
+    const left = after(school, planMonth(school, { month: MONTH, today: TODAY }).steps);
+    result.planned += left;
+    result.slow += Math.min(left, slowSearch(school));
+  }
+  return result;
 }
 
-const secondsSince = (/** @type {number} */ start) => ((performance.now() - start) / 1000).toFixed(1);
-const spread = daysOf("2027-01-25", 84); // about a term
-for (const [name, tests, days] of /** @type {const} */ ([
-  ["900 tests over 12 weeks", 900, spread],
-  ["900 tests in one month", 900, february],
-])) {
-  const school = makeSchool(1500, tests, 20, days);
-  const start = performance.now();
-  const { steps } = planMonth(school, { month: MONTH, today: TODAY });
-  const seconds = secondsSince(start);
-  console.log(`1,500 students, ${name}: planned in ${seconds} s, ${totalOf(school)} to ${after(school, steps)}.`);
-
-  // With votes it makes two plans, one that follows them and one that doesn't.
-  const offers = makeOffers(school, { today: TODAY });
-  const requests = Array.from({ length: 200 }, (_, index) => {
-    const { id, date } = oneOf(offers);
-    return { id: requestId(`p${index}`, date), date, pick: id, harms: [oneOf(offers).id, oneOf(offers).id] };
+// This same file, started again on another core.
+/**
+ * @param {School[]} schools
+ * @returns {Promise<Left>}
+ */
+function solveElsewhere(schools) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: schools });
+    worker.once("message", resolve);
+    worker.once("error", reject);
   });
-  const again = performance.now();
-  planWithVotes({ ...addOffers(school, offers), requests }, { month: MONTH, today: TODAY, skip: [], withVotes: true });
-  console.log(`  With 200 votes: ${secondsSince(again)} s.`);
+}
+
+if (isMainThread) await main();
+else parentPort?.postMessage(solve(workerData));
+
+async function main() {
+  const february = daysOf("2027-02-01", 28);
+  const schools = Array.from({ length: 100 }, () => makeSchool(20 + random(20), 12 + random(10), 1, february));
+  const count = Math.min(availableParallelism(), 8);
+  const parts = await Promise.all(
+    Array.from({ length: count }, (ignored, part) =>
+      solveElsewhere(schools.filter((_, index) => index % count === part)),
+    ),
+  );
+  const now = schools.reduce((sum, school) => sum + totalOf(school), 0);
+  const planned = parts.reduce((sum, part) => sum + part.planned, 0);
+  const slow = parts.reduce((sum, part) => sum + part.slow, 0);
+  console.log(`100 small schools: ${now} overloaded days. Plans leave ${planned}. The slow search leaves ${slow}.`);
+  const MOST_LEFT = 44;
+  if (planned > MOST_LEFT) {
+    console.error(`Plans used to leave 39. Above ${MOST_LEFT}, something made them worse.`);
+    process.exitCode = 1;
+  }
+
+  const secondsSince = (/** @type {number} */ start) => ((performance.now() - start) / 1000).toFixed(1);
+  const spread = daysOf("2027-01-25", 84); // about a term
+  for (const [name, tests, days] of /** @type {const} */ ([
+    ["900 tests over 12 weeks", 900, spread],
+    ["900 tests in one month", 900, february],
+  ])) {
+    const school = makeSchool(1500, tests, 20, days);
+    const start = performance.now();
+    const { steps } = planMonth(school, { month: MONTH, today: TODAY });
+    const seconds = secondsSince(start);
+    console.log(`1,500 students, ${name}: planned in ${seconds} s, ${totalOf(school)} to ${after(school, steps)}.`);
+
+    // With votes it makes two plans, one that follows them and one that doesn't.
+    const offers = makeOffers(school, { today: TODAY });
+    const requests = Array.from({ length: 200 }, (_, index) => {
+      const { id, date } = oneOf(offers);
+      return { id: requestId(`p${index}`, date), date, pick: id, harms: [oneOf(offers).id, oneOf(offers).id] };
+    });
+    const again = performance.now();
+    planWithVotes(
+      { ...addOffers(school, offers), requests },
+      { month: MONTH, today: TODAY, skip: [], withVotes: true },
+    );
+    console.log(`  With 200 votes: ${secondsSince(again)} s.`);
+  }
 }
