@@ -10,13 +10,14 @@ import {
   exportWork,
   findType,
   guessLayout,
+  guessWorkLayout,
   importClassLists,
   importWork,
   sectionsOf,
   SKIP,
   WORK_FIELDS,
 } from "../src/importer.js";
-import { readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
+import { isWeekGrid, readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
 import { importDays } from "../src/read-dates.js";
 
 const NOW = "2026-12-31"; // fixed, so the tests still pass next year
@@ -575,4 +576,30 @@ test("period 01 is period 1, and U.S. History is US History", () => {
   assert.equal(importWork(rows, guessLayout(rows, WORK_FIELDS), courses, { now: NOW }).work.length, 1);
   const lists = readLists("Student,Class\nS01,Art\nS1,Art");
   assert.equal(lists.courses.Art.length, 2); // but two student codes stay two students
+});
+
+test("a table of tests is read by what is in its columns, whatever the headings say", () => {
+  const courses = { Algebra: ["S1"], Bio: ["S1"], Art: ["S1"], "Math 7A": ["S1"] };
+  const now = "2027-02-01";
+  const read = (text) => {
+    const rows = parseTable(text);
+    const { work } = importWork(rows, guessWorkLayout(rows, Object.keys(courses), now), courses, { now });
+    return work.map(({ title, course, type, date }) => [title, course, type, date].join(", "));
+  };
+  const cells = "Cells test, Bio, test, 2027-03-24";
+  assert.deepEqual(read("Class,Test,Date\nBio,Cells test,Mar 24"), [cells]);
+  assert.deepEqual(read("Date,Class,What\nMar 24,Bio,Cells test"), [cells]);
+  assert.deepEqual(read("Subject,Assessment,Due\nBio,Cells test,Mar 24"), [cells]);
+  assert.deepEqual(read("Cells test,Bio,Mar 24"), [cells]); // no headings at all
+  assert.deepEqual(read("Bio,Cells test,test,Mar 24"), [cells]);
+  assert.deepEqual(read("Cells test,Bio,test,Mar 24"), [cells]);
+  assert.deepEqual(read("Teacher,Course,Name,Type,Due date\nLee,Bio,Cells test,test,Mar 24"), [cells]);
+  // A title can name a class too. The heading decides then.
+  assert.deepEqual(read("Date,Title,Class\nMar 24,Art,Bio"), []);
+  assert.deepEqual(read("Date,Title,Class\nMar 24,Art test,Bio"), ["Art test, Bio, test, 2027-03-24"]);
+});
+
+test("a wall calendar is recognised, so the page can say what to paste instead", () => {
+  assert.equal(isWeekGrid([["Mon", "Tue", "Wed", "Thu", "Fri"]]), true);
+  assert.equal(isWeekGrid([["Title", "Class", "Type", "Date"]]), false);
 });

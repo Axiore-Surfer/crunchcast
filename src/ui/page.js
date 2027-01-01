@@ -60,17 +60,19 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
   const worst = inMonth
     .filter(([date]) => !app.school.closedDays.includes(date))
     .sort((a, b) => b[1].length - a[1].length)[0];
+  const skipped = app.school.skipped?.length ?? 0;
   const month = formatDate(app.view.month + "-01", { month: "long" });
   $("#headline").textContent = students
     ? `${students} of ${report.schoolSize} students are overloaded in ${month}`
-    : `Nobody is overloaded in ${month}`;
+    : skipped > 0
+      ? `${plural(skipped, "row")} didn't load, so ${month} may look too light`
+      : `Nobody is overloaded in ${month}`;
   const hasWork = app.school.work.some((item) => monthOf(item.date) === app.view.month);
   const hardest = worst
     ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}. ${twoTests(app)}`
     : "";
   if (!hasWork) $("#headline").textContent = `Nothing is due in ${month} yet`;
   const overWeek = studentsOverWeek(app.school, app.view.month);
-  const skipped = app.school.skipped?.length ?? 0;
   const swap = students > 0 ? bestTrade(app) : null;
   $("#subline").replaceChildren(
     ...[

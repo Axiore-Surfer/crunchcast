@@ -180,6 +180,73 @@ export function guessLayout(/** @type {string[][]} */ rows, /** @type {Fields} *
   return { headerRow: -1, columns: columnsInOrder(rows, fields) };
 }
 
+// The columns of a table of tests. Headings alone aren't enough, because "Class, Test, Date" and
+// "Subject, What, Due" mean the same. So it looks at what is in the columns too: dates are dates,
+// the school's own classes are classes, and the title is the text that is left.
+/**
+ * @param {string[][]} rows
+ * @param {string[]} courses the classes this school has
+ * @param {string} [now]
+ * @returns {Layout}
+ */
+export function guessWorkLayout(rows, courses, now = today()) {
+  const names = new Map(courses.map((course) => [nameKey(course), course]));
+  /** @type {Record<string, (cell: string) => boolean>} */
+  const looksLike = {
+    date: (cell) => Boolean(numberDate(cleanDate(cell)) ?? readDate(cleanDate(cell), "month", now)),
+    course: (cell) =>
+      findCourses(cell.toLowerCase(), names).length > 0 || (cell.length > 2 && sectionsOf(cell, courses).length > 0),
+    type: (cell) => /^[a-z]+( [a-z]+)?$/i.test(cell) && findType(cell) !== null,
+  };
+  const guess = guessLayout(rows, WORK_FIELDS);
+  // Without headings we know, the first row is a heading if it has no date and the others do.
+  const hasDate = (/** @type {string[]} */ row = []) => row.some((cell) => cell !== "" && looksLike.date(cell));
+  const headerRow = guess.headerRow !== -1 ? guess.headerRow : hasDate(rows[1]) && !hasDate(rows[0]) ? 0 : -1;
+  const below = rows.slice(headerRow + 1).filter((row) => row.some(Boolean));
+  const width = Math.max(0, ...below.map((row) => row.length));
+  const everything = Array.from({ length: width }, (_, index) => index);
+  const cellsIn = (/** @type {number} */ column) => below.map((row) => row[column] ?? "").filter(Boolean);
+  const share = (/** @type {number} */ column, /** @type {(cell: string) => boolean} */ matches) =>
+    cellsIn(column).filter(matches).length / Math.max(1, cellsIn(column).length);
+
+  const lettersIn = (/** @type {number} */ column) => cellsIn(column).join("").length;
+
+  const known = guess.headerRow === -1 ? {} : guess.columns;
+  const columns = /** @type {Record<string, number>} */ ({
+    title: -1,
+    course: -1,
+    type: -1,
+    date: -1,
+    fixed: -1,
+    ...known,
+  });
+  for (const field of ["date", "course", "type"]) {
+    const isLike = looksLike[field];
+    if (columns[field] !== -1 && (field === "type" || share(columns[field], isLike) > 0.2)) continue;
+    const taken = Object.values(columns);
+    const [best] = everything
+      .filter((column) => !taken.includes(column) || (field === "course" && column === columns.title))
+      .sort((a, b) => share(b, isLike) - share(a, isLike) || lettersIn(a) - lettersIn(b)); // "test", not "Ratios test"
+    if (best === undefined || share(best, isLike) <= 0.5) continue;
+    if (best === columns.title) columns.title = -1; // "Name" can sit above the classes
+    columns[field] = best;
+  }
+  if (columns.title === -1) {
+    const isFree = (/** @type {number} */ column) =>
+      !Object.values(columns).includes(column) && column !== guess.section;
+    const variety = (/** @type {number} */ column) =>
+      new Set(cellsIn(column).filter((cell) => /[a-z]/i.test(cell))).size;
+    const [best] = everything.filter(isFree).sort((a, b) => variety(b) - variety(a));
+    if (best !== undefined && variety(best) > 0) columns.title = best;
+    // "Class, Test, Date": what looked like a type is the only name these tests have.
+    else if (known.title === undefined || known.title === -1) {
+      columns.title = columns.type;
+      columns.type = -1;
+    }
+  }
+  return { ...guess, headerRow, columns };
+}
+
 const MANY_BLANKS = 0.2;
 
 // Two more things a class list can show: a column with the days a class meets, and merged cells.

@@ -5,7 +5,7 @@
 // takes one paste.
 
 import { decodeFile, parseTable, toCsv } from "../csv.js";
-import { addToSchool, dateOrder, guessLayout } from "../importer.js";
+import { addToSchool, CLASS_LIST_FIELDS, dateOrder, guessLayout, guessWorkLayout } from "../importer.js";
 import { newId } from "../links.js";
 import { DEFAULT_SETTINGS, TWO_TESTS, withEveryone } from "../load.js";
 import { importDays } from "../read-dates.js";
@@ -21,7 +21,9 @@ import { emptyInput, nameButton, readLists, rotatingDays, startAgain, state, STE
 function readText(/** @type {string} */ text) {
   const table = parseTable(text);
   const rows = state.step === 0 ? unstackClasses(readTicks(table)) : readGrid(table, Object.keys(readLists().courses));
-  state.inputs[state.step] = { ...emptyInput(), text, rows, layout: guessLayout(rows, STEPS[state.step].fields) };
+  const layout =
+    state.step === 0 ? guessLayout(rows, CLASS_LIST_FIELDS) : guessWorkLayout(rows, Object.keys(readLists().courses));
+  state.inputs[state.step] = { ...emptyInput(), text, rows, layout };
   nameButton();
   drawColumns();
   drawResult();

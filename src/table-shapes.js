@@ -104,3 +104,10 @@ export function readGrid(rows, courses, now = today()) {
   }
   return rows;
 }
+
+// A wall calendar has weekdays as headings. It can't be turned into a list, because its cells
+// don't say which class a test is for.
+export function isWeekGrid(/** @type {string[][]} */ rows) {
+  const isWeekday = (/** @type {string} */ cell) => /^(mon|tue|wed|thu|fri)[a-z]*\.?$/i.test(cell.trim());
+  return rows.slice(0, ROWS_TO_SEARCH).some((row) => row.filter(isWeekday).length > 2);
+}

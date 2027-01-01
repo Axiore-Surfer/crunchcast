@@ -14,6 +14,7 @@ import {
 } from "../../importer.js";
 import { EVERYONE } from "../../load.js";
 import { importDays } from "../../read-dates.js";
+import { isWeekGrid } from "../../table-shapes.js";
 import { plural } from "../../words.js";
 import { $, h } from "../dom.js";
 import { letterName } from "../../timetable.js";
@@ -163,6 +164,15 @@ export function drawResult() {
       ...(onlyLists ? [h("p", { class: "soft" }, "Nothing to add? Load now to change only the class lists.")] : []),
     );
   }
+  if (state.step === 1 && isWeekGrid(rows)) {
+    return $("#load-result").replaceChildren(
+      h(
+        "p",
+        { class: "bad-news" },
+        "This looks like a wall calendar, with a weekday above each column. Paste a list instead, with one row for each test: title, class, type and date.",
+      ),
+    );
+  }
   const missing = missingColumns();
   if (missing.length > 0) {
     return $("#load-result").replaceChildren(
@@ -181,7 +191,7 @@ export function drawResult() {
   }
 
   let summary;
-  let isWaiting = false; // for the date of an A day
+  let isWaiting; // for the date of an A day, or to know how the dates are written
   /** @type {{ days: string[], problems: string[] }} */
   let noSchoolDays = { days: [], problems: [] };
   if (state.step === 0) {
@@ -195,6 +205,7 @@ export function drawResult() {
       `${plural(total, "student")} in ${plural(Object.keys(courses).length, "class")}. For example, ${students[0]} takes ${course}.`;
     isWaiting = rotatingDays(meets) > 0 && !state.firstADay;
   } else {
+    isWaiting = !order && dateOrder(rows, layout) === "unclear"; // is 2/3 in February or March?
     state.result = importWork(rows, layout, readLists().courses, { order, types, classes });
     noSchoolDays = importDays(state.noSchool, order ?? dateOrder(rows, layout));
     const [first] = state.result.work;
