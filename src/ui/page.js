@@ -2,7 +2,7 @@
 
 import { askedIds, askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
-import { allStudents, classNames, crunchReport } from "../load.js";
+import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
 import { findSwap } from "../plan.js";
 import { votesForStep } from "../requests.js";
 import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
@@ -60,12 +60,14 @@ function drawHeadline(app, report) {
   const hardest = worst
     ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}. `
     : "";
-  if (!hasWork) $("#headline").textContent = `No work is loaded for ${month}`;
+  if (!hasWork) $("#headline").textContent = `Nothing is due in ${month} yet`;
   const swap = students > 0 ? bestTrade(app) : null;
   $("#subline").replaceChildren(
     ...[
       !hasWork
-        ? "Use the arrows to find a month with tests."
+        ? app.school.work.length > 0
+          ? "Use the arrows to find a month with tests, or add one."
+          : "Press Add a test to start, or paste your tests from the School menu."
         : students
           ? `${hardest}${matchMedia("(pointer: coarse)").matches ? "Tap" : "Drag or select"} any test to try another date.`
           : "Every student's load stays within the limit.",
@@ -73,7 +75,7 @@ function drawHeadline(app, report) {
         h(
           "button",
           { class: "link", id: "show-skipped", onclick: () => app.showSkipped() },
-          `${plural(app.school.skipped.length, "row")} could not be read`,
+          `${plural(app.school.skipped.length, "row")} left out, so these numbers may be too low`,
         ),
     ]
       .filter(Boolean)
@@ -120,6 +122,17 @@ function nameWork(on) {
   if (items.length > 120) return; // too many moving parts would stutter
   items.forEach((item) => {
     item.style.viewTransitionName = on ? item.id || `cell-${item.dataset.date}` : "";
+  });
+}
+
+// Opening the panel moves the keyboard to it. Closing it goes back to where you were.
+export function showPanel(app) {
+  const panel = $("#panel");
+  if (panel.hidden) app.opener = document.activeElement?.id ?? "";
+  drawSmoothly(app, () => {
+    draw(app);
+    if (panel.hidden) document.getElementById(app.opener)?.focus({ preventScroll: true });
+    else panel.querySelector("h2").focus({ preventScroll: true });
   });
 }
 
@@ -173,5 +186,17 @@ function drawRule(app) {
   const { limit, points, countDayBefore } = app.school.settings;
   const span = countDayBefore ? "across that day and the day before" : "that day";
   $("#rule").textContent =
-    `${app.school.isSample ? "This is a sample school set in February 2027, and all students are made up. " : ""}The number on a day is how many students have more than ${limit} points due ${span}. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.`;
+    `The number on a day is how many students have more than ${limit} points due ${span}. Quiz ${points.quiz}, project ${points.project}, test ${points.test}.${twoTests(app)}`;
+  $("#sample-note").hidden = !app.school.isSample;
+}
+
+// How many students a plain "two tests a day" rule would catch, to show why the day before counts.
+const looser = new WeakMap();
+function twoTests({ school, view: { month } }) {
+  if (!school.settings.countDayBefore) return "";
+  if (!looser.has(school))
+    looser.set(school, crunchReport({ ...school, settings: { ...school.settings, ...TWO_TESTS } }));
+  const days = [...looser.get(school).studentsByDay].filter(([date]) => monthOf(date) === month);
+  const students = new Set(days.flatMap(([, list]) => list)).size;
+  return ` If only "two tests a day" counted, ${students === 1 ? "1 student would be" : `${students || "no"} students would be`} over.`;
 }

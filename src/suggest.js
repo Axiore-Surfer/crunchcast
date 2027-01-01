@@ -309,6 +309,19 @@ export function stepProblem(school, step, today) {
   return null;
 }
 
+// Why CrunchCast shouldn't suggest a step, or null if it can. A suggestion also has to leave
+// students enough time to prepare. A teacher who already said yes only needs stepProblem.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {string} today
+ * @returns {string | null}
+ */
+export function planProblem(school, step, today) {
+  const isTooSoon = step.some(({ from, to }) => to < from && !canBringForward(school, from, to, today));
+  return stepProblem(school, step, today) ?? (isTooSoon ? "That is too early for this test." : null);
+}
+
 // ---- Steps ----
 // A "step" is a list of moves that only make sense together: one move, or the two
 // halves of a swap. Each move is { ids, from, to }.

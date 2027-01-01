@@ -10,7 +10,7 @@ export function studentPanel(app, report) {
   );
   return [
     heading(`Student ${app.view.student}`, app),
-    h("p", {}, days.length ? `${plural(days.length, "crunch day")} this month.` : "No crunch days this month."),
+    h("p", {}, days.length ? `${plural(days.length, "overloaded day")} this month.` : "No overloaded days this month."),
     days.map((day) =>
       h(
         "section",

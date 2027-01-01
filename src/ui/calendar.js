@@ -1,5 +1,5 @@
-// Draws the month. Normally each day is coloured by how many students are in a
-// crunch. While work is selected, each day shows what moving it there does.
+// Draws the month. Normally each day is coloured by how many students are
+// overloaded. While work is selected, each day shows what moving it there does.
 
 import { formatDate, monthOf, monthRows } from "../dates.js";
 import { classNames, groupWork } from "../load.js";
@@ -40,7 +40,7 @@ function workButton(items, app, planned) {
       ondragend: () => app.endDrag(),
     },
     h("span", { class: "title" }, first.title),
-    h("span", { class: "classes" }, fixed ? `${classes} (fixed)` : classes),
+    h("span", { class: "classes" }, fixed ? `${classes} (locked)` : classes),
     goesTo &&
       h("span", { class: "goes-to" }, `to ${formatDate(goesTo, { weekday: "short" })} ${Number(goesTo.slice(8))}`),
   );
@@ -72,7 +72,7 @@ function dayCell(date, app, report, planned) {
     : students.length === 0
       ? ""
       : view.student
-        ? "Crunch"
+        ? "Too much"
         : String(students.length);
   const spoken = closed
     ? "No school"

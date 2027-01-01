@@ -7,9 +7,19 @@ import { addAnswer, addAsks, agreedSteps, askedIds, carryOut, keepLinks, makeAsk
 import { holidaysBetween } from "../src/holidays.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
 import { moveKey, planMonth } from "../src/plan.js";
-import { countVotes, votesFor } from "../src/requests.js";
+import {
+  addOffers,
+  addRequest,
+  countVotes,
+  makeOffers,
+  OBJECTION,
+  objectionsOnly,
+  requestedDays,
+  requestId,
+  votesFor,
+} from "../src/requests.js";
 import { addSampleVotes, readSample, SAMPLE_TODAY } from "../src/sample.js";
-import { applyStep, dateProblem, stepProblem } from "../src/suggest.js";
+import { applyStep, canBringForward, dateProblem, planProblem, stepProblem } from "../src/suggest.js";
 
 const read = (name) => readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8");
 const plain = readSample(read("class-lists"), read("work"));
@@ -25,7 +35,10 @@ test("what students voted for goes into the plan first, and the rest is planned 
   assert.equal(steps[0].length, 2); // a trade
   assert.ok(votes.picks.get(steps[0]) >= 10);
   assert.ok(steps.flat().length <= 7);
-  assert.equal(left(sample, steps), 36); // the students' choice costs nothing here
+  assert.equal(left(sample, steps), 49); // following them costs 13 overloaded days here
+  assert.equal(left(sample, planMonth(sample, options).steps), 36);
+  assert.equal(votes.unwanted.size, 1);
+  assert.ok(!steps.flat().some(({ ids, to }) => votes.unwanted.has(moveKey(ids, to))));
 });
 
 test("a change that would overload more students than picked it stays out of the plan", () => {
@@ -115,6 +128,66 @@ test("whatever happens first, a step that passes the check breaks no rule", () =
       else assert.ok(!before?.fixed && dateProblem(school, item.date, SAMPLE_TODAY) === null);
     }
   }
+});
+
+test("a plan that only moves tests later never brings one forward, whatever students voted for", () => {
+  const later = { ...sample, settings: { ...sample.settings, maxEarlier: 0 } };
+  const { steps } = planMonth(later, { ...options, ...countVotes(later, SAMPLE_TODAY) });
+  assert.ok(steps.length > 0);
+  for (const { from, to } of steps.flat()) assert.ok(to > from, `${from} to ${to}`);
+});
+
+test("an old vote can't bring a test closer than three school days from today", () => {
+  const today = "2027-02-09"; // the trade would bring the Cells test to Feb 11
+  const { voted } = countVotes(sample, today);
+  assert.ok(!voted.flat().some(({ from, to }) => to < from && to <= "2027-02-11"));
+  for (const { from, to } of planMonth(sample, { month: "2027-02", today, voted }).steps.flat())
+    assert.ok(to > from || canBringForward(sample, from, to, today), `${from} to ${to}`);
+});
+
+test("every offer and every planned step obeys the rules, on random days with random settings", () => {
+  let seed = 11;
+  const random = (size) => (seed = (seed * 16807) % 2147483647) % size;
+  for (let round = 0; round < 40; round += 1) {
+    const today = `2027-02-${String(1 + random(20)).padStart(2, "0")}`;
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      maxEarlier: random(5),
+      limit: 3 + random(4),
+      countDayBefore: random(2) === 0,
+    };
+    const school = { ...sample, settings, closedDays: [sample.work[random(sample.work.length)].date] };
+    const votes = countVotes(school, today);
+    const { steps } = planMonth(school, { month: "2027-02", today, ...votes });
+    const offers = round % 8 === 0 ? makeOffers(school, { today }).map(({ step }) => step) : [];
+    let plan = school;
+    for (const step of steps) {
+      assert.equal(planProblem(plan, step, today), null);
+      assert.ok(!step.some(({ ids, to }) => votes.unwanted.has(moveKey(ids, to))));
+      plan = applyStep(plan, step);
+    }
+    for (const step of offers) assert.equal(planProblem(school, step, today), null);
+  }
+});
+
+test("each phone counts once for a change, and a student with no bad days can object", () => {
+  const offers = makeOffers(plain, { today: SAMPLE_TODAY });
+  const test7B = plain.work.find(({ title, course }) => title === "Ancient Rome test" && course === "History 7B");
+  const rome = offers.filter(({ step }) => step.length === 1 && step[0].ids.includes(test7B?.id ?? ""));
+  assert.equal(rome.length, 2); // the same change is offered for two days
+  let school = addOffers({ ...plain, shareId: "abc" }, offers);
+  const send = (phone, date, pick, harms) => {
+    const id = requestId(phone, pick === OBJECTION ? "no" : date);
+    school = addRequest(school, { id, share: "abc", date, pick, harms }) ?? school;
+  };
+  for (const offer of rome) send("p1", offer.date, "", [offer.id]);
+  assert.equal(votesFor(school, rome[0].date, SAMPLE_TODAY)[0].harms, 1);
+  for (const phone of ["p2", "p3", "p4"]) send(phone, "2027-02-26", OBJECTION, [rome[0].id]);
+  assert.equal(countVotes(school, SAMPLE_TODAY).unwanted.size, 0); // four is too few to steer the plan
+  send("p5", "2027-02-26", OBJECTION, [rome[1].id]);
+  assert.equal(countVotes(school, SAMPLE_TODAY).unwanted.size, 1);
+  assert.ok(!requestedDays(school).some(({ count }) => count > 1)); // objecting isn't asking
+  assert.equal(objectionsOnly({ ...school, requests: school.requests?.slice(2) }, SAMPLE_TODAY)[0].harms, 4);
 });
 
 test("holidays land on the right dates", () => {

@@ -7,10 +7,11 @@ import { readCalendar, readLinks } from "./links.js";
 import { addSampleVotes, readSample } from "./sample.js";
 import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
+import { clearPreview } from "./ui/calendar.js";
 import { $, $$, h, plural } from "./ui/dom.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
-import { tell } from "./ui/messages.js";
-import { draw, drawSmoothly } from "./ui/page.js";
+import { copyText, tell } from "./ui/messages.js";
+import { draw, drawSmoothly, previewFor, previewSelected, showPanel } from "./ui/page.js";
 import { setUpSettings } from "./ui/settings.js";
 import { setUpShare } from "./ui/share.js";
 import { drawStudentPage } from "./ui/student-page.js";
@@ -21,7 +22,16 @@ const store = createStore(
   () =>
     tell("This browser won't save changes, so they will be gone when you close this page. Save a backup to keep them."),
 );
-const app = createApp(store);
+const app = createApp(store, {
+  draw,
+  drawSmoothly,
+  showPanel,
+  previewFor,
+  previewSelected,
+  clearPreview,
+  tell,
+  copyText,
+});
 
 // ---- Opening a school ----
 
@@ -92,6 +102,8 @@ $("#new-test").onclick = () => app.startDraft();
 $("#export").onclick = () => download("crunchcast-work.csv", "text/csv", exportWork(app.school.work));
 $("#save-backup").onclick = () => download("crunchcast-backup.json", "application/json", JSON.stringify(app.school));
 $("#open-load").onclick = () => openLoader(app.school);
+$("#use-own").onclick = () => openLoader(app.school);
+for (const id of ["#open-help", "#show-help"]) $(id).onclick = () => $("#help-dialog").showModal();
 setUpStudents(app);
 setUpSettings(app);
 setUpShare(app);

@@ -28,6 +28,9 @@ export const DEFAULT_SETTINGS = {
   maxEarlier: 3,
 };
 
+// "At most two tests a day", which some schools use. Any mix heavier than two tests goes over 6.
+export const TWO_TESTS = { limit: 6, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: false };
+
 /** @param {School} school */
 export function allStudents(school) {
   return [...new Set(Object.values(school.courses).flat())].sort();

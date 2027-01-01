@@ -1,7 +1,7 @@
 // The "Change the rule" window.
 
 import { formatDate, monthOf } from "../dates.js";
-import { crunchReport } from "../load.js";
+import { crunchReport, TWO_TESTS } from "../load.js";
 import { $ } from "./dom.js";
 
 const number = (id) => Number($(id).value);
@@ -41,8 +41,7 @@ export function setUpSettings(app) {
   $("#settings-form").oninput = () => showResult(app);
   $("#settings-form").onsubmit = () => app.changeSettings(typedSettings());
   $("#two-tests").onclick = () => {
-    // any mix heavier than two tests goes over 6
-    fillIn({ ...typedSettings(), limit: 6, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: false });
+    fillIn({ ...typedSettings(), ...TWO_TESTS });
     showResult(app);
   };
 }

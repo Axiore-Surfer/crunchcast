@@ -9,6 +9,7 @@ import {
   isBetter,
   moveWork,
   mustMove,
+  planProblem,
   pointsByStudent,
   rankDates,
   rateMoves,
@@ -103,8 +104,13 @@ function bestMove(school, items, { month, today, everyone, unwanted = new Set() 
     : null;
 }
 
-// Names a move, to look it up in a list of moves that students voted against.
+// Names a move, or a whole step, to look it up in a list of changes students voted against.
 export const moveKey = (/** @type {string[]} */ ids, /** @type {string} */ to) => JSON.stringify([[...ids].sort(), to]);
+export const stepKey = (/** @type {Step} */ step) =>
+  step
+    .map(({ ids, to }) => moveKey(ids, to))
+    .sort()
+    .join();
 
 // Moves these points in everyone's totals. Returns the students it changed.
 /**
@@ -151,10 +157,10 @@ const SWAP_STARTS = 20; // a swap must fix a bad day, so start from the work wit
 // One half has to be in the month. The other can be just across its edge.
 /**
  * @param {School} school
- * @param {{ month: string, today: string, ids?: string[] | null, skip?: string[] }} options
+ * @param {{ month: string, today: string, ids?: string[] | null, skip?: string[], unwanted?: Set<string> }} options
  * @returns {{ step: Step, change: number, alone: number[] } | null}
  */
-export function findSwap(school, { month, today, ids = null, skip = [] }) {
+export function findSwap(school, { month, today, ids = null, skip = [], unwanted = new Set() }) {
   const everyone = pointsByStudent(school);
   const { studentsByDay } = crunchReport(school);
   const overloaded = (/** @type {import("./types.js").Work[]} */ items) => {
@@ -198,7 +204,8 @@ export function findSwap(school, { month, today, ids = null, skip = [] }) {
       from: items[0].date,
       to: pair[1 - index][0].date,
     }));
-    if (change < Math.min(...alone)) return { step, change, alone };
+    const isUnwanted = unwanted.has(stepKey(step)) || step.some((move) => unwanted.has(stepKey([move])));
+    if (!isUnwanted && change < Math.min(...alone)) return { step, change, alone };
   }
   return null;
 }
@@ -219,7 +226,7 @@ const SMALL = 500; // students. Above this, going over a plan again would take s
  * @returns {{ swap: { step: Step, change: number, alone: number[] } | null, steps: Step[] }}
  */
 export function planMonth(school, { month, today, skip = [], voted = [], unwanted = new Set() }) {
-  const picks = stepsToKeep(school, voted, { month, skip });
+  const picks = stepsToKeep(school, voted, { month, today, skip });
   const start = picks.reduce(applyStep, school);
   const left = MOST_TESTS - picks.flat().length;
   const taken = [...skip, ...idsOf(picks.flat())];
@@ -232,9 +239,8 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
     const steps = [...(swap ? [first] : []), ...moves.map((move) => [move])];
     return { swap, steps, left: crunchReport(applyStep(begun, moves)).total };
   };
-  const swap = left < 2 ? null : findSwap(start, { month, today, skip: taken });
-  const isWanted = swap && !swap.step.some(({ ids, to }) => unwanted.has(moveKey(ids, to)));
-  const plans = [planFrom(null), ...(isWanted ? [planFrom(swap)] : [])];
+  const swap = left < 2 ? null : findSwap(start, { month, today, skip: taken, unwanted });
+  const plans = [planFrom(null), ...(swap ? [planFrom(swap)] : [])];
   const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
   const rest = allStudents(school).length <= SMALL ? bestFirst(start, best.steps) : best.steps;
@@ -248,15 +254,16 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
 /**
  * @param {School} school
  * @param {Step[]} voted
- * @param {{ month: string, skip: string[] }} options
+ * @param {{ month: string, today: string, skip: string[] }} options
  */
-function stepsToKeep(school, voted, { month, skip }) {
+function stepsToKeep(school, voted, { month, today, skip }) {
   /** @type {Step[]} */
   const kept = [];
   let plan = school;
   for (const step of voted) {
     const busy = new Set([...skip, ...idsOf(kept.flat())]);
     if (kept.flat().length + step.length > MOST_TESTS || idsOf(step).some((id) => busy.has(id))) continue;
+    if (planProblem(plan, step, today)) continue;
     if (!step.some((move) => move.from.startsWith(month)) || !isBetter(rateStep(plan, step))) continue;
     kept.push(step);
     plan = applyStep(plan, step);

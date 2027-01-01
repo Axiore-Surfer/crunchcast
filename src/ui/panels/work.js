@@ -58,7 +58,7 @@ export function workPanel(app) {
       ),
     swap && [h("h3", {}, "Better as a swap"), swapButton(swap, school, () => app.planTrade(swap))],
     isFixed
-      ? h("p", {}, "This date is fixed, so CrunchCast won't suggest moving it.")
+      ? h("p", {}, "This date is locked, so it stays where it is.")
       : options.length
         ? [
             h("h3", {}, swap ? "Or move it alone" : "Better dates within a week"),
@@ -123,7 +123,7 @@ export function workPanel(app) {
         h(
           "button",
           { id: "toggle-fixed", onclick: () => app.toggleFixed(ids) },
-          isFixed ? "Let this date move" : "Fix this date",
+          isFixed ? "Unlock this date" : "Lock this date",
         ),
         h("button", { id: "delete-work", onclick: () => app.deleteWork(ids) }, "Delete"),
       ),

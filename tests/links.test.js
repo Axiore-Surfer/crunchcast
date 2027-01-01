@@ -98,14 +98,14 @@ test("offers travel with the calendar, and students vote on them", async () => {
   vote("r1", offers[1].id, []);
   vote("r2", offers[1].id, [offers[0].id]);
   assert.deepEqual(
-    votesFor(voted, "2027-02-11").map(({ offer, picks, harms }) => [offer.id, picks, harms]),
+    votesFor(voted, "2027-02-11", "2027-01-29").map(({ offer, picks, harms }) => [offer.id, picks, harms]),
     [
       [offers[1].id, 2, 0],
       [offers[0].id, 0, 1],
     ],
   );
   const moved = { ...voted, work: voted.work.map((item) => ({ ...item, date: "2027-02-12" })) };
-  assert.deepEqual(votesFor(moved, "2027-02-11"), []); // those offers no longer fit
+  assert.deepEqual(votesFor(moved, "2027-02-11", "2027-01-29"), []); // those offers no longer fit
 });
 
 test("several messages pasted together are all read", () => {

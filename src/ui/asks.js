@@ -4,7 +4,7 @@ import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
-import { requestedDays, votesFor } from "../requests.js";
+import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
 import { isBetter } from "../suggest.js";
 import { $, describeEffect, h, heading, plural, whoIsAffected } from "./dom.js";
 import { drawQr } from "./qr.js";
@@ -152,7 +152,10 @@ function describeMove(move, school) {
 }
 
 function voteButton({ offer, picks, harms }, app) {
-  const votes = [picks > 0 && `${picks} picked this`, harms > 0 && `it would give ${harms} another overloaded day`]
+  const votes = [
+    picks > 0 && `${picks} picked this`,
+    harms > 0 && `${picks > 0 ? "it" : "It"} would overload ${plural(harms, "student")} on another day`,
+  ]
     .filter(Boolean)
     .join(", but ");
   return h(
@@ -232,6 +235,7 @@ export function asksPanel(app) {
   const steps = askSteps(app.school);
   const waiting = steps.flat().filter((ask) => !ask.reply && !isOutOfDate(app.school, ask));
   const requests = requestedDays(app.school);
+  const objections = objectionsOnly(app.school, app.today);
   const agreed = app.agreedSteps();
   const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
   return [
@@ -267,6 +271,14 @@ export function asksPanel(app) {
         "ul",
         { class: "requests" },
         requests.map((entry) => requestLine(entry, app)),
+      ),
+    ],
+    objections.length > 0 && [
+      h("h3", {}, "Changes some students can't do"),
+      h(
+        "ul",
+        { class: "options" },
+        objections.map((vote) => voteButton(vote, app)),
       ),
     ],
     waiting.length > 1 &&

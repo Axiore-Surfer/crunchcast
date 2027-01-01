@@ -71,7 +71,7 @@ export function dayPanel(app, report) {
         h(
           "button",
           { id: "try-here", class: students.length ? "" : "main", onclick: () => app.startDraft(day) },
-          "Try a new test here",
+          "Add a test here",
         ),
       h(
         "button",

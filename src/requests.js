@@ -8,8 +8,8 @@
 import { addDays } from "./dates.js";
 import { newId } from "./links.js";
 import { allStudents, crunchReport } from "./load.js";
-import { dayOptions, moveKey } from "./plan.js";
-import { stepProblem } from "./suggest.js";
+import { dayOptions, stepKey } from "./plan.js";
+import { applyStep, planProblem } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */
@@ -18,7 +18,10 @@ import { stepProblem } from "./suggest.js";
 const DAYS_WITH_OFFERS = 12; // the worst days
 const DAYS_IN_A_BIG_SCHOOL = 4; // over 500 students, each day takes a noticeable moment
 const DAYS_WITH_TRADES = 4; // looking for a trade is slow, so only the very worst get one
-const OFFERS_A_DAY = 3;
+const OFFERS_A_DAY = 4;
+const OFFERS_IN_A_BIG_SCHOOL = 3;
+const ALL_OPTIONS = 30; // every change that helps a day, to choose the offers from
+const MIN_VOTES = 5; // fewer than this is one or two friends, so it doesn't steer the plan
 const MOST_OFFERS = 100; // old links still name old offers, so keep those for a while
 
 // The same change keeps the same id every time, so votes from an old link and a new one add up.
@@ -28,17 +31,56 @@ const MOST_OFFERS = 100; // old links still name old offers, so keep those for a
  * @returns {Offer[]}
  */
 export function makeOffers(school, { today, skip = [] }) {
+  const isBig = allStudents(school).length > 500;
   const worst = [...crunchReport(school).studentsByDay]
     .filter(([date]) => date > today)
     .sort((a, b) => b[1].length - a[1].length)
-    .slice(0, allStudents(school).length > 500 ? DAYS_IN_A_BIG_SCHOOL : DAYS_WITH_OFFERS);
+    .slice(0, isBig ? DAYS_IN_A_BIG_SCHOOL : DAYS_WITH_OFFERS);
   const keyOf = ({ date, step }) => JSON.stringify([date, step.map(({ ids, to }) => [...ids, to])]);
   const known = new Map((school.offers ?? []).map((offer) => [keyOf(offer), offer.id]));
-  return worst.flatMap(([date], index) =>
-    dayOptions(school, date, { today, skip, count: OFFERS_A_DAY, withSwap: index < DAYS_WITH_TRADES }).map(
-      ({ step, helped }) => ({ id: known.get(keyOf({ date, step })) ?? newId().slice(0, 5), date, step, helped }),
-    ),
-  );
+  return worst.flatMap(([date], index) => {
+    const count = isBig ? OFFERS_IN_A_BIG_SCHOOL : ALL_OPTIONS;
+    const options = dayOptions(school, date, { today, skip, count, withSwap: index < DAYS_WITH_TRADES });
+    return (isBig ? options : somethingForEveryone(school, date, options)).map(({ step, helped }) => ({
+      id: known.get(keyOf({ date, step })) ?? newId().slice(0, 5),
+      date,
+      step,
+      helped,
+    }));
+  });
+}
+
+// Picks a few options so that as many overloaded students as possible have one that clears this
+// day for them, without a new overloaded day. The best option for the school always comes first.
+/**
+ * @template {{ step: import("./types.js").Step }} Option
+ * @param {School} school
+ * @param {string} date
+ * @param {Option[]} options best first
+ * @returns {Option[]}
+ */
+function somethingForEveryone(school, date, options) {
+  const before = crunchReport(school);
+  const waiting = new Set(before.studentsByDay.get(date));
+  const daysOf = (/** @type {typeof before} */ report, /** @type {string} */ student) =>
+    (report.daysByStudent.get(student) ?? []).map((day) => day.date);
+  const clears = options.map(({ step }) => {
+    const after = crunchReport(applyStep(school, step));
+    return [...waiting].filter((student) => {
+      const [old, now] = [daysOf(before, student), daysOf(after, student)];
+      return !now.includes(date) && now.every((day) => old.includes(day));
+    });
+  });
+  const chosen = new Set();
+  while (chosen.size < Math.min(OFFERS_A_DAY, options.length)) {
+    const gain = options.map((_, index) =>
+      chosen.has(index) ? -1 : clears[index].filter((student) => waiting.has(student)).length,
+    );
+    const next = chosen.size === 0 ? 0 : gain.indexOf(Math.max(...gain)); // a tie goes to the better option
+    chosen.add(next);
+    clears[next].forEach((student) => waiting.delete(student));
+  }
+  return [...chosen].map((index) => options[index]);
 }
 
 // Remembers offers. Old ones are dropped after a while, but never one that somebody voted on.
@@ -54,6 +96,28 @@ export function addOffers(school, offers) {
   return { ...school, offers: all.filter((offer, index) => index >= all.length - MOST_OFFERS || named.has(offer.id)) };
 }
 
+// How many phones picked this change, and how many said it would overload them. The same change
+// can be offered for two days, so its votes are added up, with every phone counted once.
+/**
+ * @param {School} school
+ * @param {Offer} offer
+ * @returns {{ picks: number, harms: number }}
+ */
+function countVoters(school, offer) {
+  const key = stepKey(offer.step);
+  const same = new Set((school.offers ?? []).filter(({ step }) => stepKey(step) === key).map(({ id }) => id));
+  const phones = (/** @type {(request: Request) => boolean} */ matches) =>
+    new Set((school.requests ?? []).filter(matches).map((request) => phoneOf(request.id))).size;
+  return {
+    picks: phones(({ pick }) => same.has(pick ?? "")),
+    harms: phones(({ harms }) => Boolean(harms?.some((id) => same.has(id)))),
+  };
+}
+
+// A request's id is its phone's random number and the day: "k3f9-2027-02-11".
+export const requestId = (/** @type {string} */ phone, /** @type {string} */ about) => `${phone}-${about}`;
+const phoneOf = (/** @type {string} */ id) => id.split("-")[0];
+
 // How many students picked this change so far.
 /**
  * @param {School} school
@@ -61,7 +125,7 @@ export function addOffers(school, offers) {
  * @returns {number}
  */
 export function picksFor(school, offer) {
-  return (school.requests ?? []).filter((request) => request.pick === offer.id).length;
+  return countVoters(school, offer).picks;
 }
 
 // The id of a request is random, and only stops one phone from being counted twice.
@@ -77,6 +141,11 @@ export function addRequest(school, { id, share, date, pick, harms }) {
   return { ...school, requests: [...others, { id, date, pick, harms }] };
 }
 
+// A student whose days are fine now can still object to a change that would overload them.
+export const OBJECTION = "-";
+const isObjection = (/** @type {Request} */ request) => request.pick === OBJECTION;
+const asksFor = (/** @type {School} */ school) => (school.requests ?? []).filter((request) => !isObjection(request));
+
 // Days students asked about, most wanted first: [{ date, count }].
 /**
  * @param {School} school
@@ -84,7 +153,7 @@ export function addRequest(school, { id, share, date, pick, harms }) {
  */
 export function requestedDays(school) {
   const counts = new Map();
-  for (const { date } of school.requests ?? []) counts.set(date, (counts.get(date) ?? 0) + 1);
+  for (const { date } of asksFor(school)) counts.set(date, (counts.get(date) ?? 0) + 1);
   return [...counts]
     .map(([date, count]) => ({ date, count }))
     .sort((a, b) => b.count - a.count || a.date.localeCompare(b.date));
@@ -95,18 +164,13 @@ export function requestedDays(school) {
 /**
  * @param {School} school
  * @param {string} date
- * @param {string} [today]
+ * @param {string} today
  * @returns {{ offer: Offer, picks: number, harms: number }[]}
  */
-export function votesFor(school, date, today = "") {
-  const requests = (school.requests ?? []).filter((request) => request.date === date);
+export function votesFor(school, date, today) {
   return (school.offers ?? [])
-    .filter((offer) => offer.date === date && !stepProblem(school, offer.step, today))
-    .map((offer) => ({
-      offer,
-      picks: picksFor(school, offer),
-      harms: requests.filter((request) => request.harms?.includes(offer.id)).length,
-    }))
+    .filter((offer) => offer.date === date && !planProblem(school, offer.step, today))
+    .map((offer) => ({ offer, ...countVoters(school, offer) }))
     .filter(({ picks, harms }) => picks + harms > 0)
     .sort((a, b) => b.picks - b.harms - (a.picks - a.harms) || b.picks - a.picks);
 }
@@ -119,37 +183,55 @@ export function votesFor(school, date, today = "") {
  */
 export function requestsAbout(school, date) {
   const days = school.settings.countDayBefore ? [date, addDays(date, 1)] : [date];
-  return (school.requests ?? []).filter((request) => days.includes(request.date)).length;
+  return asksFor(school).filter((request) => days.includes(request.date)).length;
 }
 
+// Objections stay, because they are about changes on any day.
 /**
  * @param {School} school
  * @param {string} date
  * @returns {School}
  */
 export function removeRequests(school, date) {
-  return { ...school, requests: (school.requests ?? []).filter((request) => request.date !== date) };
+  return {
+    ...school,
+    requests: (school.requests ?? []).filter((request) => request.date !== date || isObjection(request)),
+  };
 }
 
-// What the votes mean for a plan: { voted, unwanted, picks }. "voted" lists the steps more
-// students want than not, most votes first, "unwanted" names single moves that more students
-// would be hurt by, and "picks" says how many picked each voted step.
+// Changes that only got objections, for days nobody asked about: [{ offer, picks, harms }].
+/**
+ * @param {School} school
+ * @param {string} today
+ */
+export function objectionsOnly(school, today) {
+  const asked = new Set(requestedDays(school).map(({ date }) => date));
+  return offeredDays(school)
+    .filter((date) => !asked.has(date))
+    .flatMap((date) => votesFor(school, date, today))
+    .filter(({ harms }) => harms > 0);
+}
+
+const offeredDays = (/** @type {School} */ school) => [...new Set((school.offers ?? []).map((offer) => offer.date))];
+
+// What the votes mean for a plan: { voted, unwanted, picks, refused }. "voted" lists the steps more
+// students want than not, most votes first, "unwanted" names steps that more students
+// would be hurt by, and "picks" says how many picked each voted step. Both need a few votes.
 /**
  * @param {School} school
  * @param {string} today
  */
 export function countVotes(school, today) {
-  const votes = requestedDays(school).flatMap(({ date }) => votesFor(school, date, today));
+  const all = offeredDays(school).flatMap((date) => votesFor(school, date, today));
+  const votes = [...new Map(all.map((vote) => [stepKey(vote.offer.step), vote])).values()]; // each change once
   const score = ({ picks, harms }) => picks - harms;
-  const wanted = votes.filter((vote) => score(vote) > 0).sort((a, b) => score(b) - score(a));
+  const wanted = votes.filter((vote) => score(vote) > 0 && vote.picks >= MIN_VOTES).sort((a, b) => score(b) - score(a));
+  const refused = votes.filter((vote) => score(vote) < 0 && vote.harms >= MIN_VOTES);
   return {
+    refused,
     voted: wanted.map(({ offer }) => offer.step),
     picks: new Map(wanted.map(({ offer, picks }) => [offer.step, picks])),
-    unwanted: new Set(
-      votes
-        .filter((vote) => score(vote) < 0 && vote.offer.step.length === 1)
-        .map(({ offer: { step } }) => moveKey(step[0].ids, step[0].to)),
-    ),
+    unwanted: new Set(refused.map(({ offer }) => stepKey(offer.step))),
   };
 }
 
@@ -161,10 +243,5 @@ export function countVotes(school, today) {
  * @returns {number}
  */
 export function votesForStep(school, step, today) {
-  const keyOf = (moves) =>
-    moves
-      .map(({ ids, to }) => moveKey(ids, to))
-      .sort()
-      .join();
-  return [...countVotes(school, today).picks].find(([voted]) => keyOf(voted) === keyOf(step))?.[1] ?? 0;
+  return [...countVotes(school, today).picks].find(([voted]) => stepKey(voted) === stepKey(step))?.[1] ?? 0;
 }

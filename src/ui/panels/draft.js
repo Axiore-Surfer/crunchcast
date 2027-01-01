@@ -1,4 +1,4 @@
-// "Try a new test": rates a test that isn't on the calendar yet.
+// "Add a test": rates a test that isn't on the calendar yet.
 
 import { formatDate } from "../../dates.js";
 import { withoutSection } from "../../load.js";
@@ -13,7 +13,7 @@ export function draftPanel(app) {
   const { draft } = app.view;
   const set = (name) => (event) => app.updateDraft({ [name]: event.target.value });
   return [
-    heading("Try a new test", app),
+    heading("Add a test", app),
     h(
       "form",
       {
@@ -107,15 +107,15 @@ export function drawDraftResult(app) {
     .slice(0, SUGGESTIONS)
     .map((option) => ({
       ...option,
-      text: option.change === 0 ? "adds no crunch days" : `adds ${plural(option.change, "crunch day")}`,
+      text: option.change === 0 ? "no new overloaded days" : `${plural(option.change, "new overloaded day")}`,
     }));
   target.replaceChildren(
     h(
       "p",
       { class: chosen.hurt || chosen.piled ? "bad-news" : "good-news" },
       chosen.hurt
-        ? `${formatDate(draft.date)} puts ${plural(chosen.hurt, "student")} into a new crunch.`
-        : `${formatDate(draft.date)} causes no new crunch.`,
+        ? `On ${formatDate(draft.date)}, ${plural(chosen.hurt, "student")} would get a new overloaded day.`
+        : `${formatDate(draft.date)} works. Nobody gets a new overloaded day.`,
     ),
     ...(chosen.piled
       ? [

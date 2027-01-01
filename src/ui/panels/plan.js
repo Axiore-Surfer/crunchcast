@@ -94,10 +94,48 @@ function planLine(app, step, index, effect) {
   );
 }
 
+// Students can want something else than what clears the most days. The planner sees the price of
+// following them, and decides.
+function votesTick(app) {
+  const { withVotes, votesCost, laterOnly } = app.view.plan;
+  const price =
+    votesCost > 0
+      ? `This leaves ${plural(votesCost, "more overloaded day")} than ignoring them.`
+      : votesCost < 0
+        ? `This leaves ${plural(-votesCost, "fewer overloaded day")} than ignoring them.`
+        : "It costs nothing: the plan is just as good either way.";
+  const refused = withVotes ? refusedByStudents(app) : [];
+  return h(
+    "div",
+    {},
+    h(
+      "label",
+      { class: "tick" },
+      h("input", {
+        type: "checkbox",
+        id: "follow-votes",
+        checked: withVotes,
+        onchange: (event) => app.showPlan({ laterOnly, withVotes: event.target.checked }),
+      }),
+      "Follow the student votes",
+    ),
+    h("p", { class: "soft small" }, [price, ...refused].join(" ")),
+  );
+}
+
+function refusedByStudents(app) {
+  return app
+    .refusedOffers()
+    .map(
+      ({ offer: { step }, harms }) =>
+        `Left out: ${step.map((move) => `${nameOf(move, app.school)} to ${formatDate(move.to)}`).join(" and ")}, because ${plural(harms, "student")} said it would overload them.`,
+    );
+}
+
 export function planPanel(app) {
   const { plan, month } = app.view;
-  const { steps, chosen, swap, planDay, isTrade, laterOnly, counted } = plan;
-  const title = heading(isTrade ? "Trade dates" : planDay ? `A lighter ${formatDate(planDay)}` : "Best moves", app);
+  const { steps, chosen, swap, planDay, isTrade, laterOnly, withVotes, votesCost, counted } = plan;
+  const title = heading(isTrade ? "Trade dates" : planDay ? `A lighter ${formatDate(planDay)}` : "Better dates", app);
   const later =
     !planDay &&
     !isTrade &&
@@ -108,11 +146,12 @@ export function planPanel(app) {
         type: "checkbox",
         id: "later-only",
         checked: laterOnly,
-        onchange: (event) => app.showPlan(event.target.checked),
+        onchange: (event) => app.showPlan({ laterOnly: event.target.checked, withVotes }),
       }),
       "Only move tests later",
     );
-  if (steps.length === 0) return [title, later, h("p", {}, nothingHelps(plan))];
+  const votes = votesCost !== null && votesTick(app);
+  if (steps.length === 0) return [title, later, votes, h("p", {}, nothingHelps(plan))];
 
   const picked = steps.filter((step) => chosen.has(step));
   const { school: after, effects } = followPlan(expectedSchool(app.school), picked);
@@ -127,6 +166,7 @@ export function planPanel(app) {
   return [
     title,
     later,
+    votes,
     app.school.closedDays.length === 0 &&
       h(
         "p",
@@ -137,7 +177,7 @@ export function planPanel(app) {
       "p",
       { class: "before-after" },
       h("strong", {}, countFor(app.school, scope)),
-      planDay ? " students overloaded now, " : " crunch days now, ",
+      planDay ? " students overloaded now, " : " overloaded days now, ",
       h("strong", {}, countFor(after, scope)),
       " after",
     ),

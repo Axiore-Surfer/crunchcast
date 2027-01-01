@@ -4,6 +4,7 @@
 import { formatDate, monthOf, today, LONG_DATE } from "../dates.js";
 import { describeCount, newId, requestLink } from "../links.js";
 import { crunchDays, EVERYONE } from "../load.js";
+import { OBJECTION, requestId } from "../requests.js";
 import { freeDays, tryOffer, whatHappened } from "../my-days.js";
 import { thisPage } from "./asks.js";
 import { $, h, plural } from "./dom.js";
@@ -11,7 +12,7 @@ import { $, h, plural } from "./dom.js";
 const KEY = "crunchcast-my-classes";
 const isText = (value) => typeof value === "string";
 
-// { school's shareId: { classes: [names], requests: { date: { id, pick, work } } } }
+// { school's shareId: { phone: random id, classes: [names], requests: { date: { id, pick, work } } } }
 function readMine(shareId) {
   try {
     const mine = JSON.parse(localStorage.getItem(KEY) ?? "{}")?.[shareId];
@@ -19,11 +20,12 @@ function readMine(shareId) {
       ([, request]) => isText(request?.id) && Array.isArray(request.work),
     );
     return {
+      phone: isText(mine?.phone) ? mine.phone : newId(),
       classes: Array.isArray(mine?.classes) ? mine.classes.filter(isText) : [],
       requests: Object.fromEntries(requests),
     };
   } catch {
-    return { classes: [], requests: {} };
+    return { phone: newId(), classes: [], requests: {} };
   }
 }
 
@@ -108,7 +110,7 @@ export function drawStudentPage(shared, { copy }) {
 
   function sendText({ date, work }) {
     // Asking twice from one phone still counts once, because the id stays the same.
-    const id = mine.requests[date]?.id ?? newId();
+    const id = mine.requests[date]?.id ?? requestId(mine.phone, date);
     mine.requests[date] = {
       id,
       pick,
@@ -132,14 +134,7 @@ export function drawStudentPage(shared, { copy }) {
   const rank = ({ moves, clears, adds }) => (adds.length > 0 ? 3 : clears ? 0 : moves.length > 0 ? 1 : 2);
 
   function offerChoice({ offer, result }) {
-    const names = offer.moves.map((move) => {
-      const items = shared.work.filter((item) => item.test === move.test);
-      return h(
-        "strong",
-        {},
-        `${items[0].title} (${items.map((item) => item.course).join(", ")}) to ${formatDate(move.to)}`,
-      );
-    });
+    const names = offer.moves.map((move) => h("strong", {}, nameMove(move)));
     return h(
       "label",
       { class: "choice" },
@@ -175,6 +170,9 @@ export function drawStudentPage(shared, { copy }) {
     return h(
       "div",
       { class: "ask-box" },
+      choices.length > 0 &&
+        !choices.some(({ result }) => rank(result) === 0) &&
+        h("p", { class: "soft" }, "No single change clears this day for you yet. Asking still counts."),
       choices.length > 0 &&
         h(
           "fieldset",
@@ -222,6 +220,53 @@ export function drawStudentPage(shared, { copy }) {
       ),
       ownWay(day),
     );
+  }
+
+  // ---- Objecting to a change ----
+  // A student whose days are fine now can still be hurt by a change somebody else asked for.
+
+  function objections(days) {
+    const asked = new Set(days.map(({ date }) => date)); // on those days, the request says it
+    const harmful = offers
+      .filter((offer) => !asked.has(offer.date) && offer.date >= now)
+      .map((offer) => ({ offer, adds: tryOffer(myWork(), offer, settings).adds }))
+      .filter(({ adds }) => adds.length > 0);
+    if (harmful.length === 0) return null;
+    const first = harmful[0].offer.date;
+    const text = () => {
+      saveMine(shared.shareId, mine);
+      const message = {
+        id: requestId(mine.phone, "no"),
+        share: shared.shareId,
+        date: first,
+        pick: OBJECTION,
+        harms: harmful.slice(0, 20).map(({ offer }) => offer.id),
+      };
+      return `Some changes to the test calendar would overload me. ${requestLink(thisPage(), message)}`;
+    };
+    return h(
+      "details",
+      { class: "own-way" },
+      h("summary", {}, `${plural(harmful.length, "change")} being considered would overload you`),
+      h(
+        "ul",
+        {},
+        harmful.map(({ offer, adds }) =>
+          h(
+            "li",
+            {},
+            offer.moves.map((move) => h("strong", {}, nameMove(move))),
+            h("small", {}, ` Gives you an overloaded day on ${adds.map((date) => formatDate(date)).join(" and ")}`),
+          ),
+        ),
+      ),
+      h("button", { id: "copy-objection", onclick: () => copy(text()) }, "Copy a message saying so"),
+    );
+  }
+
+  function nameMove(move) {
+    const items = shared.work.filter((item) => item.test === move.test);
+    return `${items[0].title} (${items.map((item) => item.course).join(", ")}) to ${formatDate(move.to)}`;
   }
 
   // Some schools let one student move a test. This writes that message, with days that fit them.
@@ -333,6 +378,7 @@ export function drawStudentPage(shared, { copy }) {
       ),
       answers.length > 0 && h("ul", { class: "my-news" }, answers),
       h("ol", { class: "my-days" }, days.map(dayCard)),
+      objections(days),
       months.map((month) => [
         h("h2", {}, `Everything due in ${formatDate(month + "-01", { month: "long" })}`),
         h(

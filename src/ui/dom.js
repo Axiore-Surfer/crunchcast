@@ -26,10 +26,10 @@ export function plural(count, word) {
   return `${count} ${word}${ending}`;
 }
 
-// "12 fewer crunch days", "3 more crunch days" or "no change"
+// "12 fewer overloaded days", "3 more overloaded days" or "no change"
 export function describeChange(change) {
   if (change === 0) return "no change";
-  return `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} crunch day${Math.abs(change) === 1 ? "" : "s"}`;
+  return `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} overloaded day${Math.abs(change) === 1 ? "" : "s"}`;
 }
 
 // What a move does, as { change, above, eased }. A day with three tests can get lighter
@@ -41,7 +41,7 @@ export function describeEffect({ change, above, eased }) {
 // Who it helps, as { helped, hurt }.
 export function whoIsAffected({ helped, hurt }) {
   if (helped) return `Better for ${plural(helped, "student")}, worse for ${hurt || "nobody"}`;
-  return hurt ? `Worse for ${plural(hurt, "student")}` : "Nobody gets more crunch days";
+  return hurt ? `Worse for ${plural(hurt, "student")}` : "Nobody gets more overloaded days";
 }
 
 // The title of the side panel, with its Close button.
