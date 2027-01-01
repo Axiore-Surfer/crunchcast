@@ -14,6 +14,7 @@ import {
   guessLayout,
   CLASS_LIST_FIELDS,
   sectionsOf,
+  withDigits,
   SKIP,
   TWO_DATES,
   UNTYPED,
@@ -70,10 +71,13 @@ function fillSections(/** @type {string[]} */ names, /** @type {Record<string, s
   // "Bio" is "Bio - Lee" when no other class starts that way. "Art" is not "Art History".
   const isMoreOf = (/** @type {string} */ course, /** @type {string} */ name) =>
     course.toLowerCase().startsWith(name) && /^\s*[-–—(:,/]/.test(course.slice(name.length));
+  const isSameOf = (/** @type {string} */ course, /** @type {string} */ name) =>
+    withDigits(course) === withDigits(name);
   let found = false;
   for (const name of names.filter((one) => !Object.hasOwn(choices, one))) {
     const sections = sectionsOf(name, courses);
-    if (sections.length === 1 && isMoreOf(sections[0], name)) [choices[name], found] = [sections[0], true];
+    if (sections.length === 1 && (isMoreOf(sections[0], name) || isSameOf(sections[0], name)))
+      [choices[name], found] = [sections[0], true];
     if (sections.length > 1 && sections.every((course) => isPeriodOf(course, name)))
       [choices[name], found] = [ALL_SECTIONS, true];
   }
@@ -299,6 +303,7 @@ export function drawResult() {
   const {
     problems: all,
     merged = [],
+    ranges = [],
     unknownTypes = [],
     unknownClasses = [],
     unanswered = { types: [], classes: [] },
@@ -329,6 +334,12 @@ export function drawResult() {
           "p",
           { class: "soft" },
           `Counted as one class, because many students have it in more than one period: ${merged.join(", ")}.`,
+        ),
+      ranges.length > 0 &&
+        h(
+          "p",
+          { class: "soft" },
+          `On more than one day, so counted on the first: ${ranges.slice(0, 6).join(", ")}${ranges.length > 6 ? ", and more" : ""}.`,
         ),
       noSchoolDays.days.length > 0 &&
         h("p", { class: "good-news" }, `No school on ${noSchoolDays.days.map((day) => formatDate(day)).join("; ")}.`),

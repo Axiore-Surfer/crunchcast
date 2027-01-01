@@ -118,6 +118,12 @@ const PERIOD = / \((\w{1,2}|[^()]*\d[^()]*)\)$/;
 // "Algebra P1", "Algebra Per. 2" and "Algebra Period 3" are three periods of one course.
 const NAMED_PERIOD = /[\s-]+(?:p|per|pd|period|block|sec|section|hour)[.\s]*\d{1,2}$/i;
 
+// "Biology - Lee" and "Biology - Mr. Ortiz" are one course with two teachers, but "English - Honors" is a
+// course of its own.
+const TEACHER = /^(.*\S)\s+[-–—]\s+((?:(?:mr|mrs|ms|mx|dr)\.?\s+)?\p{Lu}[\p{L}'’.-]+(?:\s\p{Lu}[\p{L}'’.-]+)?)$/iu;
+const LEVEL =
+  /\b(honou?rs|ap|ib|cp|hl|sl|regular|advanced|accelerated|academic|standard|support|college|core|extended|foundation|higher|intensive|lab|seminar)\b/i;
+
 // "Math 7A" and "Math-7B" are both the subject "Math". Only an ending that looks like a
 // section counts, one with a number or a single letter, so "AP Biology" stays whole.
 /** @param {string} course */
@@ -133,6 +139,8 @@ export function subjectOf(course) {
 // "Spanish I" and "Spanish V", and for "AP Physics B" and "AP Physics C".
 /** @param {string} course */
 export function withoutSection(course) {
+  const named = course.match(TEACHER);
+  if (named && !LEVEL.test(named[2])) return withoutSection(named[1]);
   if (PERIOD.test(course)) return course.replace(PERIOD, "");
   if (NAMED_PERIOD.test(course)) return course.replace(NAMED_PERIOD, "");
   return (

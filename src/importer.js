@@ -11,7 +11,7 @@
 // the person can correct it on screen.
 
 import { EVERYONE, subjectOf, withEveryone } from "./load.js";
-import { cleanDate, numberDate, readDate } from "./read-dates.js";
+import { looseDate, cleanDate, numberDate, readDate } from "./read-dates.js";
 import { toCsv } from "./csv.js";
 import { readMeets } from "./timetable.js";
 import { formatDate, daysBetween, isWeekend, today } from "./dates.js";
@@ -407,6 +407,10 @@ function codeKey(/** @type {string} */ name) {
     .replace(/[\s-]+(?!\d)|(?<!\d)[\s-]+/g, "");
 }
 
+const NUMERALS = ["i", "ii", "iii", "iv", "v"];
+export const withDigits = (/** @type {string} */ name) =>
+  nameKey(name.toLowerCase().replace(/(?<=\s)(i{1,3}|iv|v)$/, (numeral) => String(NUMERALS.indexOf(numeral) + 1)));
+
 // Every section of a course: "Math 7" gives "Math 7 - Jones" and "Math 7 - Park", but not "Math 70".
 /**
  * @param {string} name
@@ -415,6 +419,9 @@ function codeKey(/** @type {string} */ name) {
  */
 export function sectionsOf(name, courses) {
   const key = nameKey(name);
+  // "Spanish 2" is "Spanish II" too.
+  const same = courses.filter((course) => withDigits(course) === withDigits(name));
+  if (same.length === 1 && nameKey(same[0]) !== key) return same;
   return courses.filter((course) => {
     const rest = nameKey(course).slice(key.length);
     return key !== "" && nameKey(course).startsWith(key) && rest !== "" && !(/\d$/.test(key) && /^\d/.test(rest));
@@ -609,6 +616,8 @@ export function importWork(
   const unknownClasses = new Set();
   const unanswered = new Set(); // types no title explains, and nobody chose yet
   const seen = new Set();
+  /** @type {string[]} */
+  const ranges = []; // work on more than one day, which counts on the first
 
   for (const { row, cells } of dataRows(rows, layout)) {
     const cell = (/** @type {string} */ field) => cells[layout.columns[field]] ?? "";
@@ -629,7 +638,10 @@ export function importWork(
     const choice = Object.hasOwn(types, typeKey) ? types[typeKey] : null;
     const answered = choice === SKIP ? null : (choice ?? byTitle);
     const type = /** @type {import("./types.js").WorkType | null} */ (findType(typeName) ?? answered);
-    const dateText = cleanDate(cell("date"));
+    const exact = cleanDate(cell("date"));
+    const loose = looseDate(cell("date"));
+    const isLoose = exact !== "" && !numberDate(exact) && !readDate(exact, order, now);
+    const dateText = isLoose ? loose.text : exact;
     const date = readDate(dateText, order, now);
     if (title && !findType(typeName) && (typeName || !byTitle)) {
       unknownTypes.add(typeKey);
@@ -655,6 +667,7 @@ export function importWork(
       problems.push(`Row ${row}: ${problem}`);
       continue;
     }
+    if (isLoose && loose.isRange) ranges.push(`${title} (${cell("date")})`);
     fresh.forEach((course, index) => {
       seen.add(key(course));
       work.push({
@@ -670,6 +683,7 @@ export function importWork(
   return {
     work,
     problems,
+    ranges,
     unknownTypes: [...unknownTypes],
     unknownClasses: [...unknownClasses],
     unanswered: {

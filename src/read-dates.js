@@ -38,6 +38,19 @@ export function cleanDate(/** @type {string} */ text) {
   return clean;
 }
 
+// What is left of "Feb 11 @ 11:59pm", "Feb 12 (P3)" and "Feb 9-10" without the extra words. Of a range,
+// that is the first day. Only used for a cell that isn't a date as it stands.
+export function looseDate(/** @type {string} */ text) {
+  const plain = text
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/\s*@.*$/, "")
+    .trim();
+  const first = plain.match(/^(.*[a-z]\.? ?\d{1,2}) ?(?:-|–|to) ?\d{1,2}((?:,? \d{4})?)$/i);
+  const isRange = first !== null || /\d\s*(–|to|\s-\s)\s*[a-z]*\.?\s*\d/i.test(plain);
+  const start = first ? first[1] + first[2] : plain.split(/\s*(?:–|\bto\b|\s-\s)\s*/i)[0];
+  return { text: cleanDate(start), isRange };
+}
+
 // Excel often leaves the year out, as in "2-Mar". The year that puts the date
 // closest to today is right for anything within six months.
 /**

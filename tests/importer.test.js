@@ -287,7 +287,7 @@ test("a grade column doesn't make a normal list look like one column per class",
 });
 
 test("doubtful dates are refused, not guessed", () => {
-  assert.deepEqual(readWork(datesOf("Mar 9-10", "2072-02-10")).work, []);
+  assert.deepEqual(readWork(datesOf("early March", "2072-02-10")).work, []);
   assert.match(readWork(datesOf("2072-02-10")).problems[0], /Check the year/);
   assert.deepEqual(
     readWork(datesOf("Feb. 10, 2027", "10 Feb. 2027", "Wed 2/10/2027", "2/16/2027")).work.map((item) => item.date),
@@ -711,4 +711,34 @@ test("the questions of a form are headings too", () => {
   ];
   const { courses } = importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS));
   assert.deepEqual(courses, { Bio: ["Ada", "Ben"], Art: ["Ada"], Math: ["Ben"] });
+});
+
+test("dates with extra words are read, and a range counts on its first day", () => {
+  const rows = [
+    "Feb 11 @ 11:59pm",
+    "Feb 12 (P3)",
+    "Feb 9-10",
+    "Feb 16 - Feb 18, 2027",
+    "week of Feb 15",
+    "sometime",
+  ].map((date, index) => [`Test ${index}`, "Art", "test", date]);
+  const table = [["Title", "Class", "Type", "Date"], ...rows];
+  const { work, ranges, problems } = importWork(
+    table,
+    guessWorkLayout(table, ["Art"]),
+    { Art: ["A"] },
+    { now: "2027-01-20" },
+  );
+  assert.deepEqual(
+    work.map(({ date }) => date),
+    ["2027-02-11", "2027-02-12", "2027-02-09", "2027-02-16"],
+  );
+  assert.deepEqual(ranges, ["Test 2 (Feb 9-10)", "Test 3 (Feb 16 - Feb 18, 2027)"]);
+  assert.equal(problems.length, 2);
+});
+
+test("Spanish 2 and Spanish II are the same class", () => {
+  assert.deepEqual(sectionsOf("spanish 2", ["Spanish I", "Spanish II", "Spanish III"]), ["Spanish II"]);
+  assert.deepEqual(sectionsOf("spanish iii", ["Spanish 1", "Spanish 2", "Spanish 3"]), ["Spanish 3"]);
+  assert.deepEqual(sectionsOf("math 7", ["Math 7A", "Math 7B"]), ["Math 7A", "Math 7B"]);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { crunchDays, crunchReport, DEFAULT_SETTINGS, subjectOf } from "../src/load.js";
+import { crunchDays, crunchReport, DEFAULT_SETTINGS, groupWork, subjectOf, withoutSection } from "../src/load.js";
 
 let nextId = 0;
 const work = (type, date, course = "Maths") => ({ id: String(nextId++), title: type, course, type, date });
@@ -54,4 +54,19 @@ test("a subject is the class name without its section", () => {
     "AP Biology",
     "PE",
   ]);
+});
+
+test("sections named by teacher are one course, and levels are not", () => {
+  for (const [course, whole] of [
+    ["Biology - Lee", "Biology"],
+    ["Biology - Mr. Ortiz", "Biology"],
+    ["Math 7A - Van Dyke", "Math 7"],
+    ["Biology (Lab)", "Biology (Lab)"],
+    ["English - Honors", "English - Honors"],
+    ["Spanish II", "Spanish II"],
+  ])
+    assert.equal(withoutSection(course), whole);
+  const exam = { title: "Cells", type: "test", date: "2027-02-11" };
+  const exams = ["Biology - Lee", "Biology - Ortiz"].map((course, index) => ({ ...exam, id: `w${index}`, course }));
+  assert.equal(groupWork(exams, { "Biology - Lee": ["A"], "Biology - Ortiz": ["B"] }).length, 1);
 });
