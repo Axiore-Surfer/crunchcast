@@ -5,6 +5,7 @@ import { crunchReport, groupWork } from "./load.js";
 import {
   applyStep,
   canBringForward,
+  classWithoutLesson,
   countCrunches,
   fitsWeek,
   isBetter,
@@ -190,6 +191,7 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
       if (a === b || Math.abs(daysBetween(a, b)) > SEARCH_DAYS) continue;
       const [sooner, later] = [a, b].sort();
       if (!canBringForward(school, later, sooner, today)) continue; // one half always comes forward
+      if (classWithoutLesson(school, first, b) || classWithoutLesson(school, second, a)) continue;
       const { change } = rateMoves(
         school,
         [

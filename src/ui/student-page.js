@@ -1,22 +1,34 @@
 // What a student sees after opening the shared calendar. They pick their own classes, which
 // stay on their device, and the same rule the school uses finds their overloaded days.
 
-import { addDays, formatDate, monthOf, schoolDays, today, LONG_DATE } from "../dates.js";
+import { formatDate, monthOf, today, LONG_DATE } from "../dates.js";
 import { describeCount, newId, requestLink } from "../links.js";
 import { crunchDays, EVERYONE } from "../load.js";
 import { OBJECTION, requestId } from "../requests.js";
-import { freeDays, tryOffer, whatHappened } from "../my-days.js";
+import { freeDays, ownIdeas, tryOffer, whatHappened } from "../my-days.js";
 import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
 import { countWeeks } from "../weeks.js";
 import { plural } from "../words.js";
 
+/** @typedef {import("../types.js").App} App */
+/** @typedef {import("../types.js").Move} Move */
+/** @typedef {import("../types.js").Offer} Offer */
+/** @typedef {import("../types.js").Work} Work */
+
 const KEY = "crunchcast-my-classes";
 const OWN = "own";
-const isText = (value) => typeof value === "string";
+const isText = (/** @type {unknown} */ value) => typeof value === "string";
 
-// { school's shareId: { phone: random id, classes: [names], requests: { date: { id, pick, work } } } }
-function readMine(shareId) {
+/** What this phone remembers about one school: a random id, the classes, and what was asked for each day.
+ * @typedef {{ phone: string, classes: string[], requests: Record<string, { id: string, pick: string, work: { title: string, course: string, date: string }[] }> }} Mine */
+/** @typedef {NonNullable<Awaited<ReturnType<typeof import("../links.js").readCalendar>>>} Shared */
+/** @typedef {Shared["work"][number]} Item */
+/** @typedef {Shared["offers"][number]} SharedOffer */
+/** @typedef {{ date: string, load: number, work: Item[] }} Day */
+/** @typedef {ReturnType<typeof tryOffer>} Result */
+/** @returns {Mine} */
+function readMine(/** @type {string} */ shareId) {
   try {
     const mine = JSON.parse(localStorage.getItem(KEY) ?? "{}")?.[shareId];
     const requests = Object.entries(mine?.requests ?? {}).filter(
@@ -32,7 +44,7 @@ function readMine(shareId) {
   }
 }
 
-function saveMine(shareId, mine) {
+function saveMine(/** @type {string} */ shareId, /** @type {Mine} */ mine) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? "{}"), [shareId]: mine }));
   } catch {
@@ -40,19 +52,20 @@ function saveMine(shareId, mine) {
   }
 }
 
-export function drawStudentPage(shared, { copy }) {
+export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */ { copy }) {
   const page = $("#student-page");
   const { settings, offers } = shared;
   const mine = readMine(shared.shareId);
   mine.classes = mine.classes.filter((name) => shared.classes.includes(name));
   let isPicking = mine.classes.length === 0;
+  /** @type {string | null} */
   let asking = null; // the day being asked about
   let pick = ""; // the offer they chose for it, or OWN
-  /** @type {any} */
+  /** @type {{ item: Item, to: string } | null} */
   let own = null; // the change they thought of: { item, to }
   const now = shared.isSample ? "" : today(); // the sample is always still ahead
 
-  function toggleClass(name, isOn) {
+  function toggleClass(/** @type {string} */ name, /** @type {boolean} */ isOn) {
     mine.classes = isOn ? [...mine.classes, name] : mine.classes.filter((other) => other !== name);
     saveMine(shared.shareId, mine);
     draw();
@@ -106,7 +119,7 @@ export function drawStudentPage(shared, { copy }) {
 
   // ---- Asking for a lighter day ----
 
-  function startAsking(day) {
+  function startAsking(/** @type {Day} */ day) {
     asking = day.date;
     const old = mine.requests[day.date]?.pick;
     pick = offers.some((offer) => offer.id === old) ? old : ""; // the calendar may have changed since
@@ -114,7 +127,7 @@ export function drawStudentPage(shared, { copy }) {
     draw();
   }
 
-  function sendText({ date, work }) {
+  function sendText(/** @type {Day} */ { date, work }) {
     // Asking twice from one phone still counts once, because the id stays the same.
     const id = mine.requests[date]?.id ?? requestId(mine.phone, date);
     mine.requests[date] = {
@@ -131,7 +144,7 @@ export function drawStudentPage(shared, { copy }) {
     return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, own: idea })}`;
   }
 
-  function describeOffer({ moves, clears, adds }) {
+  function describeOffer(/** @type {Result} */ { moves, clears, adds }) {
     if (adds.length > 0)
       return `Gives you another overloaded day on ${adds.map((date) => formatDate(date)).join(" and ")}`;
     if (clears) return "Clears this day for you";
@@ -139,9 +152,10 @@ export function drawStudentPage(shared, { copy }) {
   }
 
   // What helps this student comes first, and what would hurt them last.
-  const rank = ({ moves, clears, adds }) => (adds.length > 0 ? 3 : clears ? 0 : moves.length > 0 ? 1 : 2);
+  const rank = (/** @type {Result} */ { moves, clears, adds }) =>
+    adds.length > 0 ? 3 : clears ? 0 : moves.length > 0 ? 1 : 2;
 
-  function offerChoice({ offer, result }) {
+  function offerChoice(/** @type {{ offer: SharedOffer, result: Result }} */ { offer, result }) {
     const names = offer.moves.map((move) => h("strong", {}, nameMove(move)));
     return h(
       "label",
@@ -170,10 +184,13 @@ export function drawStudentPage(shared, { copy }) {
     );
   }
 
-  function askBox(day) {
+  function askBox(/** @type {Day} */ day) {
     const choices = offers
       .filter((offer) => offer.date === day.date)
-      .map((offer) => ({ offer, result: tryOffer(myWork(), offer, settings) }))
+      .map((offer) => ({
+        offer,
+        result: tryOffer(myWork(), offer, settings),
+      }))
       .sort((a, b) => rank(a.result) - rank(b.result));
     return h(
       "div",
@@ -231,7 +248,7 @@ export function drawStudentPage(shared, { copy }) {
     );
   }
 
-  function busyWeeks(work) {
+  function busyWeeks(/** @type {Item[]} */ work) {
     const { weekLimit } = settings;
     const weeks = [...countWeeks(work)].filter(([, count]) => weekLimit > 0 && count > weekLimit).sort();
     return weeks.map(([monday, count]) =>
@@ -244,20 +261,20 @@ export function drawStudentPage(shared, { copy }) {
   }
 
   // ---- Suggesting a change ----
-  // None of the offers has to fit. A student can pick one of their tests and a day, see what it
-  // does to them, and everybody else can vote on it once the calendar is shared again.
+  // None of the offers has to fit. A student can pick one of their tests and a day, and see how
+  // many others it helps or hurts. Everybody else can vote on it once the calendar is shared again.
 
-  function ownIdea(day) {
-    const ideas = day.work.flatMap((item) =>
-      schoolDays(addDays(item.date, -7), addDays(item.date, 7), shared.closedDays)
-        .filter((to) => to !== item.date && to > now)
-        .map((to) => ({ item, to }))
-        .filter((idea) => {
-          const result = tryOffer(myWork(), { date: day.date, moves: [{ test: item.test, to: idea.to }] }, settings);
-          return result.clears && result.adds.length === 0;
-        }),
-    );
+  function ownIdea(/** @type {Day} */ day) {
+    const ideas = ownIdeas(
+      myWork(),
+      day,
+      shared.ideas.filter((idea) => idea.to > now),
+      settings,
+    ).map(({ item, idea }) => ({ item, ...idea }));
     if (ideas.length === 0) return null;
+    const effectOf = (/** @type {{ helped: number, hurt: number }} */ { helped, hurt }) =>
+      `helps ${describeCount(helped)}${hurt ? `, overloads ${hurt < 5 ? "a few" : hurt}` : ""}`;
+    const chosen = pick === OWN ? ideas.find((idea) => idea.item.test === own?.item.test && idea.to === own.to) : null;
     return h(
       "label",
       { class: "field" },
@@ -280,21 +297,25 @@ export function drawStudentPage(shared, { copy }) {
               value: index,
               selected: pick === OWN && own?.item.test === idea.item.test && own.to === idea.to,
             },
-            `${idea.item.title} to ${formatDate(idea.to)}`,
+            `${idea.item.title} to ${formatDate(idea.to)}: ${effectOf(idea)}`,
           ),
         ),
       ),
+      chosen && h("span", { class: "soft", id: "idea-effect" }, `Clears this day for you, and ${effectOf(chosen)}.`),
     );
   }
 
   // ---- Objecting to a change ----
   // A student whose days are fine now can still be hurt by a change somebody else asked for.
 
-  function objections(days) {
+  function objections(/** @type {Day[]} */ days) {
     const asked = new Set(days.map(({ date }) => date)); // on those days, the request says it
     const harmful = offers
       .filter((offer) => !asked.has(offer.date) && offer.date >= now)
-      .map((offer) => ({ offer, adds: tryOffer(myWork(), offer, settings).adds }))
+      .map((offer) => ({
+        offer,
+        adds: tryOffer(myWork(), offer, settings).adds,
+      }))
       .filter(({ adds }) => adds.length > 0);
     if (harmful.length === 0) return null;
     const first = harmful[0].offer.date;
@@ -329,13 +350,13 @@ export function drawStudentPage(shared, { copy }) {
     );
   }
 
-  function nameMove(move) {
+  function nameMove(/** @type {SharedOffer["moves"][number]} */ move) {
     const items = shared.work.filter((item) => item.test === move.test);
     return `${items[0].title} (${items.map((item) => item.course).join(", ")}) to ${formatDate(move.to)}`;
   }
 
   // Some schools let one student move a test. This writes that message, with days that fit them.
-  function ownWay(day) {
+  function ownWay(/** @type {Day} */ day) {
     const list = day.work.map((item) => item.title).join(", ");
     const rows = day.work.map((item) => {
       const days = freeDays(myWork(), item, shared);
@@ -365,7 +386,7 @@ export function drawStudentPage(shared, { copy }) {
 
   // ---- My days ----
 
-  function dayCard(day) {
+  function dayCard(/** @type {Day} */ day) {
     return h(
       "li",
       { class: "my-day" },

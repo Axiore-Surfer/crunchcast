@@ -9,7 +9,7 @@ import { addDays } from "./dates.js";
 import { newId } from "./links.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
 import { dayOptions, stepKey } from "./plan.js";
-import { planProblem, pointsByStudent, rateOneDay, rateStep } from "./suggest.js";
+import { nearbyDates, planProblem, pointsByStudent, rateOneDay, rateStep, tryDates } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */
@@ -128,25 +128,53 @@ export function countStudents(/** @type {School} */ school) {
   return { asked: count(asksFor(school)), wrote: count(school.requests ?? []) };
 }
 
+const MOST_TESTS_OPEN = 150; // keeps the link short enough to send
+
+// Every move the limits allow that helps somebody, so a student can suggest one and see what it
+// does to everybody else. The soonest tests come first: [{ id, date, helped, hurt }].
+/**
+ * @param {School} school
+ * @param {{ today: string, skip?: string[] }} options
+ * @returns {import("./types.js").OpenMove[]}
+ */
+export function openMoves(school, { today, skip = [] }) {
+  const everyone = pointsByStudent(school);
+  return groupWork(school.work, school.courses)
+    .filter((items) => items[0].date > today && !items.some((item) => item.fixed || skip.includes(item.id)))
+    .sort((a, b) => a[0].date.localeCompare(b[0].date))
+    .slice(0, MOST_TESTS_OPEN)
+    .flatMap((items) => {
+      const ids = items.map((item) => item.id);
+      const from = items[0].date;
+      return tryDates(school, items, nearbyDates(school, from, today), everyone)
+        .filter(({ date, helped }) => date !== from && helped > 0)
+        .filter(({ date }) => !planProblem(school, [{ ids, from, to: date }], today))
+        .map(({ date, helped, hurt }) => ({ id: ids[0], date, helped, hurt }));
+    });
+}
+
 // Turns a student's own idea into an offer, so others can vote for it the next time the calendar
-// is shared. Returns null if that test isn't there any more, or the limits don't allow the move.
+// is shared. If that can't be done any more, it returns the reason instead: { offer, problem }.
 /**
  * @param {School} school
  * @param {string} date the day they asked about
  * @param {import("./types.js").OwnIdea} idea
  * @param {string} today
- * @returns {Offer | null}
+ * @returns {{ offer?: Offer, problem?: string }}
  */
 function offerFrom(school, date, { title, course, from, to }, today) {
   const items = groupWork(
     school.work.filter((item) => item.date === from),
     school.courses,
   ).find((group) => group.some((item) => item.title === title && item.course === course));
-  if (!items) return null;
+  if (!items) return { problem: `${title} has moved since.` };
   const step = [{ ids: items.map((item) => item.id), from, to }];
-  if (planProblem(school, step, today)) return null;
+  const problem = planProblem(school, step, today);
+  if (problem) return { problem };
   const same = (school.offers ?? []).find((offer) => offer.date === date && stepKey(offer.step) === stepKey(step));
-  return same ?? { id: newId().slice(0, 5), date, step, helped: rateStep(school, step).helped, own: true };
+  return {
+    offer: same ?? { id: newId().slice(0, 5), date, step, helped: rateStep(school, step).helped, own: true },
+  };
 }
 
 const IDEAS_SHARED = 6;
@@ -177,9 +205,20 @@ export function ideasToShare(school, today, skip) {
 export function addRequest(school, { id, share, date, pick, harms, own }, today = "") {
   if (!school.shareId || share !== school.shareId) return null;
   const others = (school.requests ?? []).filter((request) => request.id !== id);
-  const idea = own && today ? offerFrom(school, date, own, today) : null;
-  const next = idea ? addOffers(school, [idea]) : school;
-  return { ...next, requests: [...others, { id, date, pick: idea?.id ?? pick, harms }] };
+  const { offer } = own && today ? offerFrom(school, date, own, today) : {};
+  const next = offer ? addOffers(school, [offer]) : school;
+  return { ...next, requests: [...others, { id, date, pick: offer?.id ?? pick, harms }] };
+}
+
+// Why a student's own idea can't be used, or null. Their request still counts without it.
+/**
+ * @param {School} school
+ * @param {Request} request
+ * @param {string} today
+ * @returns {string | null}
+ */
+export function ideaProblem(school, { date, own }, today) {
+  return own ? (offerFrom(school, date, own, today).problem ?? null) : null;
 }
 
 // A student whose days are fine now can still object to a change that would overload them.

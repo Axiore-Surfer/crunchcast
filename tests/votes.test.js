@@ -3,7 +3,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addAnswer, addAsks, agreedSteps, askedIds, carryOut, keepLinks, makeAsks } from "../src/asks.js";
+import {
+  addAnswer,
+  addAsks,
+  agreedSteps,
+  askedIds,
+  carryOut,
+  keepLinks,
+  makeAsks,
+  setMeetingDays,
+} from "../src/asks.js";
+import { weekdayOf } from "../src/dates.js";
+import { calendarLink, readCalendar } from "../src/links.js";
 import { holidaysBetween } from "../src/holidays.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
 import { moveKey, planMonth, stepKey } from "../src/plan.js";
@@ -11,10 +22,12 @@ import {
   addOffers,
   addRequest,
   countVotes,
+  ideaProblem,
   ideasToShare,
   makeOffers,
   OBJECTION,
   objectionsOnly,
+  openMoves,
   picksFor,
   requestedDays,
   requestId,
@@ -222,4 +235,42 @@ test("holidays land on the right dates", () => {
   assert.equal(dates.get("Memorial Day"), "2027-05-31");
   assert.equal(dates.get("Thanksgiving"), "2027-11-25");
   assert.ok(!dates.has("Juneteenth")); // a Saturday in 2027
+});
+
+test("every change the calendar lets a student suggest is one the planner can use", async () => {
+  const school = { ...plain, shareId: "abc" };
+  const shared = await readCalendar(
+    await calendarLink("https://x.org/", school, [], openMoves(school, { today: SAMPLE_TODAY })),
+  );
+  assert.ok(shared && shared.ideas.length > 30);
+  for (const { test: number, to } of shared.ideas) {
+    const item = shared.work.find((work) => work.test === number);
+    assert.ok(item);
+    const own = { title: item.title, course: item.course, from: item.date, to };
+    const request = { id: requestId("p1", item.date), share: "abc", date: item.date, pick: "", harms: [], own };
+    assert.equal(ideaProblem(school, request, SAMPLE_TODAY), null);
+    assert.ok(addRequest(school, request, SAMPLE_TODAY)?.requests?.[0].pick);
+  }
+  const isLocked = (/** @type {{ title: string, course: string }} */ { title, course }) =>
+    plain.work.some((work) => work.fixed && work.title === title && work.course === course);
+  const suggested = shared.work.filter((work) => shared.ideas.some((idea) => idea.test === work.test));
+  assert.ok(!suggested.some(isLocked));
+});
+
+test("nothing is suggested for a day the class doesn't meet, and a teacher can say which days those are", () => {
+  const { steps } = planMonth(plain, options);
+  const asks = makeAsks(plain, steps, SAMPLE_TODAY, describe);
+  const [ask] = asks;
+  const courses = plain.work.filter((item) => ask.ids.includes(item.id)).map((item) => item.course);
+  const weekday = weekdayOf(ask.to);
+  const others = [1, 2, 3, 4, 5].filter((day) => day !== weekday);
+  const school = addAnswer(addAsks(plain, asks), { id: ask.id, reply: "no", dates: [], meets: others });
+  assert.deepEqual(school?.meets, Object.fromEntries(courses.map((course) => [course, others])));
+  const again = planMonth({ ...plain, meets: school?.meets }, options).steps.flat();
+  const moved = again.filter((move) =>
+    move.ids.some((id) => courses.includes(plain.work.find((w) => w.id === id)?.course ?? "")),
+  );
+  assert.ok(moved.every((move) => weekdayOf(move.to) !== weekday));
+  assert.match(planProblem({ ...plain, meets: school?.meets }, [ask], SAMPLE_TODAY) ?? "", /doesn't meet on a/);
+  assert.deepEqual(setMeetingDays(school ?? plain, courses, [1, 2, 3, 4, 5]).meets, {}); // every day is the usual case
 });

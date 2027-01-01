@@ -61,10 +61,10 @@ export function askLink(page, ask) {
 
 /**
  * @param {string} page
- * @param {{ id: string, reply: string, dates?: string[] }} answer
+ * @param {{ id: string, reply: string, dates?: string[], meets?: number[] }} answer
  */
-export function answerLink(page, { id, reply, dates = [] }) {
-  return `${page}#answer=${pack([id, reply, dates])}`;
+export function answerLink(page, { id, reply, dates = [], meets = [] }) {
+  return `${page}#answer=${pack([id, reply, dates, meets])}`;
 }
 
 // A student asking for a lighter day. "share" says which school's calendar it is about.
@@ -101,11 +101,15 @@ const isCount = (/** @type {unknown} */ value) => Number.isInteger(value) && Num
 const areDates = (/** @type {unknown} */ value) =>
   Array.isArray(value) && value.length <= 20 && value.every((date) => isText(date) && isRealDate(date));
 
+const areWeekdays = (/** @type {unknown} */ value) =>
+  Array.isArray(value) && value.length <= 5 && value.every((day) => [1, 2, 3, 4, 5].includes(day));
+
 // Each one checks a message's pieces, and returns it or null.
 /** @type {Record<string, (pieces: any) => any>} */
 const READERS = {
-  answer([id, reply, dates]) {
-    return isText(id) && REPLIES.includes(reply) && areDates(dates) ? { type: "answer", id, reply, dates } : null;
+  answer([id, reply, dates, meets = []]) {
+    const valid = isText(id) && REPLIES.includes(reply) && areDates(dates) && areWeekdays(meets);
+    return valid ? { type: "answer", id, reply, dates, meets } : null;
   },
   request([id, share, date, pick = "", harms = [], idea = []]) {
     const valid =
@@ -178,13 +182,17 @@ async function zip(bytes, Stream) {
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
 // [id, its day, [[test number, new day], ...], students it helps, students who picked it, 1 if a
-// student thought of it]. Class lists are left out.
+// student thought of it]. After those come the moves students may suggest, one list for each test:
+// [days later, students it helps, students it hurts, days later, ...], and the classes that don't
+// meet every day, as [class number, ...weekdays]. Class lists are left out.
 /**
  * @param {string} page
  * @param {import("./types.js").School} school
  * @param {import("./types.js").Offer[]} [offers]
+ * @param {import("./types.js").OpenMove[]} [open] moves students may suggest
  */
-export async function calendarLink(page, { shareId, work, courses, closedDays, settings, isSample }, offers = []) {
+export async function calendarLink(page, school, offers = [], open = []) {
+  const { shareId, work, courses, closedDays, settings, meets = {}, isSample } = school;
   const classes = Object.keys(courses).sort();
   const first = [
     ...work.map((item) => item.date),
@@ -217,21 +225,28 @@ export async function calendarLink(page, { shareId, work, courses, closedDays, s
       own ? 1 : 0,
     ]),
     isSample ? 1 : 0,
+    tests.map(([item]) =>
+      open
+        .filter((move) => move.id === item.id)
+        .flatMap(({ date, helped, hurt }) => [daysBetween(item.date, date), roughly(helped), roughly(hurt)]),
+    ),
+    Object.entries(meets).map(([course, days]) => [classes.indexOf(course), ...days]),
   ];
   return `${page}#calendar=${toLetters(await zip(new TextEncoder().encode(JSON.stringify(message)), CompressionStream))}`;
 }
 
 // Reads it back, or returns null if anything is off. Gives { shareId, classes, work, closedDays,
-// settings, offers, isSample }, where each piece of work has the number of its "test", and
-// offers are [{ id, date, moves: [{ test, to }], helped, picks }].
+// settings, offers, ideas, meets, isSample }, where each piece of work has the number of its "test", and
+// offers are [{ id, date, moves: [{ test, to }], helped, picks }] and ideas are [{ test, to, helped, hurt }].
 export async function readCalendar(/** @type {string} */ text) {
   const [, packed] = text.match(/#calendar=([\w-]{1,60000})/) ?? [];
   if (!packed) return null;
   try {
     // What it should look like. Everything in it is checked below.
-    /** @type {[string, string, string[], PackedTest[], string[], number[], PackedOffer[]?, number?]} */
+    /** @type {[string, string, string[], PackedTest[], string[], number[], PackedOffer[]?, number?, number[][]?, number[][]?]} */
     const message = JSON.parse(new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)));
-    const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0] = message;
+    const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0, open = [], meets = []] =
+      message;
     const isNumber = (/** @type {unknown} */ value) => Number.isFinite(value) && Number(value) >= 0;
     const isDay = (/** @type {unknown} */ value) => isCount(value) && Number(value) < 1000;
     const valid =
@@ -252,7 +267,11 @@ export async function readCalendar(/** @type {string} */ text) {
           moves.length > 0 &&
           moves.every(([test, to]) => rows[test] && isDay(to)),
       );
-    if (!valid) return null;
+    const areExtrasValid =
+      open.length <= rows.length &&
+      open.every((list) => list.length % 3 === 0 && list.length <= 60 && list.every(Number.isInteger)) &&
+      meets.every(([index, ...days]) => classes[index] && areWeekdays(days));
+    if (!valid || !areExtrasValid) return null;
     const [limit, countDayBefore, ...others] = numbers;
     const [quiz, project, testPoints, weekLimit = 0] = others;
     const dateOf = (/** @type {number} */ day) => addDays(first, day);
@@ -279,6 +298,14 @@ export async function readCalendar(/** @type {string} */ text) {
         picks,
         own: own === 1,
       })),
+      ideas: open.flatMap((list, test) =>
+        list.flatMap((later, index) =>
+          index % 3 === 0
+            ? [{ test, to: dateOf(rows[test][2] + later), helped: list[index + 1], hurt: list[index + 2] }]
+            : [],
+        ),
+      ),
+      meets: Object.fromEntries(meets.map(([index, ...days]) => [classes[index], days])),
     };
   } catch {
     return null;

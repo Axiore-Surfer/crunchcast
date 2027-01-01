@@ -14,6 +14,8 @@ import {
   monthOf,
   schoolDays,
   schoolDaysBetween,
+  weekdayOf,
+  WEEKDAYS,
 } from "./dates.js";
 import { weekChange } from "./weeks.js";
 import { isCrunch, pointsAbove, pointsByDate, workByStudent } from "./load.js";
@@ -222,7 +224,8 @@ export function shift(from, option) {
 export function rankDates(school, items, today, everyone) {
   const from = items[0].date;
   const isNew = !school.work.some((item) => item.id === items[0].id);
-  return tryDates(school, items, nearbyDates(school, from, today, isNew), everyone).sort(compareDates(from));
+  const dates = nearbyDates(school, from, today, isNew).filter((date) => !classWithoutLesson(school, items, date));
+  return tryDates(school, items, dates, everyone).sort(compareDates(from));
 }
 
 /**
@@ -237,6 +240,18 @@ export function compareDates(from) {
     a.piled - b.piled ||
     shift(from, a) - shift(from, b) ||
     b.date.localeCompare(a.date);
+}
+
+// The first class that doesn't meet on this weekday, or undefined if they all do. A school only
+// fills this in for classes that don't meet every day.
+/**
+ * @param {School} school
+ * @param {Work[]} items
+ * @param {string} date
+ * @returns {string | undefined}
+ */
+export function classWithoutLesson({ meets = {} }, items, date) {
+  return items.map((item) => item.course).find((course) => meets[course] && !meets[course].includes(weekdayOf(date)));
 }
 
 // Work on a no-school day has to go somewhere, even if no date is better.
@@ -322,7 +337,7 @@ export function stepProblem(school, step, today) {
 }
 
 // Why CrunchCast shouldn't suggest a step, or null if it can. A suggestion also has to leave
-// students enough time to prepare, and keep to the weekly limit. A teacher who already said yes only needs stepProblem.
+// students enough time to prepare, keep to the weekly limit, and fall on a day the class meets. A teacher who already said yes only needs stepProblem.
 /**
  * @param {School} school
  * @param {Step} step
@@ -330,6 +345,11 @@ export function stepProblem(school, step, today) {
  * @returns {string | null}
  */
 export function planProblem(school, step, today) {
+  for (const { ids, to } of step) {
+    const items = school.work.filter((item) => ids.includes(item.id));
+    const away = classWithoutLesson(school, items, to);
+    if (away) return `${away} doesn't meet on a ${WEEKDAYS[weekdayOf(to)]}.`;
+  }
   const isTooSoon = step.some(({ from, to }) => to < from && !canBringForward(school, from, to, today));
   return (
     stepProblem(school, step, today) ??

@@ -8,9 +8,10 @@
 
 /** @typedef {{ limit: number, points: Record<WorkType, number>, countDayBefore: boolean, maxEarlier: number, weekLimit?: number }} Settings */
 
-/** Everything that is saved. Courses are class lists: a class name and its student codes.
+/** Everything that is saved. Courses are class lists: a class name and its student codes. "meets" holds
+ * the weekdays a class meets, 1 for Monday, and only for classes that don't meet every day.
  * @typedef {{ courses: Record<string, string[]>, work: Work[], closedDays: string[], settings: Settings,
- *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], isSample?: boolean }} School */
+ *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, isSample?: boolean }} School */
 
 /** One test moving, for all the classes that take it.
  * @typedef {{ ids: string[], from: string, to: string }} Move */
@@ -38,6 +39,9 @@
 /** A change students can vote for, to make one day lighter. "own" means a student thought of it.
  * @typedef {{ id: string, date: string, step: Step, helped?: number, picks?: number, own?: boolean }} Offer */
 
+/** A move students may suggest, as counts of students it helps and hurts.
+ * @typedef {{ id: string, date: string, helped: number, hurt: number }} OpenMove */
+
 /** A change a student thought of: which test, and where to.
  * @typedef {{ title: string, course: string, from: string, to: string }} OwnIdea */
 
@@ -47,10 +51,94 @@
 
 /** What is open on the page. Most of these are null when nothing of that kind is open.
  * @typedef {{ page: string, month: string, workIds: string[] | null, scope: string | null, day: string | null,
- *   student: string | null, draft: any, plan: Plan | null, asks: { qr: string | null } | null, skipped: boolean }} View */
+ *   student: string | null, draft: Draft | null, plan: Plan | null, asks: { qr: string | null } | null, skipped: boolean }} View */
+
+/** Who is overloaded when, as the page needs it. See crunchReport.
+ * @typedef {{ studentsByDay: Map<string, string[]>, daysByStudent: Map<string, OverloadedDay[]>,
+ *   total: number, schoolSize: number }} Report */
+
+/** One day with too much due, for one student.
+ * @typedef {{ date: string, load: number, work: Work[] }} OverloadedDay */
+
+/** What a whole plan leads to: overloaded days left, how many votes it grants, and
+ * how many objections it goes against.
+ * @typedef {{ left: number, granted: number, overruled: number }} PlanResult */
 
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
- * @typedef {{ steps: Step[], chosen: Set<Step>, swap: any, laterOnly: boolean, withVotes: boolean, votesCost: number | null, planDay: string | null, picks: Map<string, number>,
+ * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult } | null, planDay: string | null, picks: Map<string, number>,
  *   isTrade: boolean, counted: boolean, left?: number[] }} Plan */
+
+/** Everything the page can read and do, as app.js makes it. "ids" always name the work that is meant.
+ * @typedef {{
+ *   school: School, today: string, canUndo: boolean, studentCount: number, view: View, opener: string,
+ *   openSchool: (school: School) => void,
+ *   replaceSchool: (next: School) => number,
+ *   showBusyMonth: () => void,
+ *   forgetOpen: () => void,
+ *   showMonth: (month: string) => void,
+ *   showSkipped: () => void,
+ *   open: (what: Partial<View>) => void,
+ *   closePanel: () => void,
+ *   selectDay: (day: string) => void,
+ *   selectStudent: (student: string) => void,
+ *   showPage: (name: string) => void,
+ *   selectWork: (ids: string[]) => void,
+ *   setScope: (id: string) => void,
+ *   selectedWork: () => Work[],
+ *   changeSettings: (settings: Settings) => void,
+ *   changeAndTell: (next: School, message: string) => void,
+ *   undo: () => void,
+ *   showPlan: (options?: { laterOnly?: boolean, withVotes?: boolean }) => unknown,
+ *   refusedOffers: () => { offer: Offer, picks: number, harms: number }[],
+ *   lightenDay: (day: string) => unknown,
+ *   planOffer: (offer: Offer, picks: number) => void,
+ *   planTrade: (swap: Swap) => void,
+ *   lookForTrade: (ids: string[]) => unknown,
+ *   isAsked: (step: Step) => boolean,
+ *   compute: (name: string, options: [School, ...any], use: (result: any) => any) => Promise<any>,
+ *   openPlan: (plan: Partial<Plan> & { steps: Step[] }) => void,
+ *   openedPlan: () => Plan,
+ *   togglePlanned: (step: Step) => void,
+ *   chooseFirst: (count: number) => void,
+ *   pickedSteps: () => Step[],
+ *   applyPlan: () => void,
+ *   askTeachers: () => void,
+ *   showAsks: () => void,
+ *   showQr: (id: string | null) => void,
+ *   copy: (text: string) => void,
+ *   receive: (text: string) => void,
+ *   acceptStep: (number: string, step: Step) => void,
+ *   agreedSteps: () => Ask[][],
+ *   acceptAll: () => void,
+ *   planAround: (ask: Ask) => void,
+ *   removeAsk: (number: string) => void,
+ *   setMeetingDays: (courses: string[], days: number[]) => void,
+ *   removeRequests: (date: string) => void,
+ *   prepareShare: () => Promise<{ offers: Offer[], moves: OpenMove[] } | undefined>,
+ *   markTold: () => void,
+ *   dateProblem: (date: string) => string | null,
+ *   move: (ids: string[], date: string) => void,
+ *   startDrag: (ids: string[]) => void,
+ *   endDrag: () => void,
+ *   drop: (ids: string[], date: string) => void,
+ *   toggleFixed: (ids: string[]) => void,
+ *   editWork: (ids: string[], change: { title: string, type: WorkType }) => void,
+ *   deleteWork: (ids: string[]) => void,
+ *   toggleClosed: (day: string) => void,
+ *   startDraft: (date?: string) => void,
+ *   openedDraft: () => Draft,
+ *   nameDraft: (title: string) => void,
+ *   updateDraft: (change: Partial<Draft>) => void,
+ *   draftWork: () => Work[],
+ *   addDraft: () => void}} App */
+
+/** A test that is being added, for one class or more.
+ * @typedef {Omit<Work, "course"> & { courses: string[] }} Draft */
+
+/** A date somebody can pick, with what it would do in words.
+ * @typedef {DateOption & { text: string, shift?: string }} DateChoice */
+
+/** A trade, and the best each half could do on its own.
+ * @typedef {{ step: Step, change: number, alone: number[] }} Swap */
 
 export {};

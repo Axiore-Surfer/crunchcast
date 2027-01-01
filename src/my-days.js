@@ -1,11 +1,11 @@
 // The sums behind the student page. Everything here runs on the student's own device, with
 // classes that never leave it. Work comes from the shared calendar, in links.js.
 
-import { addDays, schoolDays } from "./dates.js";
+import { addDays, schoolDays, weekdayOf } from "./dates.js";
 import { crunchDays } from "./load.js";
 
 /** @typedef {import("./types.js").Settings} Settings */
-/** @typedef {import("./types.js").Work & { test: number | string }} SharedWork */
+/** @typedef {Omit<import("./types.js").Work, "id"> & { test: number | string }} SharedWork */
 
 const DAYS_LATER = 7;
 
@@ -32,16 +32,38 @@ export function tryOffer(work, offer, settings) {
   };
 }
 
+// The moves a student can suggest: those the school's limits allow, that make the day they asked
+// about fine without overloading them on another one. The ones that help most come first.
+/**
+ * @template {SharedWork} Item
+ * @template {{ test: number | string, to: string, helped: number, hurt: number }} Idea
+ * @param {Item[]} work
+ * @param {{ date: string, work: Item[] }} day
+ * @param {Idea[]} ideas
+ * @param {Settings} settings
+ * @returns {{ item: Item, idea: Idea }[]}
+ */
+export function ownIdeas(work, day, ideas, settings) {
+  return day.work
+    .flatMap((item) => ideas.filter((idea) => idea.test === item.test).map((idea) => ({ item, idea })))
+    .filter(({ idea }) => {
+      const result = tryOffer(work, { date: day.date, moves: [idea] }, settings);
+      return result.clears && result.adds.length === 0;
+    })
+    .sort((a, b) => b.idea.helped - b.idea.hurt - (a.idea.helped - a.idea.hurt));
+}
+
 // Later days in the next week when this student could take one test without being overloaded.
 /**
  * @param {SharedWork[]} work
  * @param {SharedWork} item
- * @param {{ settings: Settings, closedDays: string[] }} school
+ * @param {{ settings: Settings, closedDays: string[], meets?: Record<string, number[]> }} school
  * @returns {string[]}
  */
-export function freeDays(work, item, { settings, closedDays }) {
+export function freeDays(work, item, { settings, closedDays, meets = {} }) {
   const now = crunchDays(work, settings).length;
   return schoolDays(addDays(item.date, 1), addDays(item.date, DAYS_LATER), closedDays)
+    .filter((date) => meets[item.course]?.includes(weekdayOf(date)) ?? true)
     .filter(
       (date) =>
         crunchDays(

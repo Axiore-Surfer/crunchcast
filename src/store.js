@@ -99,6 +99,13 @@ export function repair(/** @type {any} */ saved) {
         offer.step.length > 0 &&
         offer.step.every(isMove),
     );
+  if (saved.meets) {
+    const days = typeof saved.meets === "object" ? Object.entries(saved.meets) : [];
+    const isWeekday = (/** @type {unknown} */ day) => [1, 2, 3, 4, 5].includes(Number(day));
+    const isGood = (/** @type {[string, unknown]} */ [course, list]) =>
+      Object.hasOwn(courses, course) && Array.isArray(list) && list.length > 0 && list.every(isWeekday);
+    school.meets = Object.fromEntries(keep(days, isGood));
+  }
   if (saved.skipped) school.skipped = keep(saved.skipped, isText);
   if (saved.told && !(typeof saved.told === "object" && Object.values(saved.told).every(isDate))) delete school.told;
   return { school, lost };

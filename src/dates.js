@@ -43,6 +43,13 @@ export function isWeekend(date) {
   return weekday === 0 || weekday === 6;
 }
 
+// 1 is Monday and 5 is Friday.
+/** @param {string} date */
+export const weekdayOf = (date) => new Date(toTime(date)).getUTCDay();
+
+/** @type {Record<number, string>} */
+export const WEEKDAYS = { 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday" };
+
 // Every date from first to last, without weekends and closed days.
 /**
  * @param {string} first

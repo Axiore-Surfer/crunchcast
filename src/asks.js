@@ -13,8 +13,7 @@ import { addDays } from "./dates.js";
 import { classNames, groupWork } from "./load.js";
 import { newId } from "./links.js";
 import { requestsAbout } from "./requests.js";
-import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep, stepProblem } from "./suggest.js";
-import { weekChange } from "./weeks.js";
+import { applyStep, isBetter, nearbyDates, planProblem, pointsByStudent, rateStep, stepProblem } from "./suggest.js";
 
 /** @typedef {import("./types.js").Ask} Ask */
 /** @typedef {import("./types.js").Effect} Effect */
@@ -130,7 +129,7 @@ function otherDates(school, step, index, today, everyone) {
       ...rateStep(school, replaceMove(date), everyone),
     }))
     .filter(isBetter)
-    .filter((option) => weekChange(school, replaceMove(option.date)) <= 0)
+    .filter((option) => !planProblem(school, replaceMove(option.date), today))
     .sort((a, b) => a.change - b.change || a.above - b.above)
     .slice(0, OFFERED)
     .map(({ date }) => date)
@@ -153,17 +152,34 @@ export function addAsks(school, asks) {
 // Writes an answer next to its ask. Returns null if this school never made that ask.
 /**
  * @param {School} school
- * @param {{ id: string, reply: "yes" | "no" | "days", dates: string[] }} answer
+ * @param {{ id: string, reply: "yes" | "no" | "days", dates: string[], meets?: number[] }} answer
  * @returns {School | null}
  */
 export function addAnswer(school, answer) {
-  if (!school.asks?.some((ask) => ask.id === answer.id)) return null;
+  const asked = school.asks?.find((ask) => ask.id === answer.id);
+  if (!asked) return null;
+  const courses = school.work.filter((item) => asked.ids.includes(item.id)).map((item) => item.course);
+  const { meets } = answer.meets?.length ? setMeetingDays(school, courses, answer.meets) : school;
   return {
     ...school,
-    asks: school.asks.map((ask) =>
+    ...(meets && { meets }),
+    asks: (school.asks ?? []).map((ask) =>
       ask.id === answer.id ? { ...ask, reply: answer.reply, replyDates: answer.dates } : ask,
     ),
   };
+}
+
+// Says on which weekdays these classes meet. Every day is the usual case, so that isn't kept.
+/**
+ * @param {School} school
+ * @param {string[]} courses
+ * @param {number[]} days
+ * @returns {School}
+ */
+export function setMeetingDays(school, courses, days) {
+  const others = Object.entries(school.meets ?? {}).filter(([course]) => !courses.includes(course));
+  const own = days.length > 0 && days.length < 5 ? courses.map((course) => [course, [...days].sort()]) : [];
+  return { ...school, meets: Object.fromEntries([...others, ...own]) };
 }
 
 /**
@@ -328,7 +344,7 @@ function onlyCounts(/** @type {Effect} */ { helped, hurt }) {
  * @returns {School}
  */
 export function keepLinks(old, now) {
-  const { shareId, requests, offers, told } = now;
+  const { shareId, requests, offers, told, meets } = now;
   const known = new Set((now.asks ?? []).map((ask) => ask.id));
   const askedAgain = new Set((now.asks ?? []).flatMap((ask) => ask.ids));
   const replaced = new Set(
@@ -338,7 +354,7 @@ export function keepLinks(old, now) {
     ...(now.asks ?? []),
     ...(old.asks ?? []).filter((ask) => !known.has(ask.id) && !replaced.has(ask.step)),
   ];
-  const links = Object.entries({ shareId, requests, offers, told, asks: asks.length > 0 ? asks : undefined });
+  const links = Object.entries({ shareId, requests, offers, told, meets, asks: asks.length > 0 ? asks : undefined });
   return { ...old, ...Object.fromEntries(links.filter(([, value]) => value !== undefined)) };
 }
 
@@ -371,7 +387,8 @@ export function carryLinks(old, next) {
         .map(([id, date]) => [ids.get(id), date])
         .filter(([id]) => id),
     );
-  const links = { ...old, asks: steps.filter((asks) => asks.every(isFound)).flat(), offers, told };
+  const meets = old.meets && Object.fromEntries(Object.entries(old.meets).filter(([course]) => next.courses[course]));
+  const links = { ...old, meets, asks: steps.filter((asks) => asks.every(isFound)).flat(), offers, told };
   return { school: keepLinks(next, links), lost: steps.filter((asks) => !asks.every(isFound)).length };
 }
 
