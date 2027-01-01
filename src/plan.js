@@ -249,11 +249,12 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
   const plans = [planFrom(null), ...(swap ? [planFrom(swap)] : [])];
   const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
-  const rest = bestFirst(start, best.steps);
   // A test on a no-school day has to move whatever happens, so it comes before everything.
   const mustGo = (/** @type {Step} */ step) => step.some((move) => school.closedDays.includes(move.from));
-  const steps = [...picks, ...rest];
-  return { swap: best.swap, steps: [...steps.filter(mustGo), ...steps.filter((step) => !mustGo(step))] };
+  const isFree = (/** @type {Step} */ step) => !mustGo(step);
+  const begin = [...[...picks, ...best.steps].filter(mustGo), ...picks.filter(isFree)];
+  const rest = bestFirst(begin.reduce(applyStep, school), best.steps.filter(isFree));
+  return { swap: best.swap, steps: [...begin, ...rest] };
 }
 
 // The voted steps that still help, one after the other, and never the same test twice.
@@ -291,7 +292,8 @@ function bestFirst(school, steps) {
       .map((step) => ({ step, full: weekChange(plan, step) > 0, ...rateStep(plan, step, everyone) }))
       // a move into a full week has to wait for the one that makes room
       .sort((a, b) => Number(a.full) - Number(b.full) || a.change - b.change || a.above - b.above);
-    const [{ step }] = rated;
+    const [{ step, full }] = rated;
+    if (full) break; // nothing that is left makes room, so these would break the weekly limit
     waiting.splice(waiting.indexOf(step), 1);
     sorted.push(step);
     plan = applyStep(plan, step);

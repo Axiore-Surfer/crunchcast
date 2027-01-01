@@ -163,14 +163,14 @@ export function openMoves(school, { today, skip = [] }) {
  * @returns {{ offer?: Offer, problem?: string }}
  */
 function offerFrom(school, date, { title, course, from, to }, today) {
-  const items = groupWork(
-    school.work.filter((item) => item.date === from),
-    school.courses,
-  ).find((group) => group.some((item) => item.title === title && item.course === course));
-  if (!items) return { problem: `${title} has moved since.` };
-  const step = [{ ids: items.map((item) => item.id), from, to }];
-  const problem = planProblem(school, step, today);
-  if (problem) return { problem };
+  const sameDay = school.work.filter((item) => item.date === from);
+  const steps = groupWork(sameDay, school.courses)
+    .filter((items) => items.some((item) => item.title === title && item.course === course))
+    .map((items) => [{ ids: items.map((item) => item.id), from, to }]);
+  if (steps.length === 0) return { problem: `${title} has moved since.` };
+  // A class can have two tests with one name on a day. Then it means the one that can move.
+  const step = steps.find((one) => !planProblem(school, one, today));
+  if (!step) return { problem: planProblem(school, steps[0], today) ?? "" };
   const same = (school.offers ?? []).find((offer) => offer.date === date && stepKey(offer.step) === stepKey(step));
   return {
     offer: same ?? { id: newId().slice(0, 5), date, step, helped: rateStep(school, step).helped, own: true },
