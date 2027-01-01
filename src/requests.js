@@ -158,7 +158,7 @@ export function openMoves(school, { today, skip = [] }) {
       const ids = items.map((item) => item.id);
       const from = items[0].date;
       return tryDates(school, items, nearbyDates(school, from, today), everyone)
-        .filter(({ date, helped }) => date !== from && helped > 0)
+        .filter(({ date, helped, heavy }) => date !== from && helped > 0 && heavy === 0)
         .filter(({ date }) => !planProblem(school, [{ ids, from, to: date }], today))
         .map(({ date, ...effect }) => ({ id: ids[0], date, ...countsOf(effect) }));
     });

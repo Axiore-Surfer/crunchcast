@@ -42,10 +42,10 @@ import { weekChange } from "./weeks.js";
 // Work in "skip" is left alone, such as tests a teacher has already been asked about.
 /**
  * @param {School} school
- * @param {{ month: string, today: string, maxMoves?: number, skip?: string[], unwanted?: Set<string> }} options
+ * @param {{ month: string, today: string, maxMoves?: number, skip?: string[], unwanted?: Set<string>, urgentFirst?: boolean }} options
  * @returns {Move[]}
  */
-export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwanted }) {
+export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwanted, urgentFirst = true }) {
   const moves = [];
   const movable = new Set(
     groupWork(school.work, school.courses).filter(
@@ -65,7 +65,7 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwan
     for (const items of movable) {
       if (!found.has(items)) found.set(items, bestMove(plan, items, { month, today, everyone, unwanted }));
       const move = found.get(items);
-      if (move && (!best || isBetterMove(move, best))) best = move;
+      if (move && (!best || isBetterMove(move, best, urgentFirst))) best = move;
     }
     if (!best) break;
     const { items, to } = /** @type {BestMove} */ (best);
@@ -96,7 +96,7 @@ function bestMove(school, items, { month, today, everyone, unwanted = new Set() 
   const options = rankDates(school, items, today, everyone).filter(
     (choice) =>
       choice.date.startsWith(month) &&
-      (urgent || (isBetter(choice) && choice.heavy <= 0)) && // a light day isn't worth a terrible one
+      (urgent || (isBetter(choice) && choice.heavy === 0)) && // a light day isn't worth a terrible one
       !unwanted.has(
         moveKey(
           items.map((item) => item.id),
@@ -147,9 +147,10 @@ function shiftPoints(everyone, { courses, settings }, items, to) {
 /**
  * @param {BestMove} a
  * @param {BestMove} b
+ * @param {boolean} [urgentFirst]
  */
-export function isBetterMove(a, b) {
-  if (a.urgent !== b.urgent) return a.urgent;
+export function isBetterMove(a, b, urgentFirst = true) {
+  if (urgentFirst && a.urgent !== b.urgent) return a.urgent;
   return (a.change - b.change || a.above - b.above || a.shift - b.shift) < 0;
 }
 
@@ -202,7 +203,7 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
         ],
         everyone,
       );
-      if (change < 0 && heavy <= 0) swaps.push({ change, pair: [first, second] });
+      if (change < 0 && heavy === 0) swaps.push({ change, pair: [first, second] });
     }
   }
   swaps.sort((a, b) => a.change - b.change);
@@ -331,11 +332,12 @@ function bestFirst(school, steps) {
   for (let plan = school; waiting.length > 0;) {
     const everyone = pointsByStudent(plan);
     const rated = waiting
-      .map((step) => ({ step, full: weekChange(plan, step) > 0, ...rateStep(plan, step, everyone) }))
-      // a move into a full week has to wait for the one that makes room
+      .map((step) => ({ step, ...rateStep(plan, step, everyone) }))
+      .map((option) => ({ ...option, full: option.heavy > 0 || weekChange(plan, option.step) > 0 }))
+      // a move into a full week or day has to wait for the one that makes room
       .sort((a, b) => Number(a.full) - Number(b.full) || a.change - b.change || a.above - b.above);
     const [{ step, full, change, above }] = rated;
-    // What is left would break the weekly limit, or does nothing now that the others moved.
+    // What is left would break a limit, or does nothing now that the others moved.
     if (full || !isBetter({ change, above })) break;
     waiting.splice(waiting.indexOf(step), 1);
     sorted.push(step);

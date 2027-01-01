@@ -43,7 +43,7 @@ function perfectTotal(school) {
     if (fewest === 0) return;
     const item = school.work[index];
     if (!item) {
-      const isAllowed = weekChange(school, step) <= 0 && rateStep(school, step).heavy <= 0;
+      const isAllowed = weekChange(school, step) <= 0 && rateStep(school, step).heavy === 0;
       if (isAllowed) fewest = Math.min(fewest, crunchReport(applyStep(school, step)).total);
       return;
     }

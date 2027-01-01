@@ -87,20 +87,13 @@ function effectOfAdding(points, { date, dayBefore, dayAfter }, extra, settings) 
   return effect;
 }
 
-// More than two tests' worth on one day.
-const isHeavy = (/** @type {number} */ due, /** @type {School["settings"]} */ { points }) => due > 2 * points.test;
-
-// 1 if adding this work makes a day heavy that wasn't, and 0 if not.
-/**
- * @param {Map<string, number>} others
- * @param {string} date
- * @param {number} own
- * @param {School["settings"]} settings
- */
-function heavyWith(others, date, own, settings) {
-  const due = others.get(date) ?? 0;
-  return Number(isHeavy(due + own, settings)) - Number(isHeavy(due, settings));
-}
+// Does a day get more work when it then has more than two tests' worth? Those are the worst days there
+// are, so nothing CrunchCast suggests may do that to anybody, however many others it helps.
+const getsTerrible = (
+  /** @type {number} */ before,
+  /** @type {number} */ after,
+  /** @type {School["settings"]} */ { points },
+) => after > before && after > 2 * points.test;
 
 // Would this work make a day overloaded that isn't now? "points" has the work where it is, and
 // "others" is without it.
@@ -134,7 +127,7 @@ const withNeighbours = (/** @type {string} */ date) => ({
 //   above  = points over the limit added (below zero means the bad days get lighter)
 //   helped / hurt = number of students with fewer / more crunch days than now
 //   shifted = number of students with as many crunch days as now, but one of them on a new date
-//   heavy  = days with more than two tests' worth added, over all students
+//   heavy  = number of students who would have more than two tests' worth on that date, and more than now
 //   eased  = number of students with fewer points over the limit
 //   piled  = students already in a crunch on that date, who would get even more work
 //   worst  = crunch days left for the student in these classes who has the most
@@ -180,8 +173,7 @@ export function tryDates(school, items, dates, everyone = pointsByStudent(school
       worst: 0,
     };
     for (const { own, points, others, crunches, removed } of students) {
-      if (isPlanned) result.heavy -= heavyWith(others, now.date, own, settings);
-      result.heavy += heavyWith(others, day.date, own, settings);
+      if (getsTerrible(points.get(day.date) ?? 0, (others.get(day.date) ?? 0) + own, settings)) result.heavy += 1;
       const added = effectOfAdding(others, day, own, settings);
       const change = added.crunches - removed.crunches;
       const above = added.above - removed.above;
@@ -335,7 +327,7 @@ export function fitsWeek(school, items, date) {
 export function suggestDates(school, items, today, count = 3) {
   if (items[0].date < today) return [];
   return rankDates(school, items, today)
-    .filter((option) => isBetter(option) || mustMove(school, items))
+    .filter((option) => (isBetter(option) && option.heavy === 0) || mustMove(school, items))
     .filter((option) => fitsWeek(school, items, option.date) || mustMove(school, items))
     .slice(0, count);
 }
@@ -466,8 +458,8 @@ export function rateMoves(school, moves, everyone) {
   for (const { days } of changesFrom(school, moves, everyone)) {
     let change = 0;
     let above = 0;
-    for (const { was, is, heavy } of days) {
-      result.heavy += heavy;
+    if (days.some(({ isTerrible }) => isTerrible)) result.heavy += 1;
+    for (const { was, is } of days) {
       change += Number(is > 0) - Number(was > 0);
       above += is - was;
     }
@@ -489,7 +481,7 @@ export function rateMoves(school, moves, everyone) {
  * @param {School} school
  * @param {MoveOfWork[]} moves
  * @param {Map<string, Tally>} everyone
- * @returns {Generator<{ student: string, days: { date: string, was: number, is: number, heavy: number }[] }>}
+ * @returns {Generator<{ student: string, days: { date: string, was: number, is: number, isTerrible: boolean }[] }>}
  */
 function* changesFrom({ courses, settings }, moves, everyone) {
   /** @type {Map<string, Map<string, number>>} */
@@ -515,7 +507,7 @@ function* changesFrom({ courses, settings }, moves, everyone) {
       const dayBefore = addDays(date, -1);
       return {
         date,
-        heavy: Number(isHeavy(after(date), settings)) - Number(isHeavy(before(date), settings)),
+        isTerrible: getsTerrible(before(date), after(date), settings),
         was: pointsAbove(before(date), before(dayBefore), settings),
         is: pointsAbove(after(date), after(dayBefore), settings),
       };

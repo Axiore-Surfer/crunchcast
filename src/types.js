@@ -26,8 +26,8 @@
 
 /** What a change does. "change" counts crunch days and "above" counts points over the limit, so below
  * zero is better. The others count students: with fewer crunch days, with more, with lighter ones, and with
- * as many as before but on another date. "heavy" counts days with more than two tests' worth, which
- * are the worst there are.
+ * as many as before but on another date. "heavy" counts students who get a
+ * day with more than two tests' worth, or a worse one than they have.
  * @typedef {{ change: number, above: number, helped: number, hurt: number, eased: number, shifted: number, heavy: number }} Effect */
 
 /** What putting work on one date does. See tryDates.

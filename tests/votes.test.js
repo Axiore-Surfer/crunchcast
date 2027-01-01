@@ -328,7 +328,7 @@ test("a move that students voted down is planned around, again and again if it h
   let seed = 9;
   const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
   let changed = 0;
-  for (let round = 0; round < 6; round += 1) {
+  for (let round = 0; round < 15; round += 1) {
     const courses = Object.fromEntries(
       ["Math", "Art", "Bio", "Gym", "Latin", "Music"].map((name) => [
         name,
