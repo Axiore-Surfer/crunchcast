@@ -3,7 +3,7 @@
 import { createApp } from "./app.js";
 import { addMonths, monthOf } from "./dates.js";
 import { exportWork } from "./importer.js";
-import { readCalendar, readLinks } from "./links.js";
+import { readCalendar, readDateSheet, readLinks } from "./links.js";
 import { addSampleVotes, readSample } from "./sample.js";
 import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
@@ -16,6 +16,7 @@ import { copyText, tell, tellWhile } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected, showPanel } from "./ui/page.js";
 import { setUpSettings } from "./ui/settings.js";
 import { setUpShare, setUpTours } from "./ui/share.js";
+import { drawDatesPage } from "./ui/dates-page.js";
 import { drawStudentPage } from "./ui/student-page.js";
 import { setUpStudents } from "./ui/students.js";
 
@@ -156,16 +157,24 @@ window.addEventListener("storage", (event) => {
 
 // ---- Start ----
 
+// What each kind of link opens, for somebody without a school of their own.
+/** @type {Record<string, { page: string, read: (text: string) => any, show: (message: any, page: typeof app) => void }>} */
+const VISITS = {
+  ask: { page: "#ask-page", read: (text) => readLinks(text)[0], show: drawAskPage },
+  dates: { page: "#ask-page", read: readDateSheet, show: drawDatesPage },
+  calendar: { page: "#student-page", read: readCalendar, show: drawStudentPage },
+};
+
 async function start() {
   // Teachers and students get a page of their own, even if their link was cut short.
-  const kind = location.hash.match(/^#(ask|calendar)=/)?.[1];
+  const kind = location.hash.match(/^#(ask|calendar|dates)=/)?.[1];
   document.body.classList.toggle("visiting", Boolean(kind));
-  $("#ask-page").hidden = kind !== "ask";
-  $("#student-page").hidden = kind !== "calendar";
+  for (const page of ["#ask-page", "#student-page"]) $(page).hidden = !kind || VISITS[kind].page !== page;
   if (kind) {
-    const message = kind === "ask" ? readLinks(location.hash)[0] : await readCalendar(location.hash);
+    const { read, page, show } = VISITS[kind];
+    const message = await read(location.hash);
     if (!message)
-      return $(kind === "ask" ? "#ask-page" : "#student-page").replaceChildren(
+      return $(page).replaceChildren(
         h("h1", {}, "This link is incomplete"),
         h(
           "p",
@@ -173,7 +182,7 @@ async function start() {
           "Part of it got lost on the way. Ask the person who sent it to copy it again, and open the whole link.",
         ),
       );
-    return kind === "ask" ? drawAskPage(message, app) : drawStudentPage(message, app);
+    return show(message, app);
   }
 
   if (!app.school) {
@@ -188,7 +197,7 @@ async function start() {
   if (location.hash) {
     const { hash } = location;
     history.replaceState(null, "", location.pathname + location.search); // so a reload doesn't add it twice
-    if (/^#(answer|request)=/.test(hash)) app.receive(hash);
+    if (/^#(answer|request|work)=/.test(hash)) app.receive(hash);
   }
 }
 

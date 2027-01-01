@@ -29,6 +29,7 @@
         </summary>
         <div>
           <button id="open-load">Load your school</button>
+          <button id="open-dates">Ask teachers for dates</button>
           <button id="open-share">Share with students</button>
           <button id="export">Download dates</button>
           <button id="save-backup">Save a backup</button>
@@ -158,6 +159,28 @@
         </p>
         <button class="link soft" id="show-share-qr">Show a QR code</button>
         <div id="share-qr" hidden></div>
+      </div>
+    </dialog>
+
+    <dialog id="dates-dialog" aria-labelledby="dates-title">
+      <div class="share">
+        <h2 id="dates-title">Ask teachers for dates</h2>
+        <p>
+          Send every teacher the same link. They pick a class and a date, see if it would overload their students, and
+          send you their list. Paste it here, and it goes on the calendar.
+        </p>
+        <p class="soft">
+          The link holds class names and how many students each day would overload. It has no student codes.
+        </p>
+        <p id="dates-local" class="bad-news" hidden>
+          This page is only on your computer, so the link won't open anywhere else.
+        </p>
+        <div class="actions">
+          <button class="main" id="copy-dates-link">Copy link</button>
+          <a class="button" id="open-dates-page" target="_blank">Open it as a teacher</a>
+          <button id="paste-dates">Paste a list</button>
+          <button class="close-dialog">Close</button>
+        </div>
       </div>
     </dialog>
 

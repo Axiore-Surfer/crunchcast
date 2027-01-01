@@ -5,6 +5,8 @@
 //   #answer=    the teacher's answer
 //   #calendar=  the shared calendar for students: tests, dates and the rule
 //   #request=   a student asking for a lighter day, and their vote on how
+//   #dates=     a question for every teacher: which tests are you planning?
+//   #work=      the tests one teacher plans
 //
 // Links can hold numbers of students, but never student codes.
 
@@ -12,6 +14,8 @@ import { addDays, daysBetween, isRealDate } from "./dates.js";
 import { groupWork } from "./load.js";
 import { isDayNumber, isRotation } from "./timetable.js";
 
+/** @type {import("./types.js").WorkType[]} */
+const TYPES = ["quiz", "project", "test"];
 const REPLIES = ["yes", "no", "days"];
 const FEW = 5; // smaller groups are only called "a few", so nobody can be picked out
 
@@ -104,6 +108,15 @@ export function requestLink(page, { id, share, date, pick = "", harms = [], busy
   return `${page}#request=${pack([id, share, date, pick, harms, idea, busy])}`;
 }
 
+// The tests a teacher plans. See teacher-dates.js.
+/**
+ * @param {string} page
+ * @param {{ id: string, share: string, tests: import("./teacher-dates.js").PlannedTest[] }} message
+ */
+export function workLink(page, { id, share, tests }) {
+  return `${page}#work=${pack([id, share, tests.map(({ title, type, date, courses }) => [title, TYPES.indexOf(type), date, ...courses])])}`;
+}
+
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
 function roughly(/** @type {number} */ count) {
   return count > 0 && count < FEW ? 1 : count;
@@ -117,7 +130,7 @@ export function describeCount(/** @type {number} */ count) {
 // Finds every ask, answer and request in a text: a link, or whole messages pasted together.
 // Anyone can write a link, so everything in it is checked. Anything that is off is left out.
 export function readLinks(/** @type {string} */ text) {
-  return [...text.matchAll(/#(ask|answer|request)=([\w-]{1,9000})/g)]
+  return [...text.matchAll(/#(ask|answer|request|work)=([\w-]{1,9000})/g)]
     .map(([, type, packed]) => readMessage(type, packed))
     .filter((message) => message !== null);
 }
@@ -147,6 +160,24 @@ const READERS = {
     const [title, course, from, to] = idea;
     const own = isText(title) && isText(course) && areDates([from, to]) ? { title, course, from, to } : null;
     return valid ? { type: "request", id, share, date, pick, harms, busy, own } : null;
+  },
+  work([id, share, tests]) {
+    const valid =
+      [id, share].every(isText) &&
+      Array.isArray(tests) &&
+      tests.length > 0 &&
+      tests.length <= 40 &&
+      tests.every(
+        ([title, type, date, ...courses]) =>
+          isText(title) && title && TYPES[type] && areDates([date]) && courses.length > 0 && courses.every(isText),
+      );
+    const unpacked = (/** @type {[string, number, string, ...string[]]} */ [title, type, date, ...courses]) => ({
+      title,
+      type: TYPES[type],
+      date,
+      courses,
+    });
+    return valid ? { type: "work", id, share, tests: tests.map(unpacked) } : null;
   },
   ask([
     id,
@@ -206,9 +237,6 @@ function readMessage(/** @type {string} */ type, /** @type {string} */ packed) {
 
 // ---- The shared calendar ----
 
-/** @type {import("./types.js").WorkType[]} */
-const TYPES = ["quiz", "project", "test"];
-
 /** A test, and an offer, as the link holds them. See calendarLink.
  * @typedef {[string, number, number, ...number[]]} PackedTest
  * @typedef {[string, number, [number, number][], number?, number?, number?, number?, number?]} PackedOffer */
@@ -222,6 +250,11 @@ async function zip(bytes, Stream) {
   const stream = new Blob([bytes]).stream().pipeThrough(new Stream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
+
+const squeeze = async (/** @type {unknown} */ message) =>
+  toLetters(await zip(new TextEncoder().encode(JSON.stringify(message)), CompressionStream));
+const unsqueeze = async (/** @type {string} */ letters) =>
+  JSON.parse(new TextDecoder().decode(await zip(toBytes(letters), DecompressionStream)));
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
 // [id, its day, [[test number, new day], ...], students it helps, students who picked it, 1 if a
@@ -278,7 +311,7 @@ export async function calendarLink(page, school, offers = [], open = []) {
     Object.entries(meets).map(([course, days]) => [classes.indexOf(course), ...days]),
     rotation ? [rotation.days, rotation.first] : 0,
   ];
-  return `${page}#calendar=${toLetters(await zip(new TextEncoder().encode(JSON.stringify(message)), CompressionStream))}`;
+  return `${page}#calendar=${await squeeze(message)}`;
 }
 
 // Reads it back, or returns null if anything is off. Gives { shareId, classes, work, closedDays,
@@ -290,7 +323,7 @@ export async function readCalendar(/** @type {string} */ text) {
   try {
     // What it should look like. Everything in it is checked below.
     /** @type {[string, string, string[], PackedTest[], string[], number[], PackedOffer[]?, number?, number[][]?, number[][]?, ([number, string] | 0)?]} */
-    const message = JSON.parse(new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)));
+    const message = await unsqueeze(packed);
     const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0, ...others] = message;
     const [open = [], meets = [], turn = 0] = others;
     const isNumber = (/** @type {unknown} */ value) => Number.isFinite(value) && Number(value) >= 0;
@@ -359,6 +392,38 @@ export async function readCalendar(/** @type {string} */ text) {
       meets: Object.fromEntries(meets.map(([index, ...days]) => [classes[index], days])),
       rotation: turn === 0 ? null : { days: turn[0], first: turn[1] },
     };
+  } catch {
+    return null;
+  }
+}
+
+// ---- Asking teachers for their dates ----
+
+// See DateSheet in teacher-dates.js.
+/**
+ * @param {string} page
+ * @param {import("./teacher-dates.js").DateSheet} sheet
+ */
+export async function datesLink(page, { share, classes, days, counts }) {
+  return `${page}#dates=${await squeeze([share, classes, days, counts.map((numbers) => numbers.map(roughly))])}`;
+}
+
+/** @returns {Promise<import("./teacher-dates.js").DateSheet | null>} */
+export async function readDateSheet(/** @type {string} */ text) {
+  const [, packed] = text.match(/#dates=([\w-]{1,60000})/) ?? [];
+  try {
+    const [share, classes, days, counts] = await unsqueeze(packed);
+    const valid =
+      [share, ...classes, ...days].every(isText) &&
+      classes.length > 0 &&
+      days.length > 0 &&
+      days.every(isRealDate) &&
+      counts.length === classes.length &&
+      counts.every(
+        (/** @type {unknown[]} */ numbers) =>
+          numbers.length === days.length * TYPES.length && numbers.every((count) => count === -1 || isCount(count)),
+      );
+    return valid ? { share, classes, days, counts } : null;
   } catch {
     return null;
   }

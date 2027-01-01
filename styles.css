@@ -1387,8 +1387,34 @@ dialog[open] {
 .option .warning {
   font-weight: 600;
 }
-.busy {
-  margin: 0.375rem 0 0.75rem 0.75rem;
+.busy-days {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.busy-days legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.busy-note {
+  display: grid;
+  margin: 0;
+  padding: 0 0.5rem;
   color: var(--soft);
-  font-size: 0.875rem;
+  font-weight: 600;
+  font-size: 0.8125rem;
+}
+.busy-note span {
+  font-weight: 400;
+}
+#plan-form,
+#plan-result {
+  display: grid;
+  gap: 16px;
+}
+#plan-form .main,
+#plan-add {
+  justify-self: start;
 }

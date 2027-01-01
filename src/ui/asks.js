@@ -282,7 +282,7 @@ export function asksPanel(/** @type {App} */ app) {
   const isLocal = ["localhost", "127.0.0.1", ""].includes(location.hostname);
   return [
     heading("Answers and requests", app),
-    h("p", { class: "soft" }, "When a teacher or a student sends you a link, open it or paste it here."),
+    h("p", { class: "soft" }, "When a teacher or a student sends you a message, paste it here."),
     isLocal &&
       h("p", { class: "bad-news" }, "This page is only on your computer, so these links won't open anywhere else."),
     h(

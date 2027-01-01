@@ -379,7 +379,7 @@ try {
     await student.click("#show-mine");
     await student.locator("#objections summary").click();
     assert.ok(await student.locator("#copy-objection").isDisabled()); // nothing to say yet
-    await student.locator("#objections li", { hasText: "Still life" }).locator("input").check();
+    await student.locator(".busy-days label", { hasText: "Mon, Feb 8" }).click();
     await student.click("#copy-objection");
     const text = await student.evaluate(() => navigator.clipboard.readText());
     await student.goto("about:blank");
@@ -692,6 +692,40 @@ try {
     await page.click("#settings-form .main");
     assert.match(await page.locator("#rule").innerText(), /due that day\./);
   });
+
+  await check(
+    "a teacher picks a date from the link, and the list they send back goes on the calendar",
+    async (page) => {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await openMenu(page, "#open-dates");
+      const link = await page.locator("#open-dates-page").getAttribute("href");
+      const teacher = await page.context().newPage();
+      await teacher.goto(link);
+      await teacher.selectOption("#plan-course", "Art 7");
+      await teacher.fill("#plan-title", "Poster");
+      const choose = async (date) => {
+        await teacher.fill("#plan-date", date);
+        await teacher.locator("#plan-date").dispatchEvent("change");
+      };
+      await choose("2027-02-20");
+      assert.ok(await teacher.locator("#plan-add").isDisabled()); // a Saturday
+      await choose("2027-02-19");
+      assert.match(await teacher.locator("#plan-result").innerText(), /overload 15 students in Art 7/);
+      await teacher.locator('[id^="pick-"]').first().click();
+      assert.match(await teacher.locator("#plan-result").innerText(), /works/);
+      const date = await teacher.locator("#plan-date").inputValue();
+      await teacher.click("#plan-add");
+      await teacher.click("#copy-dates");
+      const text = await teacher.evaluate(() => navigator.clipboard.readText());
+      const before = await headline(page);
+      await page.click("#paste-dates");
+      await page.fill("#paste-answer", text);
+      await page.click("#add-answer");
+      assert.match(await page.locator("#toast").innerText(), /1 date added/);
+      await page.locator(`[data-date="${date}"] .work`, { hasText: "Poster" }).waitFor();
+      assert.equal(await headline(page), before); // it overloads nobody, as the teacher was told
+    },
+  );
 
   await check("the card about the students opens the plan that follows their votes", async (page) => {
     await page.click("#student-plan");
