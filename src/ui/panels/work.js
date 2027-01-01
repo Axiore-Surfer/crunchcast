@@ -4,10 +4,10 @@ import { askedIds } from "../../asks.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { findSwap } from "../../plan.js";
 import { weekChange } from "../../weeks.js";
-import { dayProblem, suggestDates, tryDates } from "../../suggest.js";
-import { letterDays, letterName } from "../../timetable.js";
+import { classWithoutLesson, dayProblem, suggestDates, tryDates } from "../../suggest.js";
+import { letterDays, letterName, describeDay } from "../../timetable.js";
 import { $, h, heading, dayTicks } from "../dom.js";
-import { describeChange, describeEffect, plural, whyAgainst } from "../../words.js";
+import { describeChange, describeEffect, plural, whyAgainst, capital } from "../../words.js";
 import { votesAbout } from "../../votes.js";
 import { dateButtons, describeShift, swapButton, typeOptions } from "./parts.js";
 import { classNames } from "../../load.js";
@@ -63,10 +63,19 @@ function meetingDays(/** @type {App} */ app, /** @type {Work[]} */ items) {
   );
 }
 
-// What students already said about this very move.
-function studentsAgainst(/** @type {import("../../types.js").Step} */ step, /** @type {App} */ app) {
-  const vote = votesAbout(app.school, step, app.today);
-  return vote && vote.against > 0 ? whyAgainst(vote).replace(/^it/, "It") : "";
+const SUGGESTIONS = 3;
+
+// The best dates, with what students said against each. Between two that do as much, the one
+// nobody is against comes first.
+function datesFor(/** @type {App} */ app, /** @type {Work[]} */ items) {
+  const ids = items.map((item) => item.id);
+  return suggestDates(app.school, items, app.today, Infinity)
+    .map((option) => {
+      const vote = votesAbout(app.school, [{ ids, from: items[0].date, to: option.date }], app.today);
+      return { ...option, votes: vote?.against ?? 0, against: vote?.against ? capital(whyAgainst(vote)) : "" };
+    })
+    .sort((a, b) => a.change - b.change || a.votes - b.votes)
+    .slice(0, SUGGESTIONS);
 }
 
 export function workPanel(/** @type {App} */ app) {
@@ -78,11 +87,11 @@ export function workPanel(/** @type {App} */ app) {
   const students = new Set(items.flatMap((item) => school.courses[item.course])).size;
   const options = items.some((item) => item.fixed)
     ? []
-    : suggestDates(school, items, app.today).map((option) => ({
+    : datesFor(app, items).map(({ against, ...option }) => ({
         ...option,
         text: describeEffect(option),
         shift: describeShift(first.date, option.date, school.closedDays),
-        warning: studentsAgainst([{ ids, from: first.date, to: option.date }], app),
+        warning: against,
       }));
   const isFixed = items.some((item) => item.fixed);
   const note = isFixed || app.view.scope || first.date < app.today ? null : furtherNote(app, items, options);
@@ -92,10 +101,12 @@ export function workPanel(/** @type {App} */ app) {
     canTrade && !isBig
       ? findSwap(school, { month: monthOf(first.date), today: app.today, ids, skip: askedIds(school) })
       : null;
+  const away = classWithoutLesson(school, items, first.date);
   const dateInput = /** @type {HTMLInputElement} */ (h("input", { type: "date", id: "move-date", value: first.date }));
   return [
     heading(first.title, app),
     h("p", { class: "soft" }, `${classNames(items)}. ${formatDate(first.date)}. ${plural(students, "student")}.`),
+    away && h("p", { class: "bad-news" }, `${away} doesn't meet on ${describeDay(school, first.date)}.`),
     group.length > 1 &&
       h(
         "label",

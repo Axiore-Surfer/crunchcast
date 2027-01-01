@@ -1,13 +1,13 @@
 // Draws the whole page: the headline, the calendar and the panel, or the Students tab.
 
-import { askedIds, askSteps, movedSince } from "../asks.js";
+import { askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
-import { findSwap, planMoves } from "../plan.js";
+import { highlights } from "../highlights.js";
 import { countStudents } from "../requests.js";
-import { countVotes, votesForStep } from "../votes.js";
+import { votesForStep } from "../votes.js";
 import { studentsOverWeek } from "../weeks.js";
-import { nearbyDates, rateStep, suggestDates, tryDates } from "../suggest.js";
+import { classWithoutLesson, nearbyDates, suggestDates, tryDates } from "../suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, h } from "./dom.js";
 import { describeChange, plural } from "../words.js";
@@ -18,6 +18,7 @@ import { drawStudents } from "./students.js";
 /** @typedef {import("../types.js").Move} Move */
 /** @typedef {import("../types.js").Report} Report */
 /** @typedef {import("../types.js").School} School */
+/** @typedef {import("../types.js").Step} Step */
 /** @typedef {import("../types.js").Work} Work */
 
 // Shows what moving this work to each visible day would do.
@@ -26,11 +27,15 @@ export function previewFor(/** @type {App} */ app, /** @type {Work[]} */ items) 
     .flat()
     .filter((date) => app.dateProblem(date) === null);
   const suggested = suggestDates(app.school, items, app.today).map((option) => option.date);
-  const allowed = nearbyDates(app.school, items[0].date, app.today, Boolean(app.view.draft));
+  const noLesson = visible.filter((date) => classWithoutLesson(app.school, items, date));
+  const allowed = nearbyDates(app.school, items[0].date, app.today, Boolean(app.view.draft)).filter(
+    (date) => !noLesson.includes(date),
+  );
   showPreview(tryDates(app.school, items, visible), {
     currentDate: app.view.draft ? null : items[0].date,
     suggested,
     allowed,
+    noLesson,
   });
 }
 
@@ -40,36 +45,41 @@ export function previewSelected(/** @type {App} */ app) {
     previewFor(app, selected);
 }
 
-// The best swap this month, for the line under the headline. It is worked out once for each
-// version of the school, and not at all for a very big one, where it would slow every click.
-const trades = new WeakMap();
-function bestTrade(/** @type {App} */ app) {
-  const {
-    school,
-    view: { month },
-  } = app;
-  if (app.studentCount > 400) return null;
-  if (!trades.has(school)) trades.set(school, new Map());
-  const found = trades.get(school);
-  if (!found.has(month)) {
-    const { unwanted } = countVotes(school, app.today);
-    found.set(month, findSwap(school, { month, today: app.today, skip: askedIds(school), unwanted }));
-  }
-  return found.get(month);
-}
+// Not for a very big school, where working it out would slow every click.
+const bestChanges = (/** @type {App} */ { school, today, studentCount, view: { month } }) =>
+  studentCount > 400 ? { single: null, trade: null } : highlights(school, { month, today });
 
-// The one move that does the most this month, leaving out what students are against.
-const singles = new WeakMap();
-function bestSingle(/** @type {App} */ { school, today, view: { month } }) {
-  if (!singles.has(school)) singles.set(school, new Map());
-  const found = singles.get(school);
-  if (!found.has(month)) {
-    const { unwanted } = countVotes(school, today);
-    const [move] = planMoves(school, { month, today, maxMoves: 1, skip: askedIds(school), unwanted });
-    const title = move && school.work.find((item) => item.id === move.ids[0])?.title;
-    found.set(month, move ? { title, to: move.to, change: rateStep(school, [move]).change } : { change: 0 });
-  }
-  return found.get(month);
+// The best single move, and the best trade for when one move isn't enough. Select one to open it.
+function drawHighlights(/** @type {App} */ app) {
+  const { single, trade } = bestChanges(app);
+  const nameOf = (/** @type {Move} */ move) => {
+    const items = app.school.work.filter((item) => move.ids.includes(item.id));
+    return `${items[0].title} (${classNames(items)})`;
+  };
+  const votes = (/** @type {Step} */ step) => {
+    const count = votesForStep(app.school, step, app.today);
+    return count > 0 ? ` ${plural(count, "student")} voted for it.` : "";
+  };
+  const most = Math.abs(Math.min(...(trade?.alone ?? [0])));
+  const alone = most > 0 ? `On its own, neither saves more than ${most}.` : "On its own, neither helps.";
+  $("#highlights").replaceChildren(
+    ...[
+      single &&
+        h(
+          "button",
+          { id: "best-move", onclick: () => app.planSteps([single.step]) },
+          h("strong", {}, `Move one test: ${describeChange(single.change)}`),
+          h("span", {}, `${nameOf(single.step[0])} to ${formatDate(single.step[0].to)}.${votes(single.step)}`),
+        ),
+      trade &&
+        h(
+          "button",
+          { id: "trade", onclick: () => app.planTrade(trade) },
+          h("strong", {}, `Trade two dates: ${describeChange(trade.change)}`),
+          h("span", {}, `${trade.step.map(nameOf).join(" and ")} swap days. ${alone}${votes(trade.step)}`),
+        ),
+    ].filter((item) => item !== null),
+  );
 }
 
 function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
@@ -91,7 +101,6 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
     : "";
   if (!hasWork) $("#headline").textContent = `Nothing is due in ${month} yet`;
   const overWeek = studentsOverWeek(app.school, app.view.month);
-  const swap = students > 0 ? bestTrade(app) : null;
   $("#subline").replaceChildren(
     ...[
       !hasWork
@@ -113,26 +122,7 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
       .filter(Boolean)
       .flatMap((part) => [part, " "]),
   );
-  const wanted = swap ? votesForStep(app.school, swap.step, app.today) : 0;
-  $("#trade").hidden = !swap;
-  if (swap) {
-    const single = bestSingle(app);
-    const [first, second] = swap.step
-      .map((/** @type {Move} */ move) => app.school.work.filter((item) => move.ids.includes(item.id)))
-      .map((/** @type {Work[]} */ items) => `${items[0].title} (${classNames(items)})`);
-    $("#trade").replaceChildren(
-      h("strong", {}, `Trade two dates: ${describeChange(swap.change)}`),
-      h(
-        "span",
-        {},
-        `${first} and ${second} swap days.${wanted > 0 ? ` ${plural(wanted, "student")} voted for it.` : ""}`,
-      ),
-      // A trade needs two teachers, so say so when one could do more.
-      single.change <= swap.change &&
-        h("span", {}, `One move alone: ${single.title} to ${formatDate(single.to)}, ${describeChange(single.change)}.`),
-    );
-    $("#trade").onclick = () => app.planTrade(swap);
-  }
+  drawHighlights(app);
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
   $("#find-moves").hidden = students === 0;
 }
@@ -189,7 +179,7 @@ export function draw(/** @type {App} */ app) {
   const report = { ...crunchReport(school), schoolSize: allStudents(school).length };
   drawHeadline(app, report);
   const isIdle = !PARTS.some((name) => view[name]);
-  drawCalendar(app, report, isIdle ? (bestTrade(app)?.step ?? null) : null);
+  drawCalendar(app, report, isIdle ? (bestChanges(app).trade?.step ?? null) : null);
   drawPanel(app, report);
   previewSelected(app);
   drawRule(app);

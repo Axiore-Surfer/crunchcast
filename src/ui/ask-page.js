@@ -3,14 +3,14 @@
 
 import { answerLink, describeCount } from "../links.js";
 import { daysBetween, formatDate, isRealDate, isWeekend, today, weekdayOf, LONG_DATE, WEEKDAYS } from "../dates.js";
-import { $, h, dayTicks } from "./dom.js";
+import { $, h, dayTicks, mailLink } from "./dom.js";
 import { thisPage } from "./asks.js";
 
 /** @typedef {import("../types.js").App} App */
 /** @typedef {import("../types.js").Ask} Ask */
 
 export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy }) {
-  const { near = [], busy = 0 } = ask;
+  const { near = [], busy = 0, shifted = 0 } = ask;
   const page = $("#ask-page");
   /** @type {"yes" | "no" | "days" | null} */
   let reply = null;
@@ -37,6 +37,7 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
         "div",
         { class: "actions" },
         h("button", { class: "main", id: "copy-answer", onclick: () => copy(text) }, "Copy answer"),
+        h("a", { class: "button", id: "email-answer", href: mailLink(`Re: ${ask.title}`, text) }, "Email it"),
         navigator.share &&
           h("button", { id: "share-answer", onclick: () => navigator.share({ text }).catch(() => {}) }, "Share"),
       ),
@@ -119,6 +120,7 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
             ? `Fewer overloaded days for ${describeCount(ask.helped)}, and more for ${describeCount(ask.hurt)}.`
             : "Students have too much on the old date. This makes that day lighter, without adding overloaded days.",
         ),
+        shifted > 0 && h("p", {}, `For ${describeCount(shifted)}, the overloaded day only moves to another date.`),
         ask.together && h("p", {}, "This counts on other tests moving too."),
         (ask.picked || ask.wanted) > 0 &&
           h(

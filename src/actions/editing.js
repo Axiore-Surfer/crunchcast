@@ -3,7 +3,10 @@
 import { formatDate, isRealDate, monthOf, schoolDays } from "../dates.js";
 import { holidayOn } from "../holidays.js";
 import { groupWork } from "../load.js";
-import { dateProblem, moveWork } from "../suggest.js";
+import { dateProblem, dayProblem, moveWork } from "../suggest.js";
+
+import { votesAbout } from "../votes.js";
+import { capital, whyAgainst } from "../words.js";
 
 /** @typedef {import("../app.js").Page} Page */
 /** @typedef {import("../app.js").Store} Store */
@@ -25,12 +28,21 @@ export function editingActions(app, store, page) {
       const problem = app.dateProblem(date);
       if (problem) return page.tell(problem);
       if (items.length === 0 || items.some((item) => item.fixed) || items[0].date === date) return page.clearPreview();
+      // A person may know better, so this moves it anyway, and says what is wrong with the date.
+      const step = [{ ids, from: items[0].date, to: date }];
+      const vote = votesAbout(app.school, step, app.today);
+      const warning = [
+        dayProblem(app.school, step),
+        vote?.busy && `${capital(whyAgainst({ harms: 0, busy: vote.busy }))}.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
       app.forgetOpen();
       app.view = { ...app.view, month: monthOf(date) };
       const moved = moveWork(app.school, ids, date);
       // Somebody chose a new date by hand, so the old agreement is over.
       const work = moved.work.map((item) => (ids.includes(item.id) ? { ...item, agreed: false } : item));
-      return app.changeAndTell({ ...moved, work }, `${items[0].title} moved to ${formatDate(date)}`);
+      return app.changeAndTell({ ...moved, work }, `${items[0].title} moved to ${formatDate(date)}`, warning);
     },
 
     sayLocked: () => page.tell("This date is locked. Select the test to unlock it."),

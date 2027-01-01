@@ -15,7 +15,7 @@ import {
 import { formatDate } from "../dates.js";
 import { newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
-import { addOffers, addRequest, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
+import { addOffers, addRequest, busyFor, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
 import { stepProblem } from "../suggest.js";
 import { votesAbout } from "../votes.js";
@@ -137,7 +137,12 @@ export function askingActions(app, store, page) {
         store.keep({ ...addOffers(app.school, offers), shareId: app.school.shareId ?? newId() });
         return {
           moves,
-          offers: offers.map((offer) => ({ ...offer, asked: asked.has(offer.id), picks: picksFor(app.school, offer) })),
+          offers: offers.map((offer) => ({
+            ...offer,
+            asked: asked.has(offer.id),
+            picks: picksFor(app.school, offer),
+            busy: busyFor(app.school, offer),
+          })),
         };
       });
     },

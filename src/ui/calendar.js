@@ -162,9 +162,9 @@ export function drawCalendar(/** @type {App} */ app, /** @type {Report} */ repor
 // Dates outside "allowed" show their number, but aren't coloured as a good idea.
 /**
  * @param {DateOption[]} options
- * @param {{ currentDate: string | null, suggested: string[], allowed: string[] }} dates
+ * @param {{ currentDate: string | null, suggested: string[], allowed: string[], noLesson: string[] }} dates
  */
-export function showPreview(options, { currentDate, suggested, allowed }) {
+export function showPreview(options, { currentDate, suggested, allowed, noLesson }) {
   clearPreview();
   $("#calendar").classList.add("previewing");
   for (const { date, change, above } of options) {
@@ -174,11 +174,13 @@ export function showPreview(options, { currentDate, suggested, allowed }) {
     const text =
       date === currentDate
         ? "now"
-        : lighter
-          ? "lighter"
-          : change === 0
-            ? "same"
-            : `${change > 0 ? "+" : "−"}${Math.abs(change)}`;
+        : noLesson.includes(date)
+          ? "no class"
+          : lighter
+            ? "lighter"
+            : change === 0
+              ? "same"
+              : `${change > 0 ? "+" : "−"}${Math.abs(change)}`;
     cell.classList.add(
       date === currentDate
         ? "is-now"
@@ -196,7 +198,7 @@ export function showPreview(options, { currentDate, suggested, allowed }) {
     head.append(h("span", { class: "preview" }, text));
     head.setAttribute(
       "aria-label",
-      `${formatDate(date)}. ${date === currentDate ? "Current date" : `Moving here: ${lighter ? "lighter, but not clear yet" : describeChange(change)}`}`,
+      `${formatDate(date)}. ${date === currentDate ? "Current date" : `Moving here: ${lighter ? "lighter, but not clear yet" : describeChange(change)}${noLesson.includes(date) ? ", but the class doesn't meet" : ""}`}`,
     );
   }
 }

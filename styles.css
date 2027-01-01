@@ -328,22 +328,25 @@ summary::-webkit-details-marker {
 #subline {
   margin-top: 6px;
 }
-#trade {
+#highlights {
   display: grid;
-  gap: 2px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
   margin-top: 14px;
+}
+#highlights button {
+  display: grid;
+  align-content: start;
+  gap: 2px;
   padding: 12px 16px;
   background: var(--better);
   font-weight: 400;
   text-align: left;
 }
-#trade[hidden] {
-  display: none;
-}
-#trade strong {
+#highlights strong {
   font-size: 18px;
 }
-#trade:hover {
+#highlights button:hover {
   background: var(--best);
 }
 

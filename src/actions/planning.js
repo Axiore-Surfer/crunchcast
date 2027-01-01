@@ -67,6 +67,7 @@ export function planningActions(app, page) {
       app.view.month = monthOf(date);
       return app.openPlan({ steps: [step], planDay: date, picks: new Map([[stepKey(step), picks]]) });
     },
+    planSteps: (/** @type {import("../types.js").Step[]} */ steps) => app.openPlan({ steps }),
     // One trade on its own, so both teachers can be asked about it.
     planTrade: (/** @type {Swap} */ swap) => app.openPlan({ steps: [swap.step], swap, isTrade: true }),
     // In a big school, trades are only looked for when somebody asks.

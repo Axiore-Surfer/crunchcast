@@ -6,7 +6,7 @@ import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
-import { $, h, heading } from "./dom.js";
+import { $, h, heading, mailLink } from "./dom.js";
 import { describeEffect, plural, whoIsAffected, whyAgainst } from "../words.js";
 import { drawQr } from "./qr.js";
 
@@ -63,6 +63,16 @@ function askCard(/** @type {Ask} */ ask, /** @type {App} */ app) {
             onclick: () => app.copy(message(ask)),
           },
           "Copy message",
+        ),
+        h(
+          "a",
+          {
+            class: "button",
+            id: `email-${ask.id}`,
+            "aria-label": `Email the message about ${name}`,
+            href: mailLink(`Could ${ask.title} move?`, message(ask)),
+          },
+          "Email",
         ),
         h(
           "button",

@@ -197,3 +197,14 @@ test("a link from another school changes nothing", () => {
   assert.match(said.at(-1), /isn't an answer/);
   assert.equal(app.school, school);
 });
+
+test("moving a test by hand to a day its class doesn't meet, or a day of a game, says so", () => {
+  const { app, said } = start();
+  app.setMeetingDays(["Art 8"], [1, 3, 5], "weekdays");
+  const art = find(app, "Still life");
+  app.move([art.id], "2027-02-09");
+  assert.match(said.at(-1), /Art 8 doesn't meet on a Tuesday/);
+  app.undo();
+  app.move([art.id], "2027-02-08");
+  assert.match(said.at(-1), /7 students have a game, show or trip then/);
+});

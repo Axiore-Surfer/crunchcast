@@ -40,6 +40,10 @@ export function h(tag, options = {}, ...children) {
   return element;
 }
 
+// Opens the person's own mail app with the message written. They add who it is for.
+export const mailLink = (/** @type {string} */ subject, /** @type {string} */ text) =>
+  `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+
 const MONDAY_TO_FRIDAY = Object.entries(WEEKDAYS).map(([number, day]) => ({ day: Number(number), label: day }));
 
 // A row of ticks, Monday to Friday or other days. onChange gets the days that are ticked, as numbers.

@@ -144,7 +144,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         h(
           "small",
           {},
-          `${offer.asked ? "The teachers are being asked about this. " : offer.own ? "A student thought of this. " : ""}${effectOf(offer).replace(/^h/, "H")}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}`,
+          `${offer.asked ? "The teachers are being asked about this. " : offer.own ? "A student thought of this. " : ""}${effectOf(offer).replace(/^h/, "H")}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}${offer.busy ? ` ${describeCount(offer.busy).replace(/^a/, "A")} have a game, show or trip then.` : ""}`,
         ),
       ),
     );

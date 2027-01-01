@@ -111,13 +111,15 @@ export function createApp(store, page) {
       app.forgetOpen();
       store.change({ ...app.school, settings, rotation });
     },
-    changeAndTell(/** @type {School} */ nextSchool, /** @type {string} */ message) {
+    changeAndTell(/** @type {School} */ nextSchool, /** @type {string} */ message, warning = "") {
       const old = app.school;
       const before = crunchReport(old).total;
       store.change(nextSchool);
       const added = studentsOverWeek(nextSchool, app.view.month) - studentsOverWeek(old, app.view.month);
       const weeks = added > 0 ? ` ${plural(added, "more student")} over the weekly limit.` : "";
-      page.tell(`${message}: ${describeChange(crunchReport(nextSchool).total - before)}.${weeks}`);
+      page.tell(
+        `${message}: ${describeChange(crunchReport(nextSchool).total - before)}.${weeks}${warning && ` ${warning}`}`,
+      );
     },
     undo() {
       if (!store.canUndo) return;
