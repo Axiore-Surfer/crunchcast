@@ -33,7 +33,7 @@ const STEPS = [
     help: "In Excel or Google Sheets, select two columns, student and class, and copy them. Then paste here. Use codes instead of names. Nothing leaves this browser.",
     example: "S001\tMath 7A\nS001\tScience 7B\nS002\tMath 7A",
     fields: CLASS_LIST_FIELDS,
-    labels: { student: "Student", course: "Class" },
+    labels: { student: "Student", course: "Class", section: "Section or period (optional)" },
     next: "Next",
     file: "class-lists.csv",
     table: [
@@ -48,7 +48,14 @@ const STEPS = [
     help: "Copy the title, class, type and date columns the same way. Most date styles work.",
     example: "Ratios test\tMath 7A\ttest\t2027-02-11",
     fields: WORK_FIELDS,
-    labels: { title: "Title", course: "Class", type: "Type", date: "Date", fixed: "Can't move (optional)" },
+    labels: {
+      title: "Title",
+      course: "Class",
+      type: "Type",
+      date: "Date",
+      section: "Section or period (optional)",
+      fixed: "Can't move (optional)",
+    },
     next: "Load school",
     file: "tests-and-projects.csv",
     table: [
@@ -130,6 +137,7 @@ function drawColumns() {
 
   const pickers = Object.entries(STEPS[state.step].labels)
     .filter(([field]) => field !== "fixed" || width > 4) // no spare column, so nothing to pick
+    .filter(([field]) => field !== "section" || (width > 2 && !layout.wide))
     .map(([field, label]) =>
       h(
         "label",
@@ -140,15 +148,21 @@ function drawColumns() {
           {
             id: `column-${field}`,
             onchange: (event) => {
-              layout.columns[field] = Number(event.target.value);
-              delete layout.lastName;
+              const column = Number(event.target.value);
+              if (field === "section") layout.section = column === -1 ? undefined : column;
+              else layout.columns[field] = column;
+              if (field === "student") delete layout.lastName;
               drawColumns();
               drawResult();
             },
           },
-          h("option", { value: -1 }, field === "fixed" ? "None" : "Choose a column"),
+          h("option", { value: -1 }, ["fixed", "section"].includes(field) ? "None" : "Choose a column"),
           Array.from({ length: width }, (_, index) =>
-            h("option", { value: index, selected: layout.columns[field] === index }, columnName(index)),
+            h(
+              "option",
+              { value: index, selected: (field === "section" ? layout.section : layout.columns[field]) === index },
+              columnName(index),
+            ),
           ),
         ),
       ),
@@ -337,7 +351,13 @@ function drawResult() {
       `${plural(state.result.work.length, "deadline")}. For example, ${first.title} for ${first.course} on ${formatDate(first.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
   }
 
-  const { problems, unknownTypes = [], unknownClasses = [], unanswered = { types: [], classes: [] } } = state.result;
+  const {
+    problems,
+    merged = [],
+    unknownTypes = [],
+    unknownClasses = [],
+    unanswered = { types: [], classes: [] },
+  } = state.result;
   const open = unanswered.types.length + unanswered.classes.length;
   $("#load-next").disabled = !summary || open > 0;
   const leaveRestOut = () => {
@@ -348,6 +368,12 @@ function drawResult() {
   return $("#load-result").replaceChildren(
     ...[
       summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
+      merged.length > 0 &&
+        h(
+          "p",
+          { class: "soft" },
+          `Counted as one class, because many students have it in more than one period: ${merged.join(", ")}.`,
+        ),
       noSchoolDays.days.length > 0 &&
         h("p", { class: "good-news" }, `No school on ${noSchoolDays.days.map((day) => formatDate(day)).join("; ")}.`),
       ...questions(),

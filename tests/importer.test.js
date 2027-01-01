@@ -495,3 +495,31 @@ test("the type column beats the title, and a choice beats the title too", () => 
   const skipped = read({ homework: SKIP });
   assert.deepEqual([skipped.work.length, skipped.unanswered.types.length], [1, 0]);
 });
+
+test("one student with a double lesson doesn't merge anybody's periods", () => {
+  const list = ["S1,Math 8,1", "S2,Math 8,1", "S3,Math 8,2", "S4,Math 8,2", "S1,Study Hall,5", "S1,Study Hall,6"];
+  const rows = parseTable(["Student,Class,Section Number", ...list].join("\n"));
+  const { courses, merged } = importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS));
+  assert.deepEqual(Object.keys(courses), ["Math 8 (1)", "Math 8 (2)", "Study Hall"]);
+  assert.deepEqual(merged, ["Study Hall (2 periods)"]);
+});
+
+test("headings are found however a school system writes them", () => {
+  const one = { "Math 7 (1)": ["S1"], "Math 7 (2)": ["S2"] };
+  for (const headings of ["Student_Number,Course_Name,Section_Number", "Student #,Course,Sec #", "ID,Class Name,Per."])
+    assert.deepEqual(load(`${headings}\nS1,Math 7,1\nS2,Math 7,2`), one, headings);
+  for (const headings of ["Last,First,Class", "Student Last Name,Student First Name,Course"])
+    assert.deepEqual(load(`${headings}\nLee,Ann,Art\nLee,Bo,Art`), { Art: ["Ann Lee", "Bo Lee"] }, headings);
+});
+
+test("a column for each class is read, even if no student is in two of them", () => {
+  const read = (text) => {
+    const rows = unstackClasses(parseTable(text));
+    return importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses;
+  };
+  assert.deepEqual(read("Math 7A,Math 7B\nS001,S003\nS002,S004"), {
+    "Math 7A": ["S001", "S002"],
+    "Math 7B": ["S003", "S004"],
+  });
+  assert.deepEqual(read("S001,Math 7A\nS002,Math 7B"), { "Math 7A": ["S001"], "Math 7B": ["S002"] });
+});

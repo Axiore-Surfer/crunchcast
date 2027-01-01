@@ -77,10 +77,21 @@ const OTHER_HEADINGS = [
   "day",
 ];
 
+// "Section_Number", "Sec #" and "Student Last Name" are ways to write "section" and "last name".
+function headingKey(/** @type {string} */ cell) {
+  return cell
+    .toLowerCase()
+    .replace(/[_#.:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+const isSection = (/** @type {string} */ heading) =>
+  SECTION_HEADINGS.includes(heading.replace(/ (number|num|no|id|code|name)$/, ""));
+
 // Headings we don't know still give themselves away: they are a common heading word,
 // or they sit above student codes or dates but have no number in them.
 function looksLikeHeadings([first = [], ...others], fields) {
-  if (first.some((cell) => OTHER_HEADINGS.includes(cell.toLowerCase()))) return true;
+  if (first.some((cell) => OTHER_HEADINGS.includes(headingKey(cell)))) return true;
   const column = Object.keys(fields).findIndex((field) => field === "student" || field === "date");
   const below = others.map((row) => row[column]).filter(Boolean);
   return (
@@ -92,7 +103,7 @@ function looksLikeHeadings([first = [], ...others], fields) {
 // "Period 1, Period 2" means one row per student, with a class under each period.
 /** @returns {{ headerRow: number, columns: any, section?: number, wide?: boolean, classColumns?: number[], lastName?: number }} */
 function readHeadings(headerRow, row, fields) {
-  const cells = row.map((cell) => cell.toLowerCase());
+  const cells = row.map(headingKey);
   const columns = Object.fromEntries(
     Object.entries(fields).map(([field, names]) => [field, cells.indexOf(names.find((name) => cells.includes(name)))]),
   );
@@ -102,15 +113,16 @@ function readHeadings(headerRow, row, fields) {
   if ("student" in fields && columns.course === -1 && classColumns.length > 1) {
     return { headerRow, wide: true, classColumns, columns: { ...columns, course: classColumns[0] } };
   }
-  const [first, last] = [cells.indexOf("first name"), cells.indexOf("last name")];
-  if (columns.student === -1 && first !== -1 && last !== -1) {
-    // two students can share a last name
-    return { headerRow, lastName: last, columns: { ...columns, student: first } };
-  }
-  const section = cells.findIndex((cell) => SECTION_HEADINGS.includes(cell));
+  const nameAt = (/** @type {RegExp} */ words) => cells.findIndex((cell) => words.test(cell));
+  const first = nameAt(/^(student )?(first|given)( name)?$/);
+  const last = nameAt(/^(student )?(last( name)?|surname|family name)$/);
+  // Two students can share a last name, so both parts are used, unless there is a code.
+  const names = columns.student === -1 && first !== -1 && last !== -1 ? { lastName: last } : {};
+  if (names.lastName !== undefined) columns.student = first;
+  const section = cells.findIndex(isSection);
   return section === -1 || columns.course === -1 || section === columns.course
-    ? { headerRow, columns }
-    : { headerRow, section, columns };
+    ? { headerRow, ...names, columns }
+    : { headerRow, ...names, section, columns };
 }
 
 // "Math 8" in section "A" is "Math 8 A", and "Biology" in period 6 is "Biology (6)", because
@@ -135,18 +147,33 @@ export function guessLayout(rows, fields) {
 }
 
 // Some lists have a column for each class, with its students underneath. The giveaway is
-// a student from the first column who also appears in another one, under headings
-// that aren't the usual ones. This turns such a
+// a student from the first column who also appears in another one, or the same kind of code in
+// every column, under headings that aren't the usual ones. This turns such a
 // list into the usual two columns, and leaves any other list alone.
 export function unstackClasses(rows) {
   const [classes = [], ...below] = rows;
   const { columns } = readHeadings(0, classes, CLASS_LIST_FIELDS);
   if (columns.student !== -1 || columns.course !== -1) return rows;
   const firstColumn = new Set(below.map((row) => row[0]).filter(Boolean));
-  if (classes.filter(Boolean).length < 2 || !below.some((row) => row.slice(1).some((cell) => firstColumn.has(cell))))
-    return rows;
+  const isShared = below.some((row) => row.slice(1).some((cell) => firstColumn.has(cell)));
+  if (classes.filter(Boolean).length < 2 || !(isShared || isAllCodes(classes, below))) return rows;
   const pairs = below.flatMap((row) => row.map((student, column) => [student, classes[column] ?? ""]));
   return [["student", "class"], ...pairs.filter(([student]) => student !== "")];
+}
+
+// Codes written the same way in every column, like S001 or 48213, but not in the headings.
+function isAllCodes(classes, below) {
+  const shape = (text) => text.replace(/\d+/g, "9").replace(/[a-z]+/gi, "a");
+  const cells = below.flat().filter(Boolean);
+  const shapes = new Set(cells.map(shape));
+  const columns = classes.map((_, index) => below.filter((row) => row[index]).length);
+  return (
+    cells.length > 2 &&
+    shapes.size === 1 &&
+    /9/.test([...shapes][0]) &&
+    columns.every((count) => count > 0) &&
+    !classes.some((heading) => shapes.has(shape(heading)))
+  );
 }
 
 export function columnsInOrder(rows, fields) {
@@ -198,20 +225,32 @@ export function sectionsOf(name, courses) {
 export const ALL_SECTIONS = "all sections"; // what the person can choose for a name like "Math 7"
 export const SKIP = "(skip)"; // or for rows they want left out
 
+const MANY = 0.25; // of a course's students
+
 // The courses that need their section or period in the name, because they have more than one.
-// If a student is in two of them, a period is only the time a class meets, so none do.
+// If many of its students are in two of them, a period is only the time the class meets. One
+// student with a double lesson, or a study hall, doesn't change that for anyone else.
+// Returns { split, merged }: names of courses to split, and courses kept whole with periods in them.
 function coursesWithSections(rows, layout) {
-  const periods = new Map(); // course -> its periods
-  const taken = new Map(); // student and course -> period
+  const lists = new Map(); // course -> { name, periods, students: student -> their periods }
   for (const { cells } of dataRows(rows, layout)) {
-    const course = nameKey(cells[layout.columns.course] ?? "");
+    const name = cells[layout.columns.course] ?? "";
     const period = cells[layout.section] ?? "";
-    const student = `${nameKey(cells[layout.columns.student] ?? "")} ${course}`;
-    if (taken.has(student) && taken.get(student) !== period) return new Set();
-    taken.set(student, period);
-    periods.set(course, new Set([...(periods.get(course) ?? []), period]));
+    const student = nameKey([cells[layout.columns.student], cells[layout.lastName]].filter(Boolean).join(" "));
+    if (!lists.has(nameKey(name))) lists.set(nameKey(name), { name, periods: new Set(), students: new Map() });
+    const { periods, students } = lists.get(nameKey(name));
+    periods.add(period);
+    students.set(student, (students.get(student) ?? new Set()).add(period));
   }
-  return new Set([...periods.keys()].filter((course) => periods.get(course).size > 1));
+  const several = [...lists].filter(([, { periods }]) => periods.size > 1);
+  const isOnlyTimes = ({ students }) =>
+    [...students.values()].filter((periods) => periods.size > 1).length > students.size * MANY;
+  return {
+    split: new Set(several.filter(([, list]) => !isOnlyTimes(list)).map(([key]) => key)),
+    merged: several
+      .filter(([, list]) => isOnlyTimes(list))
+      .map(([, { name, periods }]) => `${name} (${periods.size} periods)`),
+  };
 }
 
 // Finds the classes a cell names: "Math 7A", or "Math 7A, 7B". Returns [] if any is unknown.
@@ -252,7 +291,8 @@ export function importClassLists(rows, layout) {
   const isClassColumn = (column) =>
     column === courseColumn ||
     (layout.wide && (layout.classColumns ? layout.classColumns.includes(column) : column > courseColumn));
-  const split = layout.section === undefined ? new Set() : coursesWithSections(rows, layout);
+  const { split, merged } =
+    layout.section === undefined ? { split: new Set(), merged: [] } : coursesWithSections(rows, layout);
   const problems = [];
   const studentNames = new Map(); // student key -> the first spelling
   const lists = new Map(); // class key -> { name, students }, keeping the first spelling
@@ -278,7 +318,7 @@ export function importClassLists(rows, layout) {
     }
   }
   const courses = Object.fromEntries([...lists.values()].map(({ name, students }) => [name, [...students]]));
-  return { courses, problems };
+  return { courses, problems, merged };
 }
 
 // Is 2/3/2027 in February or March? A number above 12 can only be a day,
