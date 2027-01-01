@@ -6,27 +6,17 @@ import { findSwap, planMoves } from "./plan.js";
 import { rateStep } from "./suggest.js";
 import { countVotes } from "./votes.js";
 
-/** @typedef {import("./types.js").School} School */
-/** @typedef {import("./types.js").Swap} Swap */
-/** @typedef {{ single: { step: import("./types.js").Step, change: number } | null, trade: Swap | null }} Highlights */
-
-/** They are worked out once for each version of the school, which is never changed, only replaced.
- * @type {WeakMap<School, Map<string, Highlights>>} */
-const known = new WeakMap();
+/** @typedef {{ single: { step: import("./types.js").Step, change: number } | null, trade: import("./types.js").Swap | null }} Highlights */
 
 /**
- * @param {School} school
+ * @param {import("./types.js").School} school
  * @param {{ month: string, today: string }} options
  * @returns {Highlights}
  */
-export function highlights(school, { month, today }) {
-  const months = known.get(school) ?? new Map();
-  known.set(school, months);
-  if (!months.has(month)) {
-    const options = { month, today, skip: askedIds(school), unwanted: countVotes(school, today).unwanted };
-    const step = planMoves(school, { ...options, maxMoves: 1 });
-    const change = rateStep(school, step).change;
-    months.set(month, { single: change < 0 ? { step, change } : null, trade: findSwap(school, options) });
-  }
-  return months.get(month);
+export function findHighlights(school, { month, today }) {
+  const options = { month, today, skip: askedIds(school), unwanted: countVotes(school, today).unwanted };
+  // A test on a no-school day has to move whatever happens, but that doesn't make it the best move.
+  const step = planMoves(school, { ...options, maxMoves: 1, urgentFirst: false });
+  const { change } = rateStep(school, step);
+  return { single: change < 0 ? { step, change } : null, trade: findSwap(school, options) };
 }

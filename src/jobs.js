@@ -1,6 +1,7 @@
 // The slow sums, by name. They run in a background worker, so the page never freezes. Where workers
 // are blocked they run on the page, from this same list, so the answers are always the same.
 
+import { findHighlights } from "./highlights.js";
 import { findSwap, planDay } from "./plan.js";
 import { pendingOffers } from "./asks.js";
 import { makeOffers, openMoves } from "./requests.js";
@@ -30,6 +31,7 @@ export const JOBS = {
     moves: openMoves(school, options),
   }),
   findSwap,
+  findHighlights,
 };
 
 /**

@@ -6,6 +6,7 @@ import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIEL
 import { schoolDays } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork, TWO_TESTS } from "../src/load.js";
 import { findSwap, isBetterMove, planDay, planMonth, planMoves } from "../src/plan.js";
+import { findHighlights } from "../src/highlights.js";
 import { readSample, SAMPLE_TODAY } from "../src/sample.js";
 import { applyStep, compareDates, moveWork, rankDates, rateStep, suggestDates, tryDates } from "../src/suggest.js";
 
@@ -467,26 +468,59 @@ test("students whose overloaded day only moves are counted, both ways of rating 
     assert.deepEqual([change, helped, hurt, shifted], [0, 0, 0, 2]);
 });
 
-test("a plan never adds days with more than two tests' worth, on random schools", () => {
+test("no plan or suggestion gives anybody a worse day with more than two tests' worth, on random schools", () => {
   let seed = 7;
   const random = (/** @type {number} */ size) => (seed = (seed * 16807) % 2147483647) % size;
   const days = schoolDays("2027-02-01", "2027-02-28", []);
-  const heaviest = (school) => crunchReport({ ...school, settings: { ...DEFAULT_SETTINGS, ...TWO_TESTS } }).total;
-  for (let round = 0; round < 12; round += 1) {
+  // Everyone's points on every day, added up here without the planner's own sums.
+  const pointsOn = ({ courses, work }) => {
+    const points = new Map();
+    for (const { course, date, type } of work)
+      for (const student of courses[course]) {
+        const key = `${student} ${date}`;
+        points.set(key, (points.get(key) ?? 0) + DEFAULT_SETTINGS.points[type]);
+      }
+    return points;
+  };
+  const isFair = (before, after) => {
+    const [old, now] = [pointsOn(before), pointsOn(after)];
+    return [...now].every(([key, points]) => points <= 6 || points <= (old.get(key) ?? 0));
+  };
+  for (let round = 0; round < 16; round += 1) {
     const courses = {};
-    for (let student = 0; student < 60; student += 1)
+    for (let student = 0; student < 40; student += 1)
       for (const subject of ["Math", "English", "Science", "History", "Art", "Gym", "Spanish"])
         (courses[`${subject} ${6 + (student % 3)}`] ??= []).push(`S${student}`);
     const names = Object.keys(courses);
-    const work = Array.from({ length: 45 }, (_, index) => ({
+    const work = Array.from({ length: round % 2 ? 80 : 40 }, (_, index) => ({
       id: `w${index}`,
       title: `T${index}`,
       course: names[random(names.length)],
       type: ["quiz", "project", "test"][random(3)],
-      date: days[random(days.length)],
+      date: days[random(round % 4 === 3 ? 8 : days.length)], // some of these are crammed
     }));
     const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS };
-    const planned = planMonth(school, { month: "2027-02", today: TODAY }).steps.reduce(applyStep, school);
-    assert.ok(heaviest(planned) <= heaviest(school));
+    const { steps } = planMonth(school, { month: "2027-02", today: TODAY });
+    assert.ok(isFair(school, steps.reduce(applyStep, school)));
+    for (const item of work.slice(0, 5))
+      for (const { date } of suggestDates(school, [item], TODAY))
+        assert.ok(isFair(school, moveWork(school, [item.id], date)));
+  }
+});
+
+test("the best move stays the best one when a no-school day leaves other work without a date", () => {
+  const school = sample();
+  const options = { month: "2027-02", today: SAMPLE_TODAY };
+  const best = (/** @type {import("../src/types.js").School} */ state) =>
+    findHighlights(state, options).single?.change ?? 0;
+  assert.equal(best(school), -35);
+  for (const day of new Set(school.work.map(({ date }) => date).filter((date) => date > "2027-02-01"))) {
+    const closed = { ...school, closedDays: [...school.closedDays, day] };
+    // Whatever single move a person could find by trying them all, the card is at least as good.
+    for (const items of groupWork(closed.work, closed.courses)) {
+      if (items[0].date < "2027-02" || items[0].date > "2027-02-28" || items.some((item) => item.fixed)) continue;
+      const [option] = suggestDates(closed, items, SAMPLE_TODAY);
+      if (option?.date.startsWith("2027-02")) assert.ok(best(closed) <= option.change, `${day}: ${items[0].title}`);
+    }
   }
 });

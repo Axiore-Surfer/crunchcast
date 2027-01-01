@@ -3,11 +3,12 @@
 import { askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
-import { highlights } from "../highlights.js";
+import { findHighlights } from "../highlights.js";
 import { countStudents } from "../requests.js";
-import { votesForStep } from "../votes.js";
+import { countVotes, isBusyDay, votesForStep } from "../votes.js";
 import { studentsOverWeek } from "../weeks.js";
 import { classWithoutLesson, nearbyDates, suggestDates, tryDates } from "../suggest.js";
+import { runQuietly } from "./background.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, h } from "./dom.js";
 import { describeChange, plural } from "../words.js";
@@ -45,9 +46,36 @@ export function previewSelected(/** @type {App} */ app) {
     previewFor(app, selected);
 }
 
-// Not for a very big school, where working it out would slow every click.
-const bestChanges = (/** @type {App} */ { school, today, studentCount, view: { month } }) =>
-  studentCount > 400 ? { single: null, trade: null } : highlights(school, { month, today });
+/** @typedef {import("../highlights.js").Highlights} Highlights */
+// Found once for each version of the school, which is never changed, only replaced.
+/** @type {WeakMap<School, Map<string, Highlights>>} */
+const found = new WeakMap();
+const NOTHING = { single: null, trade: null };
+
+// The best changes this month. In a big school they take a moment, so a worker finds them and then
+// the page is drawn again.
+/**
+ * @param {App} app
+ * @returns {Highlights}
+ */
+function bestChanges(app) {
+  const { school, today, view } = app;
+  const { month } = view;
+  const months = found.get(school) ?? new Map();
+  found.set(school, months);
+  if (!months.has(month) && app.studentCount <= 400) months.set(month, findHighlights(school, { month, today }));
+  if (!months.has(month)) {
+    months.set(month, NOTHING); // until they are found
+    runQuietly("findHighlights", school, { month, today }).then(
+      (result) => {
+        months.set(month, result);
+        if (app.school === school && app.view.month === month) drawHighlights(app);
+      },
+      () => months.delete(month), // a newer one took its place, so look again next time
+    );
+  }
+  return months.get(month) ?? NOTHING;
+}
 
 // The best single move, and the best trade for when one move isn't enough. Select one to open it.
 function drawHighlights(/** @type {App} */ app) {
@@ -62,9 +90,22 @@ function drawHighlights(/** @type {App} */ app) {
   };
   const most = Math.abs(Math.min(...(trade?.alone ?? [0])));
   const alone = most > 0 ? `On its own, neither saves more than ${most}.` : "On its own, neither helps.";
+  const { asked } = countStudents(app.school);
+  const { voted, refused } = countVotes(app.school, app.today);
+  const busy = Math.max(0, ...refused.filter(isBusyDay).map((vote) => vote.busy));
+  const reason = busy > 0 ? ` It skips a date when ${busy} of them have a game, show or trip.` : "";
+  const hasVotes = voted.length + refused.length > 0;
   $("#highlights").replaceChildren(
     ...[
-      single &&
+      hasVotes &&
+        h(
+          "button",
+          { id: "student-plan", onclick: () => app.showPlan() },
+          h("strong", {}, `${plural(asked, "student")} asked for better dates`),
+          h("span", {}, `See the plan that follows their votes, and what ignoring them would change.${reason}`),
+        ),
+      !hasVotes &&
+        single &&
         h(
           "button",
           { id: "best-move", onclick: () => app.planSteps([single.step]) },
@@ -78,7 +119,7 @@ function drawHighlights(/** @type {App} */ app) {
           h("strong", {}, `Trade two dates: ${describeChange(trade.change)}`),
           h("span", {}, `${trade.step.map(nameOf).join(" and ")} swap days. ${alone}${votes(trade.step)}`),
         ),
-    ].filter((item) => item !== null),
+    ].filter((item) => item instanceof Node),
   );
 }
 
@@ -232,5 +273,6 @@ function twoTests(/** @type {App} */ { school, view: { month } }, /** @type {num
     looser.set(school, crunchReport({ ...school, settings: { ...school.settings, ...TWO_TESTS } }));
   const days = [...looser.get(school).studentsByDay].filter(([date]) => monthOf(date) === month);
   const students = new Set(days.flatMap(([, list]) => list)).size;
-  return `A "two tests a day" rule would only catch ${students || "none"} of the ${overloaded}. `;
+  if (students >= overloaded) return "";
+  return `A "two tests a day" rule would ${students ? `only catch ${students}` : "catch none"} of the ${overloaded}. `;
 }
