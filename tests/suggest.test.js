@@ -214,3 +214,19 @@ test("swaps leave fixed work, past work and no-school days alone", () => {
   assert.ok(!same(search({ closedDays: [step[1].from] })));
   assert.equal(search({}, "2027-02-25"), null);
 });
+
+test("three tests on one day are spread out, even though the first move clears nothing", () => {
+  const courses = { Algebra: ["S1", "S2"], Biology: ["S1", "S2"], History: ["S1", "S2"] };
+  const school = clash({ courses, work: Object.keys(courses).map((course) => ({ id: course, title: course, course, type: "test", date: "2027-02-11" })) });
+  const [option] = suggestDates(school, [school.work[0]], TODAY);
+  assert.equal(option.change, 0);
+  assert.equal(option.eased, 2);
+  const moves = planMoves(school, { month: "2027-02", today: TODAY });
+  assert.equal(moves.length, 2);
+  assert.equal(crunchReport(applyStep(school, moves)).total, 0);
+});
+
+test("the plan leaves skipped work alone", () => {
+  const moves = planMoves(clash(), { month: "2027-02", today: TODAY, skip: ["m"] });
+  assert.deepEqual(moves.map((move) => move.ids), [["h"]]);
+});

@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 const PORT = 5199;
 const server = spawn("node", ["scripts/serve.js"], { env: { ...process.env, PORT } });
 await new Promise((resolve) => server.stdout.once("data", resolve));
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }); // unset means the one Playwright installed
 
 async function check(name, run, options = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", ...options }); // motion has its own check below
@@ -147,8 +147,32 @@ try {
     await page.locator("[id^=accept-]", { hasText: "swap" }).click();
     assert.match(await page.locator("#toast").textContent(), /Dates traded: \d+ fewer/);
     await page.locator("[id^=accept-]").first().click();
-    await page.locator("#panel [id^=day-]").first().click();
+    await page.locator("#panel [id^=choice-]").first().click();
     await page.locator("[id^=replan-]").click();
+    assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
+  });
+
+  await check("a refused move keeps the other answers, and mixed swap answers never make things worse", async (page) => {
+    await page.click("#find-moves");
+    await page.click("#ask-teachers");
+    const asks = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
+    const swap = asks.filter((ask) => ask.swap);
+    const reply = async (ask, value, dates = []) => {
+      await page.fill("#paste-answer", `http://localhost/#answer=${Buffer.from(JSON.stringify([ask.id, value, dates])).toString("base64url")}`);
+      await page.click("#add-answer");
+    };
+    await reply(asks[0], "yes");
+    await reply(asks[1], "no");
+    await page.click(`#replan-${asks[1].step}`);
+    await page.click("#ask-teachers");
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem("crunchcast-school-v1")).asks);
+    assert.equal(after.find((ask) => ask.id === asks[0].id).reply, "yes");
+    assert.ok(!after.some((ask) => ask.ids[0] === asks[1].ids[0]));
+
+    await reply(swap[0], "yes");
+    await reply(swap[1], "days", ["2027-02-10", "2027-02-17", "2027-02-22"]);
+    for (const text of await page.locator("#panel .ask .option").allInnerTexts()) assert.doesNotMatch(text, /more crunch/);
+    await page.click(`#replan-${swap[0].step}`);
     assert.match(await page.locator("#panel h2").innerText(), /Best moves/);
   });
 

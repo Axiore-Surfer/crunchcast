@@ -88,14 +88,15 @@ export function drawCalendar(app, report) {
 export function showPreview(options, currentDate, suggested) {
   clearPreview();
   document.querySelector("#calendar").classList.add("previewing");
-  for (const { date, change } of options) {
+  for (const { date, change, above } of options) {
     const cell = document.querySelector(`[data-date="${date}"]`);
     if (!cell) continue;
-    const text = date === currentDate ? "now" : change === 0 ? "same" : `${change > 0 ? "+" : "−"}${Math.abs(change)}`;
-    cell.classList.add(date === currentDate ? "is-now" : change < 0 ? (suggested.includes(date) ? "best" : "better") : change > 0 ? "worse" : "same");
+    const lighter = change === 0 && above < 0;
+    const text = date === currentDate ? "now" : lighter ? "lighter" : change === 0 ? "same" : `${change > 0 ? "+" : "−"}${Math.abs(change)}`;
+    cell.classList.add(date === currentDate ? "is-now" : change < 0 || lighter ? (suggested.includes(date) ? "best" : "better") : change > 0 ? "worse" : "same");
     const head = cell.querySelector(".day-head");
     head.append(h("span", { class: "preview" }, text));
-    head.setAttribute("aria-label", `${formatDate(date)}. ${date === currentDate ? "Current date" : `Moving here: ${describeChange(change)}`}`);
+    head.setAttribute("aria-label", `${formatDate(date)}. ${date === currentDate ? "Current date" : `Moving here: ${lighter ? "lighter, but not clear yet" : describeChange(change)}`}`);
   }
 }
 

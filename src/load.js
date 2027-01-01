@@ -33,8 +33,14 @@ export function workByStudent(school) {
 }
 
 // The rule itself. Both numbers are points: due that day, and due the day before.
+// Returns how many points above the limit the day is, or 0 if it is fine.
+export function pointsAbove(due, dueDayBefore, settings) {
+  if (due === 0) return 0;
+  return Math.max(0, due + (settings.countDayBefore ? dueDayBefore : 0) - settings.limit);
+}
+
 export function isCrunch(due, dueDayBefore, settings) {
-  return due > 0 && due + (settings.countDayBefore ? dueDayBefore : 0) > settings.limit;
+  return pointsAbove(due, dueDayBefore, settings) > 0;
 }
 
 // Map of date -> points due, for one student's work.

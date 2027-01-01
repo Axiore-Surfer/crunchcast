@@ -25,6 +25,18 @@ export function describeChange(change) {
   return `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} crunch day${Math.abs(change) === 1 ? "" : "s"}`;
 }
 
+// What a move does, as { change, above, eased }. A day with three tests can get lighter
+// before it is clear, so that counts as something too.
+export function describeEffect({ change, above, eased }) {
+  return change === 0 && above < 0 ? `a lighter day for ${plural(eased, "student")}` : describeChange(change);
+}
+
+// Who it helps, as { helped, hurt }.
+export function whoIsAffected({ helped, hurt }) {
+  if (helped) return `Better for ${plural(helped, "student")}, worse for ${hurt || "nobody"}`;
+  return hurt ? `Worse for ${plural(hurt, "student")}` : "Nobody gets more crunch days";
+}
+
 // The title of the side panel, with its Close button.
 export function heading(text, app) {
   return h("div", { class: "panel-head" }, h("h2", { tabindex: "-1" }, text),

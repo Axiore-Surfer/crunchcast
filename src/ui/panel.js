@@ -1,26 +1,21 @@
 // Draws the side panel. It shows one thing at a time, chosen by app.view,
 // and is hidden when nothing is open.
 
-import { formatDate, monthOf, schoolDays } from "../dates.js";
+import { daysBetween, formatDate, monthOf, schoolDays } from "../dates.js";
+import { expectedSchool } from "../asks.js";
 import { crunchReport, groupWork, subjectOf } from "../load.js";
 import { applyStep, findSwap, rankDates, rateStep, suggestDates, tryDates } from "../suggest.js";
 import { classNames } from "./calendar.js";
 import { asksPanel } from "./asks.js";
-import { describeChange, h, heading, plural } from "./dom.js";
+import { describeChange, describeEffect, h, heading, plural, whoIsAffected } from "./dom.js";
 
 const SUGGESTIONS = 3;
-
-function whoIsAffected(option) {
-  if (option.helped && option.hurt) return `Better for ${plural(option.helped, "student")}, worse for ${option.hurt}`;
-  if (option.helped) return `Better for ${plural(option.helped, "student")}, worse for nobody`;
-  if (option.hurt) return `Worse for ${plural(option.hurt, "student")}`;
-  return "Nobody's crunch days change";
-}
 
 // "3 school days earlier, so less time to prepare". Moving earlier has a cost that crunch days don't show.
 function describeShift(from, to, closedDays) {
   const [first, last] = [from, to].sort();
-  const days = plural(schoolDays(first, last, closedDays).filter((day) => day !== first).length, "school day");
+  const count = schoolDays(first, last, closedDays).filter((day) => day !== first).length;
+  const days = count > 0 ? plural(count, "school day") : plural(daysBetween(first, last), "day"); // leaving a no-school day
   return to < from ? `${days} earlier, so less time to prepare` : `${days} later`;
 }
 
@@ -96,7 +91,7 @@ function workPanel(app) {
   const ids = items.map((item) => item.id);
   const students = new Set(items.flatMap((item) => school.courses[item.course])).size;
   const options = items.some((item) => item.fixed) ? [] : suggestDates(school, items, app.today)
-    .map((option) => ({ ...option, text: describeChange(option.change), shift: describeShift(first.date, option.date, school.closedDays) }));
+    .map((option) => ({ ...option, text: describeEffect(option), shift: describeShift(first.date, option.date, school.closedDays) }));
   const isFixed = items.some((item) => item.fixed);
   const swap = isFixed || app.view.scope ? null : findSwap(school, { month: monthOf(first.date), today: app.today, ids });
   const dateInput = h("input", { type: "date", id: "move-date", value: first.date });
@@ -179,10 +174,11 @@ function planPanel(app, report) {
   const { steps, chosen, swap } = app.view.plan;
   const laterOnly = h("label", { class: "tick" }, h("input", { type: "checkbox", id: "later-only", checked: app.view.plan.laterOnly,
     onchange: (event) => app.showPlan(event.target.checked) }), "Only move tests later");
-  if (steps.length === 0) return [heading("Best moves", app), laterOnly, h("p", {}, "No move or swap would help this month.")];
+  if (steps.length === 0) return [heading("Best moves", app), laterOnly, h("p", {}, app.view.plan.counted ? "Nothing more would help, on top of the moves you already asked about." : "No move or swap would help this month.")];
 
   // Make the ticked steps one at a time, to show what each one adds.
-  let school = app.school;
+  const start = expectedSchool(app.school);
+  let school = start;
   const effects = new Map();
   for (const step of steps.filter((other) => chosen.has(other))) {
     effects.set(step, rateStep(school, step));
@@ -198,7 +194,7 @@ function planPanel(app, report) {
       h("span", {}, step.map((move) => [
         h("strong", {}, nameOf(move, app.school)),
         h("small", {}, `${formatDate(move.from)} to ${formatDate(move.to)}, ${describeShift(move.from, move.to, app.school.closedDays)}`)]).flat(),
-      effect && h("small", {}, `${describeChange(effect.change)}. ${whoIsAffected(effect)}`))));
+      effect && h("small", {}, `${describeEffect(effect)}. ${whoIsAffected(effect)}`))));
   };
   const singles = steps.filter((step) => step.length === 1);
   const count = steps.filter((step) => chosen.has(step)).flat().length;
@@ -208,6 +204,7 @@ function planPanel(app, report) {
     laterOnly,
     app.school.closedDays.length === 0 && h("p", { class: "bad-news" }, "No holidays are marked yet. Select a day on the calendar to mark it as no school."),
     h("p", { class: "before-after" }, h("strong", {}, String(inMonth(report))), " crunch days now, ", h("strong", {}, String(inMonth(after))), " after"),
+    app.view.plan.counted && h("p", { class: "soft" }, "This is on top of the moves you already asked about, as if those teachers say yes."),
     singles.length > 0 && h("ul", { class: "moves" }, singles.map(line)),
     swap && [h("h3", {}, "Swap these two"), h("p", { class: "soft" }, `${describeAlone(swap.alone)}, but trading dates helps.`),
       h("ul", { class: "moves" }, line(swap.step, singles.length))],

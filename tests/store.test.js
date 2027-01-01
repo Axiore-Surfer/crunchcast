@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createStore } from "../src/store.js";
+import { createStore, repair } from "../src/store.js";
 
 // A stand-in for the browser's storage.
 function fakeStorage(saved = {}) {
   globalThis.localStorage = { getItem: (key) => saved[key] ?? null, setItem: (key, value) => { saved[key] = value; } };
 }
-const school = (title) => ({ courses: { Maths: ["S1"] }, work: [{ id: "1", title }], closedDays: [], settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true } });
+const school = (title) => ({ courses: { Maths: ["S1"] }, work: [{ id: "1", title, course: "Maths", type: "test", date: "2027-02-11" }], closedDays: [], settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true } });
 
 test("undo goes back one change at a time", () => {
   fakeStorage();
@@ -23,7 +23,7 @@ test("a saved school comes back after a reload", () => {
   fakeStorage();
   createStore(() => {}).change(school("A"));
   const store = createStore(() => {});
-  assert.equal(store.restore(), true);
+  assert.equal(store.restore(), "ok");
   assert.deepEqual(store.school, school("A"));
 });
 
@@ -31,14 +31,32 @@ test("damaged saves are refused, and older saves get the missing parts", () => {
   const restore = (text) => {
     fakeStorage({ "crunchcast-school-v1": text });
     const store = createStore(() => {});
-    return store.restore() ? store.school : null;
+    store.restore();
+    return store.school;
   };
   assert.equal(restore("not json"), null);
   assert.equal(restore("{}"), null);
-  const { closedDays, settings, ...old } = school("A");
+  const { courses, work, settings } = school("A");
+  const old = { courses, work };
   const restored = restore(JSON.stringify({ ...old, settings: { limit: 5, points: settings.points } }));
   assert.deepEqual(restored.closedDays, []);
   assert.deepEqual(restored.settings, { limit: 5, points: settings.points, countDayBefore: true });
+});
+
+test("one damaged piece is left out, and the rest of the school still opens", () => {
+  const good = school("A");
+  const { school: repaired, lost } = repair({ ...good, asks: 5, work: [...good.work, { ...good.work[0], id: "2", date: "2027-02-31" }, { ...good.work[0], id: "3", type: "party" }] });
+  assert.deepEqual(repaired.work, good.work);
+  assert.deepEqual(repaired.asks, []);
+  assert.equal(lost, 2);
+  assert.equal(repair({ work: [] }), null);
+});
+
+test("an unreadable save is kept to the side before the sample replaces it", () => {
+  const saved = { "crunchcast-school-v1": "{broken" };
+  fakeStorage(saved);
+  assert.equal(createStore(() => {}).restore(), "damaged");
+  assert.equal(saved["crunchcast-school-v1-damaged"], "{broken");
 });
 
 test("undo can't throw away what another tab did", () => {
@@ -53,7 +71,7 @@ test("undo can't throw away what another tab did", () => {
 test("the app still works when the browser blocks storage", () => {
   globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
   const store = createStore(() => {});
-  assert.equal(store.restore(), false);
+  assert.equal(store.restore(), "nothing");
   store.change(school("A"));
   assert.equal(store.school.work[0].title, "A");
 });

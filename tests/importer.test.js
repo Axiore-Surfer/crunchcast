@@ -210,3 +210,21 @@ test("no-school days can be ranges with a name", () => {
   assert.deepEqual(importDays("Spring break Mar 22-24, 3/15-3/16, Labor Day 9/7, Jan 18", "month", NOW).days,
     ["2027-03-22", "2027-03-23", "2027-03-24", "2027-03-15", "2027-03-16", "2026-09-07", "2027-01-18"]);
 });
+
+test("a class with all its student codes in one cell is split, but a name with a comma is not", () => {
+  const rows = [["Course Title", "Students"], ["Bio", "A1, A2, A3"], ["Art", "Smith, John"]];
+  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, { Bio: ["A1", "A2", "A3"], Art: ["Smith, John"] });
+});
+
+test("work with no type is asked about instead of lost", () => {
+  const rows = [["Title", "Class", "Type", "Date"], ["Chapter 4", "Bio", "", "2027-02-11"]];
+  const layout = guessLayout(rows, WORK_FIELDS);
+  assert.deepEqual(importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15" }).unknownTypes, [""]);
+  assert.equal(importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15", types: { "": "test" } }).work[0].type, "test");
+});
+
+test("no-school days can be written as two whole dates", () => {
+  const read = (text) => importDays(text, "month", "2027-01-15").days;
+  assert.deepEqual(read("Feb 22–Feb 24"), ["2027-02-22", "2027-02-23", "2027-02-24"]);
+  assert.equal(read("12/21/2026-1/1/2027").length, 10);
+});

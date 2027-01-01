@@ -80,7 +80,7 @@ export function importDays(text, order, now = today()) {
     const short = part.match(/^([a-z]+)\.? (\d{1,2}) ?[-–] ?(\d{1,2})(,? \d{4})?$/i);
     const [first, last] = short
       ? [`${short[1]} ${short[2]}${short[4] ?? ""}`, `${short[1]} ${short[3]}${short[4] ?? ""}`].map(read)
-      : part.split(/ (?:to|-|–) |(?<=^\d+\/\d+)-(?=\d+\/\d+$)/).map(read);
+      : part.split(/ (?:to|-|–) | ?– ?|(?<=^\d+\/\d+(?:\/\d+)?)-(?=\d+\/\d+(?:\/\d+)?$)|(?<=\d)-(?=[a-z]{3,}\.? \d)/i).map(read);
     const end = last === undefined ? first : last;
     if (!first || !end || end < first) problems.push(`Can't read "${part}". Write it like Feb 15, or Feb 15-19.`);
     else if (daysBetween(first, end) > 100) problems.push(`"${part}" is longer than 100 days.`);

@@ -89,7 +89,7 @@ function drawColumns() {
 
 // "Homework" could be any size, so the person says what it counts as.
 function typePicker(name, choices) {
-  return picker(`Count "${name}" as`, name, choices, ["quiz", "project", "test"]);
+  return picker(name ? `Count "${name}" as` : "Count work with no type as", name, choices, ["quiz", "project", "test"]);
 }
 
 function classPicker(name, choices) {

@@ -16,8 +16,8 @@ import { daysBetween, isWeekend, today } from "./dates.js";
 
 // What each table needs, with the headings we recognise, best match first.
 export const CLASS_LIST_FIELDS = {
-  student: ["student", "student id", "student code", "id", "student number", "student no", "code", "student name", "name"],
-  course: ["course", "class", "course name", "class name", "section"],
+  student: ["student", "student id", "student code", "id", "student number", "student no", "code", "student name", "name", "students", "student codes", "student ids", "roster"],
+  course: ["course", "class", "course name", "class name", "course title", "class title", "course code", "class code", "section"],
 };
 export const WORK_FIELDS = {
   title: ["title", "assessment", "assignment", "assignment name", "task", "name"],
@@ -102,6 +102,12 @@ function dataRows(rows, layout) {
     .filter(({ cells }) => cells.some((cell) => cell !== ""));
 }
 
+// "A1, A2, A3" in one cell is three students, but "Smith, John" is one. Codes have numbers in them.
+function splitStudents(text) {
+  const parts = text.split(/[,;\n]/).map((part) => part.trim()).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => /\d/.test(part)) ? parts : [text];
+}
+
 // "Math 7A", "math 7a" and "Math-7A" are the same class. Student codes work the same way.
 function nameKey(name) {
   return name.toLowerCase()
@@ -131,18 +137,20 @@ export function importClassLists(rows, layout) {
   const lists = new Map(); // class key -> { name, students }, keeping the first spelling
   for (const { row, cells } of dataRows(rows, layout)) {
     const typed = [cells[studentColumn], cells[layout.lastName]].filter(Boolean).join(" ");
-    if (!studentNames.has(nameKey(typed))) studentNames.set(nameKey(typed), typed);
-    const student = studentNames.get(nameKey(typed));
+    const students = splitStudents(typed).filter(Boolean).map((code) => {
+      if (!studentNames.has(nameKey(code))) studentNames.set(nameKey(code), code);
+      return studentNames.get(nameKey(code));
+    });
     const courses = cells
       .filter((cell, column) => cell !== "" && isClassColumn(column));
-    if (!student || courses.length === 0) {
+    if (students.length === 0 || courses.length === 0) {
       problems.push(`Row ${row}: needs both a student and a class.`);
       continue;
     }
     for (const course of courses) {
       const key = nameKey(course);
       if (!lists.has(key)) lists.set(key, { name: course, students: new Set() });
-      lists.get(key).students.add(student); // a Set ignores repeated rows
+      students.forEach((student) => lists.get(key).students.add(student)); // a Set ignores repeated rows
     }
   }
   const courses = Object.fromEntries([...lists.values()].map(({ name, students }) => [name, [...students]]));
@@ -191,7 +199,7 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
     const type = findType(typeName || title) ?? (Object.hasOwn(types, typeName) ? types[typeName] : null);
     const dateText = cleanDate(cell("date"));
     const date = readDate(dateText, order, now);
-    if (typeName && !findType(typeName)) unknownTypes.add(typeName);
+    if (!findType(typeName || title) && title) unknownTypes.add(typeName); // "" when the cell is blank
 
     let problem = null;
     if (!title) problem = "needs a title.";

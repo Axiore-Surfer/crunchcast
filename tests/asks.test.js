@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addAnswer, addAsks, answerLink, askLink, askSteps, describeCount, isOutOfDate, readLink, removeStep } from "../src/asks.js";
+import { addAnswer, addAsks, answerLink, askedIds, askLink, askSteps, describeCount, expectedSchool, isOutOfDate, keepDate, makeAsks, readLink, removeStep, stepOptions } from "../src/asks.js";
+import { DEFAULT_SETTINGS } from "../src/load.js";
+import { rateStep } from "../src/suggest.js";
 
 const PAGE = "https://example.org/crunchcast/";
 const ask = { id: "a1", step: "s1", ids: ["w1"], title: "Dictée \u{1F3A8}", classes: "Art 8", from: "2027-02-11", to: "2027-02-08", helped: 26, hurt: 0, swap: null, dates: ["2027-02-09"], reply: null, replyDates: [] };
@@ -8,7 +10,7 @@ const school = { courses: { "Art 8": ["S1"] }, work: [{ id: "w1", title: "Dicté
 
 test("an ask survives the trip through its link, in any language", () => {
   const { id, title, classes, from, to, helped, hurt, dates } = ask;
-  assert.deepEqual(readLink(askLink(PAGE, ask)), { type: "ask", id, title, classes, from, to, helped, hurt, swap: "", dates });
+  assert.deepEqual(readLink(askLink(PAGE, ask)), { type: "ask", id, title, classes, from, to, helped, hurt, swap: "", dates, together: false });
 });
 
 test("an answer is found inside a whole pasted message", () => {
@@ -48,4 +50,61 @@ test("an ask is out of date once the test has moved or gone", () => {
   assert.equal(isOutOfDate(school, ask), false);
   assert.equal(isOutOfDate({ ...school, work: [{ ...school.work[0], date: "2027-02-12" }] }, ask), true);
   assert.equal(isOutOfDate({ ...school, work: [] }, ask), true);
+});
+
+// ---- Answers that don't all agree ----
+
+// Art and Bio clash on the 11th for five students, and Bio and Chem on the 16th for three.
+const everyone = ["S1", "S2", "S3", "S4", "S5"];
+const test3 = (course, date) => ({ id: course, title: `${course} test`, course, type: "test", date });
+const mixed = {
+  courses: { Art: everyone, Bio: everyone, Chem: ["S1", "S2", "S3"], Dance: ["S1", "S2", "S3"] },
+  work: [test3("Art", "2027-02-11"), test3("Bio", "2027-02-11"), test3("Chem", "2027-02-16"), test3("Dance", "2027-02-16")],
+  closedDays: [], settings: DEFAULT_SETTINGS,
+};
+const move = (id, from, to) => ({ ids: [id], from, to });
+const describe = (step) => ({ title: `${step.ids[0]} test`, classes: step.ids[0] });
+const askAll = (steps) => addAsks(mixed, makeAsks(mixed, steps, "2027-02-01", describe));
+const answer = (from, index, reply, dates = []) => addAnswer(from, { id: from.asks[index].id, reply, dates });
+const always = () => true;
+
+test("the number in an ask is true even if every other teacher says no", () => {
+  const steps = [[move("Art", "2027-02-11", "2027-02-09")], [move("Chem", "2027-02-16", "2027-02-18")]];
+  for (const made of askAll(steps).asks) assert.equal(made.helped, rateStep(mixed, [made]).helped);
+});
+
+test("a move that only helps after another one says so", () => {
+  // Chem can only go to the 11th once Art and Bio have both been split up.
+  const [, second] = askAll([[move("Art", "2027-02-11", "2027-02-09")], [move("Art", "2027-02-09", "2027-02-09")]]).asks;
+  assert.equal(second.together, true);
+  assert.equal(readLink(askLink(PAGE, second)).together, true);
+});
+
+test("when one teacher of a swap gives other days, both halves are rated together", () => {
+  const swap = askAll([[move("Art", "2027-02-11", "2027-02-16"), move("Chem", "2027-02-16", "2027-02-11")]]);
+  const half = answer(swap, 0, "yes");
+  assert.equal(stepOptions(half, half.asks, always), null); // still waiting
+  const both = answer(half, 1, "days", ["2027-02-18", "2027-02-11"]);
+  const options = stepOptions(both, both.asks, always);
+  assert.deepEqual(options.map(({ change }) => change), [...options].map(({ change }) => change).sort((a, b) => a - b));
+  const split = options.find(({ step }) => step.length === 2 && step[1].to === "2027-02-18");
+  assert.equal(split.change, rateStep(mixed, split.step).change);
+  assert.ok(options.every(({ step }) => step.length > 0));
+  assert.ok(stepOptions(both, both.asks, (date) => date !== "2027-02-18").every(({ step }) => step.every((part) => part.to !== "2027-02-18")));
+});
+
+test("if one teacher of a swap refuses, the other one's yes is kept when it still helps", () => {
+  const swap = askAll([[move("Art", "2027-02-11", "2027-02-09"), move("Chem", "2027-02-16", "2027-02-18")]]);
+  const answered = answer(answer(swap, 0, "yes"), 1, "no");
+  const kept = keepDate(answered, answered.asks[1]);
+  assert.equal(kept.work.find((item) => item.id === "Chem").fixed, true);
+  assert.deepEqual(kept.asks.map(({ title, reply, swap: partner }) => ({ title, reply, partner })), [{ title: "Art test", reply: "yes", partner: null }]);
+});
+
+test("planning again starts from what teachers were asked, unless they refused", () => {
+  const asked = askAll([[move("Art", "2027-02-11", "2027-02-09")], [move("Chem", "2027-02-16", "2027-02-18")]]);
+  const answered = answer(answer(asked, 0, "yes"), 1, "days", ["2027-02-19"]);
+  assert.equal(expectedSchool(answered).work[0].date, "2027-02-09");
+  assert.equal(expectedSchool(answered).work[2].date, "2027-02-16");
+  assert.deepEqual(askedIds(answered), ["Art", "Chem"]);
 });

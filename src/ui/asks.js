@@ -1,9 +1,9 @@
 // The "Answers" panel: the asks you made, what teachers said, and what to do next.
 
-import { askLink, askSteps, describeCount, isOutOfDate } from "../asks.js";
+import { askLink, askSteps, describeCount, isOutOfDate, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
-import { tryDates } from "../suggest.js";
-import { describeChange, h, heading } from "./dom.js";
+import { isBetter } from "../suggest.js";
+import { describeEffect, h, heading, whoIsAffected } from "./dom.js";
 import { drawQr } from "./qr.js";
 
 const REPLIES = { yes: "Said yes", no: "Said no", days: "Suggested other days" };
@@ -13,7 +13,7 @@ export const thisPage = () => location.href.split("#")[0];
 function message(ask) {
   const swap = ask.swap ? ` ${ask.swap} would take the old date.` : "";
   return `Could ${ask.title} (${ask.classes}) move from ${formatDate(ask.from)} to ${formatDate(ask.to)}?${swap} `
-    + `That would mean fewer overloaded days for ${describeCount(ask.helped)}. You can answer here: ${askLink(thisPage(), ask)}`;
+    + `${ask.helped ? `That would mean fewer overloaded days for ${describeCount(ask.helped)}. ` : ""}You can answer here: ${askLink(thisPage(), ask)}`;
 }
 
 function askCard(ask, app) {
@@ -31,28 +31,37 @@ function askCard(ask, app) {
   return [...parts, h("p", { class: ask.reply === "yes" ? "good-news" : "bad-news" }, REPLIES[ask.reply])];
 }
 
-// What to do once a step has its answers.
+const SHOWN = 3;
+
+// What to do once a step has its answers. The numbers are worked out again each time,
+// because the calendar may have changed since the teacher was asked.
 function nextStep(asks, app) {
   const { school } = app;
-  const { step } = asks[0];
+  const number = asks[0].step;
   if (asks.some((ask) => isOutOfDate(school, ask))) return null;
+  const planAgain = (ask, text) => h("button", { id: `replan-${number}`, class: ask.reply === "no" ? "main" : "", onclick: () => app.planAround(ask) }, text);
   const refused = asks.find((ask) => ask.reply === "no");
-  if (refused) return h("button", { id: `replan-${step}`, class: "main", onclick: () => app.planAround(refused) }, "Keep that date and plan again");
+  if (refused) return planAgain(refused, "Keep that date and plan again");
 
+  const options = stepOptions(school, asks, (date) => app.dateProblem(date) === null);
+  if (!options) return asks.some((ask) => ask.reply) && h("p", {}, "Waiting for the other teacher.");
   const other = asks.find((ask) => ask.reply === "days");
-  if (other) {
-    const items = school.work.filter((item) => other.ids.includes(item.id));
-    const open = other.replyDates.filter((date) => date !== other.from && app.dateProblem(date) === null);
-    const options = tryDates(school, items, open).sort((a, b) => a.change - b.change);
-    if (options.length === 0) return h("p", {}, "None of those days are possible.");
-    return h("ol", { class: "options" }, options.map((option) => h("li", {},
-      h("button", { class: "option", id: `day-${step}-${option.date}`, onclick: () => app.acceptDay(other, option.date) },
-        h("strong", {}, `Move to ${formatDate(option.date)}`), h("span", {}, describeChange(option.change))))));
+  if (!other) {
+    const [option] = options;
+    if (!option) return h("p", {}, "That date can't be used any more.");
+    return [h("p", {}, `${isBetter(option) ? "" : "The calendar has changed, so this no longer helps: "}${describeEffect(option)}. ${whoIsAffected(option)}.`),
+      h("button", { id: `accept-${number}`, class: isBetter(option) ? "main" : "", onclick: () => app.acceptStep(number, option.step) }, asks.length > 1 ? "Make this swap" : "Make this move")];
   }
-  if (asks.every((ask) => ask.reply === "yes")) {
-    return h("button", { id: `accept-${step}`, class: "main", onclick: () => app.acceptStep(step) }, asks.length > 1 ? "Make this swap" : "Make this move");
-  }
-  return null;
+  const useful = options.filter(isBetter).slice(0, SHOWN);
+  const nameOf = (move) => asks.find((ask) => ask.ids[0] === move.ids[0]).title;
+  return [
+    useful.length > 0
+      ? h("ol", { class: "options" }, useful.map((option, index) => h("li", {},
+        h("button", { class: "option", id: `choice-${number}-${index}`, onclick: () => app.acceptStep(number, option.step) },
+          option.step.map((move) => h("strong", {}, `${nameOf(move)} to ${formatDate(move.to)}`)), h("span", {}, describeEffect(option)), h("small", {}, whoIsAffected(option))))))
+      : h("p", {}, "None of those days would help."),
+    planAgain(other, `Keep ${other.title} where it is and plan again`),
+  ];
 }
 
 export function asksPanel(app) {
