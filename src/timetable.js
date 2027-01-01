@@ -19,7 +19,7 @@ export const letterNumber = (/** @type {number} */ day) => day - A_DAY + 1; // B
 export const letterName = (/** @type {number} */ day) => String.fromCharCode(65 + day - A_DAY);
 
 export const isDayNumber = (/** @type {unknown} */ day) =>
-  [1, 2, 3, 4, 5].includes(Number(day)) || letterDays({ days: MOST_ROTATING, first: "" }).includes(Number(day));
+  [1, 2, 3, 4, 5, ...letterDays({ days: MOST_ROTATING, first: "" })].some((known) => known === day);
 // Checks a rotation from a link or a saved school.
 export const isRotation = (/** @type {any} */ rotation) =>
   Number.isInteger(rotation?.days) &&

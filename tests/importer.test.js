@@ -18,7 +18,7 @@ import {
   WORK_FIELDS,
 } from "../src/importer.js";
 import { isNamedLists, isWeekGrid, readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
-import { importDays } from "../src/read-dates.js";
+import { cleanDate, importDays, readDate } from "../src/read-dates.js";
 
 const NOW = "2026-12-31"; // fixed, so the tests still pass next year
 const COURSES = { "Math 7A": ["S1"], "Art, 7": ["S1"] };
@@ -620,4 +620,16 @@ test("a weekday in front of a date says if the month or the day comes first", ()
 test("a class with its students on one line isn't read as a student's classes", () => {
   assert.ok(isNamedLists(parseTable("Math 7A: Ana, Ben, Cy\nArt 7: Ana, Cy")));
   assert.ok(!isNamedLists(parseTable("Student,Class\nS001,Math: Honors")));
+});
+
+test("a time after a date is left out, however it is written", () => {
+  for (const text of [
+    "Feb 12 at 11:59pm",
+    "Feb 12, 11:59 PM",
+    "Feb 12, 2027 at 8am",
+    "2/12/2027 23:59",
+    "Fri 12 Feb 9am",
+  ])
+    assert.equal(readDate(cleanDate(text), "month", "2027-01-29"), "2027-02-12", text);
+  assert.equal(readDate(cleanDate("Feb 12, 2027"), "month", "2026-01-29"), "2027-02-12");
 });

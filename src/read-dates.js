@@ -24,13 +24,13 @@ export function numberDate(/** @type {string} */ text) {
   return parts && { first: Number(parts[1]), second: Number(parts[2]), year: parts[3] };
 }
 
-// Tidies a date before it is read: "2027-03-02 00:00" and "Tue 2 Mar 9am" lose the time
-// and weekday,
+// Tidies a date before it is read: "2027-03-02 00:00", "Feb 12 at 11:59pm" and "Tue 2 Mar
+// 9am" lose the time and weekday,
 // "2 / 3 / 2027" loses its spaces, and 20270302 gets its dashes.
 export function cleanDate(/** @type {string} */ text) {
   const clean = text
     .replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i, "")
-    .replace(/[T\s]+\d{1,2}(:\d{2}.*| ?[ap]m)$/i, "")
+    .replace(/(,?\s+at\s+|,\s*|[T\s]+)\d{1,2}(:\d{2}.*| ?[ap]m)$/i, "")
     .replace(/(?<=\d)\s*([/.])\s*(?=\d)/g, "$1");
   if (/^20\d{6}$/.test(clean)) return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6)}`;
   // Inside, Excel stores a date as the number of days since the end of 1899.
