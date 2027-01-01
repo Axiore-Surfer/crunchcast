@@ -21,18 +21,28 @@ import { addDays } from "./dates.js";
 
 // maxEarlier is how many school days sooner a suggestion may put a test, because moving it
 // sooner takes away time to prepare.
-export const DEFAULT_SETTINGS = { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3 };
+export const DEFAULT_SETTINGS = {
+  limit: 4,
+  points: { quiz: 1, project: 2, test: 3 },
+  countDayBefore: true,
+  maxEarlier: 3,
+};
 
 export function allStudents(school) {
   return [...new Set(Object.values(school.courses).flat())].sort();
 }
 
 // Map of student -> the list of work that student has to do.
+/**
+ * @param {School} school
+ * @returns {Map<string, Work[]>}
+ */
 export function workByStudent(school) {
+  /** @type {Map<string, Work[]>} */
   const result = new Map(allStudents(school).map((student) => [student, []]));
   for (const item of school.work) {
     for (const student of school.courses[item.course] ?? []) {
-      result.get(student).push(item);
+      result.get(student)?.push(item);
     }
   }
   return result;
@@ -98,7 +108,12 @@ export function subjectOf(course) {
 // and "Math 7B" are both "Math 7". A number on its own means another course or grade, so
 // "Algebra 1" and "Algebra 2" stay apart, and so do "English 7" and "English 8".
 export function withoutSection(course) {
-  return course.match(/^(.*\d)[\s-]?[a-z]$/i)?.[1] ?? course.match(/^(.*\d)-\d+$/)?.[1] ?? course.match(/^(.*\S)[\s-]+[a-z]$/i)?.[1] ?? course;
+  return (
+    course.match(/^(.*\d)[\s-]?[a-z]$/i)?.[1] ??
+    course.match(/^(.*\d)-\d+$/)?.[1] ??
+    course.match(/^(.*\S)[\s-]+[a-z]$/i)?.[1] ??
+    course
+  );
 }
 
 // The same test for several classes on one day is one group, and moves together.
@@ -151,4 +166,33 @@ function countEverything(school) {
     }
   }
   return { studentsByDay, daysByStudent, total };
+}
+
+// ["Math 7A", "Math 7B"] becomes "Math 7A, 7B"
+export function classNames(items) {
+  let subject = "";
+  return items
+    .map(({ course }) => {
+      const repeated = subjectOf(course) === subject && course !== subject;
+      subject = subjectOf(course);
+      return repeated ? course.slice(subject.length + 1) : course;
+    })
+    .join(", ");
+}
+
+// ---- Work for the whole school ----
+
+export const EVERYONE = "Everyone";
+
+// Adds a class that holds every student, if any work is for the whole school. One class counts
+// that work once for each student, however many classes they take.
+/**
+ * @param {Record<string, string[]>} courses
+ * @param {Work[]} work
+ * @returns {Record<string, string[]>}
+ */
+export function withEveryone(courses, work) {
+  const others = Object.entries(courses).filter(([name]) => name !== EVERYONE);
+  const everyone = [EVERYONE, [...new Set(others.flatMap(([, students]) => students))]];
+  return Object.fromEntries(work.some((item) => item.course === EVERYONE) ? [...others, everyone] : others);
 }

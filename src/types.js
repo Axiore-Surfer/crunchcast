@@ -28,15 +28,26 @@
 /** One student's points for each date, and how many crunch days they have.
  * @typedef {{ points: Map<string, number>, crunches: number }} Tally */
 
+/** Something else the same students have due: its date, its name and how many of them have it.
+ * @typedef {[string, string, number]} Due */
+
 /** A question for a teacher, and their answer once it arrives.
  * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, swap: string | null,
- *   dates: string[], together: boolean, wanted: number, picked?: number, type?: WorkType, reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
+ *   dates: string[], together: boolean, wanted: number, picked?: number, type?: WorkType, near?: Due[], reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
 
 /** A change students can vote for, to make one day lighter.
- * @typedef {{ id: string, date: string, step: Step }} Offer */
+ * @typedef {{ id: string, date: string, step: Step, helped?: number, picks?: number }} Offer */
 
 /** A student asking for a lighter day. "pick" is the offer they chose, and "harms" are offers
  * that would give them another overloaded day.
  * @typedef {{ id: string, date: string, pick?: string, harms?: string[] }} Request */
+
+/** What is open on the page. Most of these are null when nothing of that kind is open.
+ * @typedef {{ page: string, month: string, workIds: string[] | null, scope: string | null, day: string | null,
+ *   student: string | null, draft: any, plan: Plan | null, asks: { qr: string | null } | null, skipped: boolean }} View */
+
+/** The open plan: its steps, the ones that are ticked, and what is left after each one.
+ * @typedef {{ steps: Step[], chosen: Set<Step>, swap: any, laterOnly: boolean, planDay: string | null, picks: number,
+ *   isTrade: boolean, counted: boolean, left?: number[] }} Plan */
 
 export {};

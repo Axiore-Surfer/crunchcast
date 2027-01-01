@@ -6,18 +6,43 @@
 // Rows and columns count from 0. headerRow is -1 if there are no headings.
 // With wide: true, classes fill the course column and every column after it, or only
 // the ones listed in classColumns.
+// With a section column, "Math 8" and "A" are read as the class "Math 8 A".
 // That suits lists with one row per student. guessLayout makes a layout, and
 // the person can correct it on screen.
 
-import { subjectOf } from "./load.js";
+import { EVERYONE, subjectOf, withEveryone } from "./load.js";
 import { cleanDate, numberDate, readDate } from "./read-dates.js";
 import { toCsv } from "./csv.js";
 import { daysBetween, isWeekend, today } from "./dates.js";
 
 // What each table needs, with the headings we recognise, best match first.
 export const CLASS_LIST_FIELDS = {
-  student: ["student", "student id", "student code", "id", "student number", "student no", "code", "student name", "name", "students", "student codes", "student ids", "roster"],
-  course: ["course", "class", "course name", "class name", "course title", "class title", "course code", "class code", "section"],
+  student: [
+    "student",
+    "student id",
+    "student code",
+    "id",
+    "student number",
+    "student no",
+    "code",
+    "student name",
+    "name",
+    "students",
+    "student codes",
+    "student ids",
+    "roster",
+  ],
+  course: [
+    "course",
+    "class",
+    "course name",
+    "class name",
+    "course title",
+    "class title",
+    "course code",
+    "class code",
+    "section",
+  ],
 };
 export const WORK_FIELDS = {
   title: ["title", "assessment", "assignment", "assignment name", "task", "name"],
@@ -37,7 +62,19 @@ const TYPE_WORDS = [
 ];
 const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
 
-const OTHER_HEADINGS = ["first name", "last name", "surname", "email", "grade", "year", "period", "subject", "teacher", "when", "day"];
+const OTHER_HEADINGS = [
+  "first name",
+  "last name",
+  "surname",
+  "email",
+  "grade",
+  "year",
+  "period",
+  "subject",
+  "teacher",
+  "when",
+  "day",
+];
 
 // Headings we don't know still give themselves away: they are a common heading word,
 // or they sit above student codes or dates but have no number in them.
@@ -45,25 +82,41 @@ function looksLikeHeadings([first = [], ...others], fields) {
   if (first.some((cell) => OTHER_HEADINGS.includes(cell.toLowerCase()))) return true;
   const column = Object.keys(fields).findIndex((field) => field === "student" || field === "date");
   const below = others.map((row) => row[column]).filter(Boolean);
-  return Boolean(first[column]) && !/\d/.test(first[column]) && below.length > 1 && below.every((cell) => /\d/.test(cell));
+  return (
+    Boolean(first[column]) && !/\d/.test(first[column]) && below.length > 1 && below.every((cell) => /\d/.test(cell))
+  );
 }
 
 // Finds the known headings in one row. A column that isn't there is -1.
 // "Period 1, Period 2" means one row per student, with a class under each period.
-/** @returns {{ headerRow: number, columns: any, wide?: boolean, classColumns?: number[], lastName?: number }} */
+/** @returns {{ headerRow: number, columns: any, section?: number, wide?: boolean, classColumns?: number[], lastName?: number }} */
 function readHeadings(headerRow, row, fields) {
   const cells = row.map((cell) => cell.toLowerCase());
-  const columns = Object.fromEntries(Object.entries(fields)
-    .map(([field, names]) => [field, cells.indexOf(names.find((name) => cells.includes(name)))]));
-  const classColumns = [...cells.keys()].filter((index) => /^(p|per|period|block|hour|class|course) ?\d+$/.test(cells[index]));
+  const columns = Object.fromEntries(
+    Object.entries(fields).map(([field, names]) => [field, cells.indexOf(names.find((name) => cells.includes(name)))]),
+  );
+  const classColumns = [...cells.keys()].filter((index) =>
+    /^(p|per|period|block|hour|class|course) ?\d+$/.test(cells[index]),
+  );
   if ("student" in fields && columns.course === -1 && classColumns.length > 1) {
     return { headerRow, wide: true, classColumns, columns: { ...columns, course: classColumns[0] } };
   }
   const [first, last] = [cells.indexOf("first name"), cells.indexOf("last name")];
-  if (columns.student === -1 && first !== -1 && last !== -1) { // two students can share a last name
+  if (columns.student === -1 && first !== -1 && last !== -1) {
+    // two students can share a last name
     return { headerRow, lastName: last, columns: { ...columns, student: first } };
   }
-  return { headerRow, columns };
+  const section = cells.findIndex((cell) => ["section", "class section", "sec"].includes(cell));
+  return section === -1 || columns.course === -1 || section === columns.course
+    ? { headerRow, columns }
+    : { headerRow, section, columns };
+}
+
+// "Math 8" in section "A" is "Math 8 A". Some lists repeat the section in the name already.
+function courseIn(cells, { columns, section }) {
+  const course = cells[columns.course] ?? "";
+  const extra = cells[section] ?? "";
+  return course && extra && !nameKey(course).endsWith(nameKey(extra)) ? `${course} ${extra}` : course;
 }
 
 // Looks for known headings. Without any headings, it assumes the columns are in our order.
@@ -87,7 +140,8 @@ export function unstackClasses(rows) {
   const { columns } = readHeadings(0, classes, CLASS_LIST_FIELDS);
   if (columns.student !== -1 || columns.course !== -1) return rows;
   const firstColumn = new Set(below.map((row) => row[0]).filter(Boolean));
-  if (classes.filter(Boolean).length < 2 || !below.some((row) => row.slice(1).some((cell) => firstColumn.has(cell)))) return rows;
+  if (classes.filter(Boolean).length < 2 || !below.some((row) => row.slice(1).some((cell) => firstColumn.has(cell))))
+    return rows;
   const pairs = below.flatMap((row) => row.map((student, column) => [student, classes[column] ?? ""]));
   return [["student", "class"], ...pairs.filter(([student]) => student !== "")];
 }
@@ -107,13 +161,17 @@ function dataRows(rows, layout) {
 
 // "A1, A2, A3" in one cell is three students, but "Smith, John" is one. Codes have numbers in them.
 function splitStudents(text) {
-  const parts = text.split(/[,;\n]/).map((part) => part.trim()).filter(Boolean);
+  const parts = text
+    .split(/[,;\n]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
   return parts.length > 1 && parts.every((part) => /\d/.test(part)) ? parts : [text];
 }
 
 // "Math 7A", "math 7a" and "Math-7A" are the same class. Student codes work the same way.
 function nameKey(name) {
-  return name.toLowerCase()
+  return name
+    .toLowerCase()
     .replace(/(?<=\d)[\s-]+(?=\d)/g, "-") // 1-12 and 11-2 are different, so keep that dash
     .replace(/[\s-]+(?!\d)|(?<!\d)[\s-]+/g, "");
 }
@@ -122,6 +180,8 @@ function nameKey(name) {
 function findCourses(text, courseNames) {
   const whole = courseNames.get(nameKey(text));
   if (whole) return [whole];
+  if (/^(all|everyone|all (classes|students|courses)|(the )?whole school|school[ -]?wide)$/.test(text))
+    return [EVERYONE];
   let subject = "";
   const found = text.split(/\s*(?:[,;/&+]| and )\s*/).map((part) => {
     const course = courseNames.get(nameKey(part)) ?? courseNames.get(nameKey(`${subject} ${part}`));
@@ -133,19 +193,24 @@ function findCourses(text, courseNames) {
 
 export function importClassLists(rows, layout) {
   const { student: studentColumn, course: courseColumn } = layout.columns;
-  const isClassColumn = (column) => column === courseColumn
-    || (layout.wide && (layout.classColumns ? layout.classColumns.includes(column) : column > courseColumn));
+  const isClassColumn = (column) =>
+    column === courseColumn ||
+    (layout.wide && (layout.classColumns ? layout.classColumns.includes(column) : column > courseColumn));
   const problems = [];
   const studentNames = new Map(); // student key -> the first spelling
   const lists = new Map(); // class key -> { name, students }, keeping the first spelling
   for (const { row, cells } of dataRows(rows, layout)) {
     const typed = [cells[studentColumn], cells[layout.lastName]].filter(Boolean).join(" ");
-    const students = splitStudents(typed).filter(Boolean).map((code) => {
-      if (!studentNames.has(nameKey(code))) studentNames.set(nameKey(code), code);
-      return studentNames.get(nameKey(code));
-    });
-    const courses = cells
-      .filter((cell, column) => cell !== "" && isClassColumn(column));
+    const students = splitStudents(typed)
+      .filter(Boolean)
+      .map((code) => {
+        if (!studentNames.has(nameKey(code))) studentNames.set(nameKey(code), code);
+        return studentNames.get(nameKey(code));
+      });
+    const courses =
+      layout.section === undefined
+        ? cells.filter((cell, column) => cell !== "" && isClassColumn(column))
+        : [courseIn(cells, layout)].filter(Boolean);
     if (students.length === 0 || courses.length === 0) {
       problems.push(`Row ${row}: needs both a student and a class.`);
       continue;
@@ -164,7 +229,9 @@ export function importClassLists(rows, layout) {
 // so one such date tells us the order for the whole table.
 // Returns "day", "month", "unclear", or null if no date is written this way.
 export function dateOrder(rows, layout) {
-  const dates = dataRows(rows, layout).map(({ cells }) => numberDate(cleanDate(cells[layout.columns.date] ?? ""))).filter(Boolean);
+  const dates = dataRows(rows, layout)
+    .map(({ cells }) => numberDate(cleanDate(cells[layout.columns.date] ?? "")))
+    .filter(Boolean);
   if (dates.length === 0) return null;
   const dayFirst = dates.some(({ first }) => first > 12);
   const monthFirst = dates.some(({ second }) => second > 12);
@@ -173,6 +240,7 @@ export function dateOrder(rows, layout) {
 }
 
 export function findType(text) {
+  /** @type {{ type: import("./types.js").WorkType | null, at: number }} */
   let found = { type: null, at: -1 };
   for (const [type, words] of TYPE_WORDS) {
     for (const { index } of text.toLowerCase().matchAll(words)) if (index > found.at) found = { type, at: index };
@@ -185,7 +253,12 @@ export function findType(text) {
 //   types  what the person chose for words we don't know, such as { homework: "quiz" }
 //   classes  what the person chose for class names we don't know, such as { biology: "Bio" }
 //   now    today's date, used when a date has no year
-export function importWork(rows, layout, courses, { order = dateOrder(rows, layout), types = {}, classes = {}, now = today() } = {}) {
+export function importWork(
+  rows,
+  layout,
+  courses,
+  { order = dateOrder(rows, layout), types = {}, classes = {}, now = today() } = {},
+) {
   const courseNames = new Map(Object.keys(courses).map((course) => [nameKey(course), course]));
   const problems = [];
   const work = [];
@@ -196,7 +269,7 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
   for (const { row, cells } of dataRows(rows, layout)) {
     const cell = (field) => cells[layout.columns[field]] ?? "";
     const title = cell("title");
-    const className = cell("course").toLowerCase();
+    const className = courseIn(cells, layout).toLowerCase();
     const known = findCourses(className, courseNames);
     const chosen = Object.hasOwn(classes, className) ? classes[className] : null;
     const found = known.length > 0 ? known : [chosen].filter(Boolean);
@@ -208,9 +281,9 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
     const date = readDate(dateText, order, now);
     if (!findType(typeName || title) && title) unknownTypes.add(typeName); // "" when the cell is blank
 
-    let problem = null;
+    let problem = "";
     if (!title) problem = "needs a title.";
-    else if (found.length === 0) problem = `no class list for "${cell("course")}".`;
+    else if (found.length === 0) problem = `no class list for "${courseIn(cells, layout)}".`;
     else if (!type) problem = typeName ? `"${cell("type")}" is not a type we know.` : "needs a type.";
     else if (!dateText) problem = "needs a date.";
     else if (order === "unclear" && numberDate(dateText)) problem = `"${cell("date")}" could be two different dates.`;
@@ -228,10 +301,42 @@ export function importWork(rows, layout, courses, { order = dateOrder(rows, layo
     }
     fresh.forEach((course, index) => {
       seen.add(key(course));
-      work.push({ id: index === 0 ? `w${row}` : `w${row}-${index}`, title, course, type, date, fixed: /^(yes|true|1|x)$/i.test(cell("fixed")) });
+      work.push({
+        id: index === 0 ? `w${row}` : `w${row}-${index}`,
+        title,
+        course,
+        type,
+        date,
+        fixed: /^(yes|true|1|x)$/i.test(cell("fixed")),
+      });
     });
   }
   return { work, problems, unknownTypes: [...unknownTypes], unknownClasses: [...unknownClasses] };
+}
+
+// Puts new dates, and new class lists if there are any, into a school that is already loaded.
+// Everything else stays: other months, no-school days, and questions to teachers. "stamp"
+// goes in front of the new ids, so they can't clash with old ones.
+// Returns { school, added, repeats, dropped }, where dropped counts work whose class is gone.
+/**
+ * @param {import("./types.js").School} old
+ * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[] }} loaded
+ * @param {string} stamp
+ */
+export function addToSchool(old, { courses, work, closedDays, skipped }, stamp) {
+  const keyOf = (item) => JSON.stringify([item.title.toLowerCase(), item.course, item.type, item.date]);
+  const kept = old.work.filter((item) => item.course === EVERYONE || Object.hasOwn(courses, item.course));
+  const known = new Set(kept.map(keyOf));
+  const added = work.filter((item) => !known.has(keyOf(item))).map((item) => ({ ...item, id: `${stamp}-${item.id}` }));
+  const all = [...kept, ...added];
+  const school = {
+    ...old,
+    courses: withEveryone(courses, all),
+    work: all,
+    closedDays: [...new Set([...old.closedDays, ...closedDays])],
+    skipped,
+  };
+  return { school, added: added.length, repeats: work.length - added.length, dropped: old.work.length - kept.length };
 }
 
 export function exportWork(work) {

@@ -1,13 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DEFAULT_SETTINGS, withEveryone } from "../src/load.js";
 import { decodeFile, parseTable, toCsv } from "../src/csv.js";
 import {
-  CLASS_LIST_FIELDS, dateOrder, exportWork, findType, guessLayout, importClassLists, importWork, unstackClasses, WORK_FIELDS,
+  addToSchool,
+  CLASS_LIST_FIELDS,
+  dateOrder,
+  exportWork,
+  findType,
+  guessLayout,
+  importClassLists,
+  importWork,
+  unstackClasses,
+  WORK_FIELDS,
 } from "../src/importer.js";
 import { importDays } from "../src/read-dates.js";
 
 const NOW = "2026-12-31"; // fixed, so the tests still pass next year
-const courses = { "Math 7A": ["S1"], "Art, 7": ["S1"] };
+const COURSES = { "Math 7A": ["S1"], "Art, 7": ["S1"] };
 
 function readLists(text) {
   const rows = parseTable(text);
@@ -15,18 +25,28 @@ function readLists(text) {
 }
 function readWork(text, order) {
   const rows = parseTable(text);
-  return importWork(rows, guessLayout(rows, WORK_FIELDS), courses, { order, now: NOW });
+  return importWork(rows, guessLayout(rows, WORK_FIELDS), COURSES, { order, now: NOW });
 }
-const datesOf = (...dates) => "title,course,type,date\n" + dates.map((date, index) => `T${index},Math 7A,quiz,"${date}"`).join("\n");
+const datesOf = (...dates) =>
+  "title,course,type,date\n" + dates.map((date, index) => `T${index},Math 7A,quiz,"${date}"`).join("\n");
 
 test("CSV handles quotes, commas and Windows endings", () => {
-  assert.deepEqual(parseTable('\uFEFFa,b\r\n"x, y","say ""hi"""\r\n\r\n'), [["a", "b"], ["x, y", 'say "hi"']]);
+  assert.deepEqual(parseTable('\uFEFFa,b\r\n"x, y","say ""hi"""\r\n\r\n'), [
+    ["a", "b"],
+    ["x, y", 'say "hi"'],
+  ]);
 });
 
 test("cells copied from a spreadsheet are read", () => {
-  assert.deepEqual(parseTable('S1\tMath 7A\nS2\t"two\nlines"'), [["S1", "Math 7A"], ["S2", "two\nlines"]]);
+  assert.deepEqual(parseTable('S1\tMath 7A\nS2\t"two\nlines"'), [
+    ["S1", "Math 7A"],
+    ["S2", "two\nlines"],
+  ]);
   assert.deepEqual(parseTable('S1\t12" ruler'), [["S1", '12" ruler']]);
-  assert.deepEqual(parseTable("a;b\n1;2"), [["a", "b"], ["1", "2"]]);
+  assert.deepEqual(parseTable("a;b\n1;2"), [
+    ["a", "b"],
+    ["1", "2"],
+  ]);
 });
 
 test("class lists accept other headings and ignore repeats", () => {
@@ -47,16 +67,20 @@ test("one row per student with a column per class works", () => {
 });
 
 test("bad rows are skipped and explained, good rows are kept", () => {
-  const { work, problems } = readWork([
-    "title,course,type,date,fixed",
-    "Algebra,math 7a,Exam,2027-02-10,yes",
-    "Mystery,Biology,test,2027-02-10,",
-    "Song,Math 7A,concert,2027-02-10,",
-    "Late,Math 7A,quiz,2027-02-30,",
-    "Weekend,Math 7A,quiz,2027-02-13,",
-    "Odd,Math 7A,constructor,2027-02-10,",
-  ].join("\n"));
-  assert.deepEqual(work, [{ id: "w2", title: "Algebra", course: "Math 7A", type: "test", date: "2027-02-10", fixed: true }]);
+  const { work, problems } = readWork(
+    [
+      "title,course,type,date,fixed",
+      "Algebra,math 7a,Exam,2027-02-10,yes",
+      "Mystery,Biology,test,2027-02-10,",
+      "Song,Math 7A,concert,2027-02-10,",
+      "Late,Math 7A,quiz,2027-02-30,",
+      "Weekend,Math 7A,quiz,2027-02-13,",
+      "Odd,Math 7A,constructor,2027-02-10,",
+    ].join("\n"),
+  );
+  assert.deepEqual(work, [
+    { id: "w2", title: "Algebra", course: "Math 7A", type: "test", date: "2027-02-10", fixed: true },
+  ]);
   assert.equal(problems.length, 5);
 });
 
@@ -75,21 +99,31 @@ test("unclear number dates wait for the person to choose", () => {
 });
 
 test("dates with month names are read", () => {
-  const dates = readWork(datesOf("10 Feb 2027", "Feb 10, 2027", "Wednesday, February 10, 2027", "Wed, 10-Feb-2027")).work;
-  assert.deepEqual(dates.map((item) => item.date), Array(4).fill("2027-02-10"));
+  const dates = readWork(
+    datesOf("10 Feb 2027", "Feb 10, 2027", "Wednesday, February 10, 2027", "Wed, 10-Feb-2027"),
+  ).work;
+  assert.deepEqual(
+    dates.map((item) => item.date),
+    Array(4).fill("2027-02-10"),
+  );
 });
 
 test("exported work can be imported again unchanged", () => {
-  const work = [{ id: "w2", title: 'The "Big" one', course: "Art, 7", type: "project", date: "2027-02-10", fixed: true }];
+  const work = [
+    { id: "w2", title: 'The "Big" one', course: "Art, 7", type: "project", date: "2027-02-10", fixed: true },
+  ];
   assert.deepEqual(readWork(exportWork(work)).work, work);
 });
 
 test("dates the way Excel shows them are read", () => {
   const read = (now, ...dates) => {
     const rows = parseTable(datesOf(...dates));
-    return importWork(rows, guessLayout(rows, WORK_FIELDS), courses, { now }).work.map((item) => item.date);
+    return importWork(rows, guessLayout(rows, WORK_FIELDS), COURSES, { now }).work.map((item) => item.date);
   };
-  assert.deepEqual(read("2026-12-31", "2-Mar-27", "2-Mar", "Mar 2", "2027-03-02 00:00", "2027/3/2"), Array(5).fill("2027-03-02"));
+  assert.deepEqual(
+    read("2026-12-31", "2-Mar-27", "2-Mar", "Mar 2", "2027-03-02 00:00", "2027/3/2"),
+    Array(5).fill("2027-03-02"),
+  );
   assert.deepEqual(read("2026-12-31", "3/2/2027 9:00 AM", "3/16"), ["2027-03-02", "2027-03-16"]);
   assert.deepEqual(read("2027-01-10", "15-Dec", "15-Jan"), ["2026-12-15", "2027-01-15"]);
   assert.deepEqual(read("2027-01-10", "2-Foo", "30-Feb", "soon"), []);
@@ -111,23 +145,35 @@ test("files from older Excel keep their accents, and workbooks are explained", (
 });
 
 test("class names match whatever their capitals and spaces", () => {
-  assert.deepEqual(readLists("student,class\nS1,Biology\nS2,biology\nS3,BIOLOGY ").courses, { Biology: ["S1", "S2", "S3"] });
+  assert.deepEqual(readLists("student,class\nS1,Biology\nS2,biology\nS3,BIOLOGY ").courses, {
+    Biology: ["S1", "S2", "S3"],
+  });
   assert.equal(readWork("title,course,type,date\nCells,math  7A,test,2027-02-10").work[0].course, "Math 7A");
 });
 
 test("everyday words for types are understood, and other words are asked about", () => {
   const types = (...names) => names.map(findType);
-  assert.deepEqual(types("Unit Test", "Midterm", "quizzes", "Lab Report", "FINAL EXAM"), ["test", "test", "quiz", "project", "test"]);
+  assert.deepEqual(types("Unit Test", "Midterm", "quizzes", "Lab Report", "FINAL EXAM"), [
+    "test",
+    "test",
+    "quiz",
+    "project",
+    "test",
+  ]);
   assert.deepEqual(types("concert", "constructor", "contest"), [null, null, null]);
   const rows = parseTable("title,course,type,date\nPage 9,Math 7A,Homework,2027-02-10");
   const layout = guessLayout(rows, WORK_FIELDS);
-  assert.deepEqual(importWork(rows, layout, courses, { now: NOW }).unknownTypes, ["homework"]);
-  assert.equal(importWork(rows, layout, courses, { now: NOW, types: { homework: "quiz" } }).work[0].type, "quiz");
+  assert.deepEqual(importWork(rows, layout, COURSES, { now: NOW }).unknownTypes, ["homework"]);
+  assert.equal(importWork(rows, layout, COURSES, { now: NOW, types: { homework: "quiz" } }).work[0].type, "quiz");
 });
 
 test("ordinals and short weekdays are read, and words that only start like a month are not", () => {
-  assert.deepEqual(readWork(datesOf("16th March 2027", "Tues Mar 16 2027", "Tues, March 16th, 2027", "Sept 14 2027", "Marble 2 2027")).work.map((item) => item.date),
-    ["2027-03-16", "2027-03-16", "2027-03-16", "2027-09-14"]);
+  assert.deepEqual(
+    readWork(
+      datesOf("16th March 2027", "Tues Mar 16 2027", "Tues, March 16th, 2027", "Sept 14 2027", "Marble 2 2027"),
+    ).work.map((item) => item.date),
+    ["2027-03-16", "2027-03-16", "2027-03-16", "2027-09-14"],
+  );
 });
 
 test("a repeated row is not counted twice", () => {
@@ -144,8 +190,21 @@ test("headings are found under a title row, and periods mean one row per student
 });
 
 test("typed no-school days are read", () => {
-  const { days, problems } = importDays("Jan 18, 2027, 2027-02-15, Feb 16; soon, 2/3, Mar 5-9, Apr 1 to Apr 2", null, "2026-12-31");
-  assert.deepEqual(days, ["2027-01-18", "2027-02-15", "2027-02-16", "2027-03-05", "2027-03-08", "2027-03-09", "2027-04-01", "2027-04-02"]);
+  const { days, problems } = importDays(
+    "Jan 18, 2027, 2027-02-15, Feb 16; soon, 2/3, Mar 5-9, Apr 1 to Apr 2",
+    null,
+    "2026-12-31",
+  );
+  assert.deepEqual(days, [
+    "2027-01-18",
+    "2027-02-15",
+    "2027-02-16",
+    "2027-03-05",
+    "2027-03-08",
+    "2027-03-09",
+    "2027-04-01",
+    "2027-04-02",
+  ]);
   assert.equal(problems.length, 2);
   assert.deepEqual(importDays("2/3/2027", "month").days, ["2027-02-03"]);
 });
@@ -156,7 +215,11 @@ test("a title that starts like a formula survives a download", () => {
 
 test("only the period columns are classes, and student codes match in any case", () => {
   const rows = parseTable("Student,Period 1,Period 2,Grade\nS1,Math,Art,7\ns1,Bio,,7");
-  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, { Math: ["S1"], Art: ["S1"], Bio: ["S1"] });
+  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, {
+    Math: ["S1"],
+    Art: ["S1"],
+    Bio: ["S1"],
+  });
 });
 
 test("without a type column, the title gives the type", () => {
@@ -165,24 +228,38 @@ test("without a type column, the title gives the type", () => {
 
 test("one cell can name several classes, and unknown classes are asked about", () => {
   const lists = { "Math 7A": ["S1"], "Math 7B": ["S2"], Bio: ["S1"] };
-  const rows = parseTable("title\tclass\ttype\tdate\nRatios\tMath 7A, 7B\ttest\t2027-02-10\nCells\tBiology\ttest\t2027-02-10");
+  const rows = parseTable(
+    "title\tclass\ttype\tdate\nRatios\tMath 7A, 7B\ttest\t2027-02-10\nCells\tBiology\ttest\t2027-02-10",
+  );
   const layout = guessLayout(rows, WORK_FIELDS);
   const first = importWork(rows, layout, lists, { now: NOW });
-  assert.deepEqual(first.work.map((item) => [item.id, item.course]), [["w2", "Math 7A"], ["w2-1", "Math 7B"]]);
+  assert.deepEqual(
+    first.work.map((item) => [item.id, item.course]),
+    [
+      ["w2", "Math 7A"],
+      ["w2-1", "Math 7B"],
+    ],
+  );
   assert.deepEqual(first.unknownClasses, ["biology"]);
   assert.equal(importWork(rows, layout, lists, { now: NOW, classes: { biology: "Bio" } }).work[2].course, "Bio");
 });
 
 test("a list with one column per class is turned around, and other lists are left alone", () => {
   const rows = unstackClasses(parseTable("Math\tArt\nS1\tS2\nS2\t\nS3\tS1"));
-  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, { Math: ["S1", "S2", "S3"], Art: ["S2", "S1"] });
+  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, {
+    Math: ["S1", "S2", "S3"],
+    Art: ["S2", "S1"],
+  });
   const usual = parseTable("Student\tP1\tP2\nS1\tMath\tArt\nS2\tArt\tMath");
   assert.equal(unstackClasses(usual), usual);
 });
 
 test("spaced, packed and Excel-number dates are read", () => {
   const { work } = readWork(datesOf("2 / 16 / 2027", "Tue 16 Feb 2027 9am", "20270216", "46434"));
-  assert.deepEqual(work.map((item) => item.date), Array(4).fill("2027-02-16"));
+  assert.deepEqual(
+    work.map((item) => item.date),
+    Array(4).fill("2027-02-16"),
+  );
 });
 
 test("codes and classes that differ only by where the dash is stay apart", () => {
@@ -191,7 +268,9 @@ test("codes and classes that differ only by where the dash is stay apart", () =>
 });
 
 test("students with the same last name stay apart", () => {
-  assert.deepEqual(readLists("Last Name,First Name,Class\nLee,Ana,Math\nLee,Ben,Math").courses, { Math: ["Ana Lee", "Ben Lee"] });
+  assert.deepEqual(readLists("Last Name,First Name,Class\nLee,Ana,Math\nLee,Ben,Math").courses, {
+    Math: ["Ana Lee", "Ben Lee"],
+  });
 });
 
 test("a grade column doesn't make a normal list look like one column per class", () => {
@@ -202,25 +281,47 @@ test("a grade column doesn't make a normal list look like one column per class",
 test("doubtful dates are refused, not guessed", () => {
   assert.deepEqual(readWork(datesOf("Mar 9-10", "2072-02-10")).work, []);
   assert.match(readWork(datesOf("2072-02-10")).problems[0], /Check the year/);
-  assert.deepEqual(readWork(datesOf("Feb. 10, 2027", "10 Feb. 2027", "Wed 2/10/2027", "2/16/2027")).work.map((item) => item.date),
-    ["2027-02-10", "2027-02-10", "2027-02-10", "2027-02-16"]);
+  assert.deepEqual(
+    readWork(datesOf("Feb. 10, 2027", "10 Feb. 2027", "Wed 2/10/2027", "2/16/2027")).work.map((item) => item.date),
+    ["2027-02-10", "2027-02-10", "2027-02-10", "2027-02-16"],
+  );
 });
 
 test("no-school days can be ranges with a name", () => {
-  assert.deepEqual(importDays("Spring break Mar 22-24, 3/15-3/16, Labor Day 9/7, Jan 18", "month", NOW).days,
-    ["2027-03-22", "2027-03-23", "2027-03-24", "2027-03-15", "2027-03-16", "2026-09-07", "2027-01-18"]);
+  assert.deepEqual(importDays("Spring break Mar 22-24, 3/15-3/16, Labor Day 9/7, Jan 18", "month", NOW).days, [
+    "2027-03-22",
+    "2027-03-23",
+    "2027-03-24",
+    "2027-03-15",
+    "2027-03-16",
+    "2026-09-07",
+    "2027-01-18",
+  ]);
 });
 
 test("a class with all its student codes in one cell is split, but a name with a comma is not", () => {
-  const rows = [["Course Title", "Students"], ["Bio", "A1, A2, A3"], ["Art", "Smith, John"]];
-  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, { Bio: ["A1", "A2", "A3"], Art: ["Smith, John"] });
+  const rows = [
+    ["Course Title", "Students"],
+    ["Bio", "A1, A2, A3"],
+    ["Art", "Smith, John"],
+  ];
+  assert.deepEqual(importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS)).courses, {
+    Bio: ["A1", "A2", "A3"],
+    Art: ["Smith, John"],
+  });
 });
 
 test("work with no type is asked about instead of lost", () => {
-  const rows = [["Title", "Class", "Type", "Date"], ["Chapter 4", "Bio", "", "2027-02-11"]];
+  const rows = [
+    ["Title", "Class", "Type", "Date"],
+    ["Chapter 4", "Bio", "", "2027-02-11"],
+  ];
   const layout = guessLayout(rows, WORK_FIELDS);
   assert.deepEqual(importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15" }).unknownTypes, [""]);
-  assert.equal(importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15", types: { "": "test" } }).work[0].type, "test");
+  assert.equal(
+    importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15", types: { "": "test" } }).work[0].type,
+    "test",
+  );
 });
 
 test("no-school days can be written as two whole dates", () => {
@@ -230,10 +331,82 @@ test("no-school days can be written as two whole dates", () => {
 });
 
 test("a stray quote doesn't swallow the rows below it", () => {
-  assert.deepEqual(parseTable('"Hamlet essay\tEnglish\n"Hamlet" quiz\tEnglish\n"two\nlines"\tArt'),
-    [['"Hamlet essay', "English"], ['"Hamlet" quiz', "English"], ["two\nlines", "Art"]]);
+  assert.deepEqual(parseTable('"Hamlet essay\tEnglish\n"Hamlet" quiz\tEnglish\n"two\nlines"\tArt'), [
+    ['"Hamlet essay', "English"],
+    ['"Hamlet" quiz', "English"],
+    ["two\nlines", "Art"],
+  ]);
 });
 
 test("the last type word in a title wins", () => {
-  assert.deepEqual(["Essay test", "Final project", "Lab practical exam", "Quiz", "Exam essay"].map(findType), ["test", "project", "test", "quiz", "project"]);
+  assert.deepEqual(["Essay test", "Final project", "Lab practical exam", "Quiz", "Exam essay"].map(findType), [
+    "test",
+    "project",
+    "test",
+    "quiz",
+    "project",
+  ]);
+});
+
+test("a separate section column keeps sections apart", () => {
+  const lists = [
+    ["Student ID", "Course", "Section"],
+    ["S1", "Math 8", "A"],
+    ["S2", "Math 8", "B"],
+    ["S3", "Art 8 A", "A"],
+  ];
+  const { courses } = importClassLists(lists, guessLayout(lists, CLASS_LIST_FIELDS));
+  assert.deepEqual(courses, { "Math 8 A": ["S1"], "Math 8 B": ["S2"], "Art 8 A": ["S3"] });
+  const tests = [
+    ["Title", "Course", "Section", "Type", "Date"],
+    ["Ratios", "Math 8", "B", "test", "2027-02-11"],
+    ["Lines", "Math 8A", "", "test", "2027-02-12"],
+  ];
+  const { work } = importWork(tests, guessLayout(tests, WORK_FIELDS), courses, { now: "2027-01-10" });
+  assert.deepEqual(
+    work.map((item) => item.course),
+    ["Math 8 B", "Math 8 A"],
+  );
+});
+
+test("work for the whole school counts once for each student", () => {
+  const tests = [
+    ["Title", "Class", "Type", "Date"],
+    ["State exam", "All", "test", "2027-02-11"],
+  ];
+  const courses = { Art: ["S1", "S2"], Bio: ["S1"] };
+  const { work } = importWork(tests, guessLayout(tests, WORK_FIELDS), courses, { now: "2027-01-10" });
+  assert.deepEqual(
+    work.map((item) => item.course),
+    ["Everyone"],
+  );
+  assert.deepEqual(withEveryone(courses, work).Everyone, ["S1", "S2"]);
+  assert.deepEqual(withEveryone(withEveryone(courses, work), []), courses);
+});
+
+test("a new month is added to a loaded school, and nothing else is lost", () => {
+  const item = (id, course, date) => ({ id, title: "Cells", course, type: /** @type {const} */ ("test"), date });
+  const old = {
+    courses: { Art: ["S1"], Bio: ["S1"] },
+    work: [item("w1", "Art", "2027-02-11"), item("w2", "Bio", "2027-02-12")],
+    closedDays: ["2027-02-15"],
+    settings: DEFAULT_SETTINGS,
+    shareId: "abc",
+  };
+  const loaded = {
+    courses: { Art: ["S1", "S2"] },
+    work: [item("w1", "Art", "2027-03-11"), item("w2", "Art", "2027-02-11")],
+    closedDays: ["2027-03-01"],
+  };
+  const { school, added, repeats, dropped } = addToSchool(old, loaded, "new");
+  assert.deepEqual([added, repeats, dropped], [1, 1, 1]);
+  assert.deepEqual(
+    school.work.map(({ id, date }) => [id, date]),
+    [
+      ["w1", "2027-02-11"],
+      ["new-w1", "2027-03-11"],
+    ],
+  );
+  assert.deepEqual(school.closedDays, ["2027-02-15", "2027-03-01"]);
+  assert.deepEqual([school.courses.Art, school.shareId], [["S1", "S2"], "abc"]);
 });
