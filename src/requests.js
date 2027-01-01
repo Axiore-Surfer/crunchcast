@@ -36,7 +36,8 @@ export function makeOffers(school, { today, skip = [] }) {
     .filter(([date]) => date > today)
     .sort((a, b) => b[1].length - a[1].length)
     .slice(0, isBig ? DAYS_IN_A_BIG_SCHOOL : DAYS_WITH_OFFERS);
-  const keyOf = ({ date, step }) => JSON.stringify([date, step.map(({ ids, to }) => [...ids, to])]);
+  const keyOf = (/** @type {{ date: string, step: import("./types.js").Step }} */ { date, step }) =>
+    JSON.stringify([date, step.map(({ ids, to }) => [...ids, to])]);
   const known = new Map((school.offers ?? []).map((offer) => [keyOf(offer), offer.id]));
   return worst.flatMap(([date], index) => {
     const count = isBig ? OFFERS_IN_A_BIG_SCHOOL : ALL_OPTIONS;
@@ -126,6 +127,12 @@ const phoneOf = (/** @type {string} */ id) => id.split("-")[0];
  */
 export function picksFor(school, offer) {
   return countVoters(school, offer).picks;
+}
+
+// How many students asked for a lighter day, and how many wrote at all.
+export function countStudents(/** @type {School} */ school) {
+  const count = (/** @type {Request[]} */ requests) => new Set(requests.map(({ id }) => phoneOf(id))).size;
+  return { asked: count(asksFor(school)), wrote: count(school.requests ?? []) };
 }
 
 // The id of a request is random, and only stops one phone from being counted twice.
@@ -224,7 +231,7 @@ const offeredDays = (/** @type {School} */ school) => [...new Set((school.offers
 export function countVotes(school, today) {
   const all = offeredDays(school).flatMap((date) => votesFor(school, date, today));
   const votes = [...new Map(all.map((vote) => [stepKey(vote.offer.step), vote])).values()]; // each change once
-  const score = ({ picks, harms }) => picks - harms;
+  const score = (/** @type {{ picks: number, harms: number }} */ { picks, harms }) => picks - harms;
   const wanted = votes.filter((vote) => score(vote) > 0 && vote.picks >= MIN_VOTES).sort((a, b) => score(b) - score(a));
   const refused = votes.filter((vote) => score(vote) < 0 && vote.harms >= MIN_VOTES);
   return {

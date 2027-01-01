@@ -4,7 +4,7 @@ import { askedIds, askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
 import { findSwap } from "../plan.js";
-import { votesForStep } from "../requests.js";
+import { countStudents, votesForStep } from "../requests.js";
 import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, describeChange, h, plural } from "./dom.js";
@@ -170,13 +170,13 @@ export function draw(app) {
 // "Answers (2 of 7)" once teachers were asked, or "3 requests" from students.
 function drawInboxButton(school) {
   const asks = askSteps(school).flat();
-  const requests = school.requests?.length ?? 0;
+  const { asked, wrote } = countStudents(school);
   const moved = movedSince(school).length;
-  $("#open-asks").hidden = asks.length + requests + moved === 0;
+  $("#open-asks").hidden = asks.length + wrote + moved === 0;
   $("#open-asks").textContent = [
     asks.length > 0 && `Answers (${asks.filter((ask) => ask.reply).length} of ${asks.length})`,
-    requests > 0 && (asks.length > 0 ? plural(requests, "request") : `${plural(requests, "student")} asked`),
-    asks.length + requests === 0 && `Tell people (${moved})`,
+    wrote > 0 && (asked > 0 ? `${plural(asked, "student")} asked` : `${plural(wrote, "student")} objected`),
+    asks.length + wrote === 0 && `Tell people (${moved})`,
   ]
     .filter(Boolean)
     .join(", ");

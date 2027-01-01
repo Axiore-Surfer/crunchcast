@@ -345,6 +345,10 @@ summary::-webkit-details-marker {
   align-items: center;
   color: var(--soft);
 }
+#load-result {
+  display: grid;
+  gap: 10px;
+}
 .how {
   display: grid;
   gap: 12px;

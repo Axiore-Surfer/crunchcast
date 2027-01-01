@@ -79,7 +79,12 @@ const MOST_NEARBY = 8; // keeps the link short enough for a QR code
 
 // What else the same students have due around the old date and the new one, so a teacher can see
 // the clash: [[date, "Ratios test, Math 7A, 7B", students]], biggest overlaps first.
-/** @returns {import("./types.js").Due[]} */
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {Move} move
+ * @returns {import("./types.js").Due[]}
+ */
 function dueNearby(school, step, move) {
   const moving = new Set(step.flatMap(({ ids }) => ids));
   const classes = school.work.filter((item) => move.ids.includes(item.id)).map((item) => item.course);
@@ -106,6 +111,13 @@ function dueNearby(school, step, move) {
 const OFFERED = 5;
 
 // Other dates that would help if this teacher can't do the one we ask for.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {number} index which move of the step
+ * @param {string} today
+ * @param {Map<string, import("./types.js").Tally>} everyone
+ */
 function otherDates(school, step, index, today, everyone) {
   const { from, to } = step[index];
   return nearbyDates(school, from, today)
@@ -182,7 +194,7 @@ export function askSteps(school) {
  */
 export function isOutOfDate(school, ask) {
   const items = school.work.filter((item) => ask.ids.includes(item.id));
-  const isSame = (item) =>
+  const isSame = (/** @type {import("./types.js").Work} */ item) =>
     item.date === ask.from && !item.fixed && item.title === ask.title && item.type === (ask.type ?? item.type);
   return items.length !== ask.ids.length || !items.every(isSame);
 }
@@ -269,6 +281,7 @@ export function stepOptions(school, asks, canUse) {
     const days = ask.reply === "yes" ? [ask.to] : ask.replyDates;
     return agreed ? days : [...new Set([...days, ask.from])];
   });
+  /** @type {(index: number) => Step[]} */
   const combine = (index) =>
     index === asks.length
       ? [[]]
@@ -301,7 +314,7 @@ export function keepDate(school, ask) {
   return kept.length > 0 ? addAsks(fixed, kept) : fixed;
 }
 
-function onlyCounts({ helped, hurt }) {
+function onlyCounts(/** @type {Effect} */ { helped, hurt }) {
   return { helped, hurt };
 }
 
@@ -341,11 +354,12 @@ export function carryLinks(old, next) {
   const classes = Object.keys(next.courses);
   if (!old || classes.filter((name) => Object.hasOwn(old.courses, name)).length < classes.length / 2)
     return { school: next, lost: 0 };
-  const keyOf = (item) => JSON.stringify([item.title, item.course, item.date]);
+  const keyOf = (/** @type {import("./types.js").Work} */ item) => JSON.stringify([item.title, item.course, item.date]);
   const fresh = new Map(next.work.map((item) => [keyOf(item), item.id]));
   const ids = new Map(old.work.map((item) => [item.id, fresh.get(keyOf(item))]));
-  const findAgain = (move) => ({ ...move, ids: move.ids.map((id) => ids.get(id)) });
-  const isFound = (move) => move.ids.every(Boolean);
+  /** @template {Move} M @param {M} move @returns {M} */
+  const findAgain = (move) => ({ ...move, ids: move.ids.map((id) => ids.get(id) ?? "") });
+  const isFound = (/** @type {Move} */ move) => move.ids.every(Boolean);
   const steps = askSteps(old).map((asks) => asks.map(findAgain));
   const offers = (old.offers ?? [])
     .map((offer) => ({ ...offer, step: offer.step.map(findAgain) }))
@@ -364,7 +378,7 @@ export function carryLinks(old, next) {
 // ---- Telling people ----
 // school.told holds each test's date as people last heard it: { id: date }.
 
-export function datesNow(school) {
+export function datesNow(/** @type {School} */ school) {
   return Object.fromEntries(school.work.map((item) => [item.id, item.date]));
 }
 

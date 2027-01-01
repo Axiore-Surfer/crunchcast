@@ -19,23 +19,27 @@ export function newId() {
 }
 
 // Bytes -> letters that are safe in a link, and back.
-function toLetters(bytes) {
+function toLetters(/** @type {Uint8Array} */ bytes) {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
 
-function toBytes(letters) {
+function toBytes(/** @type {string} */ letters) {
   return Uint8Array.from(atob(letters.replaceAll("-", "+").replaceAll("_", "/")), (letter) => letter.charCodeAt(0));
 }
 
 // Works for any language, because text becomes UTF-8 bytes first.
-const pack = (value) => toLetters(new TextEncoder().encode(JSON.stringify(value)));
-const unpack = (letters) => JSON.parse(new TextDecoder().decode(toBytes(letters)));
+const pack = (/** @type {unknown} */ value) => toLetters(new TextEncoder().encode(JSON.stringify(value)));
+const unpack = (/** @type {string} */ letters) => JSON.parse(new TextDecoder().decode(toBytes(letters)));
 
 // The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near }.
 // It is stored as a plain list to keep the link and its QR code small.
+/**
+ * @param {string} page
+ * @param {Omit<import("./types.js").Ask, "step" | "ids" | "reply" | "replyDates">} ask
+ */
 export function askLink(page, ask) {
   const { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted = 0, picked = 0, near = [] } = ask;
   return `${page}#ask=${pack([
@@ -64,33 +68,40 @@ export function answerLink(page, { id, reply, dates = [] }) {
 }
 
 // A student asking for a lighter day. "share" says which school's calendar it is about.
+/**
+ * @param {string} page
+ * @param {import("./types.js").Request & { share: string }} request
+ */
 export function requestLink(page, { id, share, date, pick = "", harms = [] }) {
   return `${page}#request=${pack([id, share, date, pick, harms])}`;
 }
 
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
-function roughly(count) {
+function roughly(/** @type {number} */ count) {
   return count > 0 && count < FEW ? 1 : count;
 }
 
-export function describeCount(count) {
+export function describeCount(/** @type {number} */ count) {
   if (count === 0) return "nobody";
   return count < FEW ? "a few students" : `${count} students`;
 }
 
 // Finds every ask, answer and request in a text: a link, or whole messages pasted together.
 // Anyone can write a link, so everything in it is checked. Anything that is off is left out.
-export function readLinks(text) {
+export function readLinks(/** @type {string} */ text) {
   return [...text.matchAll(/#(ask|answer|request)=([\w-]{1,3000})/g)]
     .map(([, type, packed]) => readMessage(type, packed))
-    .filter(Boolean);
+    .filter((message) => message !== null);
 }
 
-const isText = (value) => typeof value === "string" && value.length <= 200;
-const isCount = (value) => Number.isInteger(value) && value >= 0;
-const areDates = (value) =>
+// These take anything, because a link can hold anything.
+const isText = (/** @type {unknown} */ value) => typeof value === "string" && value.length <= 200;
+const isCount = (/** @type {unknown} */ value) => Number.isInteger(value) && Number(value) >= 0;
+const areDates = (/** @type {unknown} */ value) =>
   Array.isArray(value) && value.length <= 20 && value.every((date) => isText(date) && isRealDate(date));
 
+// Each one checks a message's pieces, and returns it or null.
+/** @type {Record<string, (pieces: any) => any>} */
 const READERS = {
   answer([id, reply, dates]) {
     return isText(id) && REPLIES.includes(reply) && areDates(dates) ? { type: "answer", id, reply, dates } : null;
@@ -134,7 +145,7 @@ const READERS = {
   },
 };
 
-function readMessage(type, packed) {
+function readMessage(/** @type {string} */ type, /** @type {string} */ packed) {
   try {
     return READERS[type](unpack(packed));
   } catch {
@@ -144,9 +155,18 @@ function readMessage(type, packed) {
 
 // ---- The shared calendar ----
 
+/** @type {import("./types.js").WorkType[]} */
 const TYPES = ["quiz", "project", "test"];
 
+/** A test, and an offer, as the link holds them. See calendarLink.
+ * @typedef {[string, number, number, ...number[]]} PackedTest
+ * @typedef {[string, number, [number, number][], number?, number?]} PackedOffer */
+
 // Squeezes bytes smaller, or back again, with the browser's own zip tools.
+/**
+ * @param {Uint8Array<ArrayBuffer>} bytes
+ * @param {typeof CompressionStream | typeof DecompressionStream} Stream
+ */
 async function zip(bytes, Stream) {
   const stream = new Blob([bytes]).stream().pipeThrough(new Stream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -154,6 +174,11 @@ async function zip(bytes, Stream) {
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
 // [id, its day, [[test number, new day], ...], students it helps, students who picked it]. Class lists are left out.
+/**
+ * @param {string} page
+ * @param {import("./types.js").School} school
+ * @param {import("./types.js").Offer[]} [offers]
+ */
 export async function calendarLink(page, { shareId, work, courses, closedDays, settings, isSample }, offers = []) {
   const classes = Object.keys(courses).sort();
   const first = [
@@ -161,14 +186,15 @@ export async function calendarLink(page, { shareId, work, courses, closedDays, s
     ...offers.flatMap((offer) => offer.step.map((move) => move.to)),
   ].sort()[0];
   const tests = groupWork(work, courses);
-  const dayOf = (date) => daysBetween(first, date);
+  const dayOf = (/** @type {string} */ date) => daysBetween(first, date);
   const rows = tests.map(([item, ...others]) => [
     item.title,
     TYPES.indexOf(item.type),
     dayOf(item.date),
     ...[item, ...others].map(({ course }) => classes.indexOf(course)),
   ]);
-  const numberOf = (move) => tests.findIndex((items) => items.some((item) => item.id === move.ids[0]));
+  const numberOf = (/** @type {import("./types.js").Move} */ move) =>
+    tests.findIndex((items) => items.some((item) => item.id === move.ids[0]));
   const { limit, points, countDayBefore } = settings;
   const message = [
     shareId,
@@ -192,15 +218,16 @@ export async function calendarLink(page, { shareId, work, courses, closedDays, s
 // Reads it back, or returns null if anything is off. Gives { shareId, classes, work, closedDays,
 // settings, offers, isSample }, where each piece of work has the number of its "test", and
 // offers are [{ id, date, moves: [{ test, to }], helped, picks }].
-export async function readCalendar(text) {
+export async function readCalendar(/** @type {string} */ text) {
   const [, packed] = text.match(/#calendar=([\w-]{1,60000})/) ?? [];
   if (!packed) return null;
   try {
-    const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0] = JSON.parse(
-      new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)),
-    );
-    const isNumber = (value) => Number.isFinite(value) && value >= 0;
-    const isDay = (value) => isCount(value) && value < 1000;
+    // What it should look like. Everything in it is checked below.
+    /** @type {[string, string, string[], PackedTest[], string[], number[], PackedOffer[]?, number?]} */
+    const message = JSON.parse(new TextDecoder().decode(await zip(toBytes(packed), DecompressionStream)));
+    const [shareId, first, classes, rows, closedDays, numbers, offers = [], isSample = 0] = message;
+    const isNumber = (/** @type {unknown} */ value) => Number.isFinite(value) && Number(value) >= 0;
+    const isDay = (/** @type {unknown} */ value) => isCount(value) && Number(value) < 1000;
     const valid =
       [shareId, first, ...classes, ...closedDays].every(isText) &&
       [first, ...closedDays].every(isRealDate) &&
@@ -221,7 +248,7 @@ export async function readCalendar(text) {
       );
     if (!valid) return null;
     const [limit, countDayBefore, ...points] = numbers;
-    const dateOf = (day) => addDays(first, day);
+    const dateOf = (/** @type {number} */ day) => addDays(first, day);
     return {
       shareId,
       classes,

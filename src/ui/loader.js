@@ -100,6 +100,11 @@ function tick(id, label, checked, onChange) {
   );
 }
 
+function missingColumns() {
+  const { columns } = state.inputs[state.step].layout;
+  return Object.keys(STEPS[state.step].fields).filter((field) => !OPTIONAL.includes(field) && columns[field] === -1);
+}
+
 function drawColumns() {
   const { rows, layout, order } = state.inputs[state.step];
   // Once there is something to check, make room for it.
@@ -150,9 +155,9 @@ function drawColumns() {
     );
 
   const guessed = dateOrder(rows, layout);
+  const isSure = missingColumns().length === 0;
   return $("#load-columns").replaceChildren(
     ...[
-      h("div", { class: "pickers" }, pickers),
       !isLists &&
         guessed === "unclear" &&
         h(
@@ -173,25 +178,32 @@ function drawColumns() {
             h("option", { value: "day", selected: order === "day" }, "Day first, like 14/2/2027"),
           ),
         ),
-      tick(
-        "has-header",
-        layout.headerRow > 0 ? `Row ${layout.headerRow + 1} is headings` : "The first row is headings",
-        layout.headerRow !== -1,
-        (checked) => {
-          layout.headerRow = checked ? Math.max(guessLayout(rows, STEPS[state.step].fields).headerRow, 0) : -1;
-          const nothingChosen = Object.values(layout.columns).every((position) => position === -1);
-          if (!checked && nothingChosen) layout.columns = columnsInOrder(rows, STEPS[state.step].fields);
-          drawColumns();
-          drawResult();
-        },
+      // Most tables are read correctly, so the choices stay folded until something is missing.
+      h(
+        "details",
+        { class: "more", open: !isSure || $("#columns-open")?.parentElement.open },
+        h("summary", { id: "columns-open" }, "Wrong columns? Change them"),
+        h("div", { class: "pickers" }, pickers),
+        tick(
+          "has-header",
+          layout.headerRow > 0 ? `Row ${layout.headerRow + 1} is headings` : "The first row is headings",
+          layout.headerRow !== -1,
+          (checked) => {
+            layout.headerRow = checked ? Math.max(guessLayout(rows, STEPS[state.step].fields).headerRow, 0) : -1;
+            const nothingChosen = Object.values(layout.columns).every((position) => position === -1);
+            if (!checked && nothingChosen) layout.columns = columnsInOrder(rows, STEPS[state.step].fields);
+            drawColumns();
+            drawResult();
+          },
+        ),
+        isLists &&
+          width > 2 &&
+          tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => {
+            layout.wide = checked;
+            delete layout.classColumns;
+            drawResult();
+          }),
       ),
-      isLists &&
-        width > 2 &&
-        tick("is-wide", "Each student is one row, with classes in the columns after that", layout.wide, (checked) => {
-          layout.wide = checked;
-          delete layout.classColumns;
-          drawResult();
-        }),
       !isLists &&
         h(
           "label",
@@ -295,9 +307,7 @@ function drawResult() {
       ...(onlyLists ? [h("p", { class: "soft" }, "Nothing to add? Load now to change only the class lists.")] : []),
     );
   }
-  const missing = Object.keys(STEPS[state.step].fields).filter(
-    (field) => !OPTIONAL.includes(field) && layout.columns[field] === -1,
-  );
+  const missing = missingColumns();
   if (missing.length > 0) {
     return $("#load-result").replaceChildren(
       h(
@@ -360,7 +370,8 @@ function drawResult() {
             "Leave those rows out",
           ),
         ),
-      problems.length > 0 &&
+      open === 0 &&
+        problems.length > 0 &&
         h(
           "details",
           { class: "more", open: !summary },

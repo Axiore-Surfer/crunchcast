@@ -274,6 +274,29 @@ try {
     await phone.close();
   });
 
+  await check("a student with no bad days can object to a change that would give them one", async (page) => {
+    await page.click("#tab-students");
+    await page.click("#share-students");
+    const link = await page.locator("#open-student").getAttribute("href");
+    await page.keyboard.press("Escape");
+    const student = await page.context().newPage();
+    await student.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await student.goto(link);
+    for (const name of ["English 7A", "History 7B"])
+      await student.locator(".class-picker label", { hasText: name }).click();
+    await student.click("#show-mine");
+    assert.match(await student.locator("h1:visible").innerText(), /None of your days/);
+    await student.locator("summary", { hasText: "would overload you" }).click();
+    await student.click("#copy-objection");
+    const text = await student.evaluate(() => navigator.clipboard.readText());
+    await student.goto("about:blank");
+    await page.goto(text.match(/http\S+/)[0]);
+    await page.click("#find-moves");
+    assert.match(await page.locator("#panel").innerText(), /because 10 students said it would overload them/);
+    await page.uncheck("#follow-votes");
+    assert.match(await page.locator(".before-after").innerText(), /36 after/);
+  });
+
   await check("a saved school, an ask and another tab don't trip over each other", async (page) => {
     await page.locator(".work", { hasText: "Still life" }).first().click();
     await page.locator("#panel .option").first().click();

@@ -165,8 +165,6 @@ export function planPanel(app) {
   const scope = { planDay, month };
   return [
     title,
-    later,
-    votes,
     app.school.closedDays.length === 0 &&
       h(
         "p",
@@ -181,6 +179,8 @@ export function planPanel(app) {
       h("strong", {}, countFor(after, scope)),
       " after",
     ),
+    votes,
+    later,
     steps.length > 2 && [
       h("p", { class: "soft" }, "How many tests to move? Each bar is what would be left."),
       stopBars(app, scope),
