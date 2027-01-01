@@ -43,11 +43,12 @@ export function makeOffers(school, { today, skip = [] }) {
   return worst.flatMap(([date], index) => {
     const count = isBig ? OFFERS_IN_A_BIG_SCHOOL : ALL_OPTIONS;
     const options = dayOptions(school, date, { today, skip, count, withSwap: index < DAYS_WITH_TRADES });
-    return (isBig ? options : somethingForEveryone(school, date, options, everyone)).map(({ step, helped }) => ({
+    return (isBig ? options : somethingForEveryone(school, date, options, everyone)).map(({ step, helped, hurt }) => ({
       id: known.get(keyOf({ date, step })) ?? newId().slice(0, 5),
       date,
       step,
       helped,
+      hurt,
     }));
   });
 }
@@ -178,9 +179,11 @@ function offerFrom(school, date, { title, course, from, to }, today) {
   if (!step) return { problem: planProblem(school, steps[0], today) ?? "" };
   const same = (school.offers ?? []).find((offer) => offer.date === date && stepKey(offer.step) === stepKey(step));
   return {
-    offer: same ?? { id: newId().slice(0, 5), date, step, helped: rateStep(school, step).helped, own: true },
+    offer: same ?? { id: newId().slice(0, 5), date, step, ...countsOf(rateStep(school, step)), own: true },
   };
 }
+
+const countsOf = (/** @type {import("./types.js").Effect} */ { helped, hurt }) => ({ helped, hurt });
 
 const IDEAS_SHARED = 6;
 

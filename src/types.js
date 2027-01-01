@@ -42,7 +42,7 @@
 
 /** A change students can vote for, to make one day lighter. "own" means a student thought of it,
  * and "asked" that its teachers are being asked already.
- * @typedef {{ id: string, date: string, step: Step, helped?: number, picks?: number, own?: boolean, asked?: boolean }} Offer */
+ * @typedef {{ id: string, date: string, step: Step, helped?: number, hurt?: number, picks?: number, own?: boolean, asked?: boolean }} Offer */
 
 /** A move students may suggest, as counts of students it helps and hurts.
  * @typedef {{ id: string, date: string, helped: number, hurt: number }} OpenMove */

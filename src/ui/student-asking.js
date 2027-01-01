@@ -19,6 +19,9 @@ import { saveMine } from "./student-memory.js";
 
 const OWN = "own";
 
+const effectOf = (/** @type {{ helped: number, hurt: number }} */ { helped, hurt }) =>
+  `helps ${describeCount(helped)}${hurt ? `, overloads ${hurt < 5 ? "a few" : hurt}` : ""}`;
+
 /**
  * @param {{ shared: Shared, mine: Mine, now: string, myWork: () => Item[], draw: () => void, copy: (text: string) => void }} page
  */
@@ -105,7 +108,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         h(
           "small",
           {},
-          `${offer.asked ? "The teachers are being asked about this. " : offer.own ? "A student thought of this. " : ""}Helps ${describeCount(offer.helped)}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}`,
+          `${offer.asked ? "The teachers are being asked about this. " : offer.own ? "A student thought of this. " : ""}${effectOf(offer).replace(/^h/, "H")}.${offer.picks ? ` ${describeCount(offer.picks).replace(/^a/, "A")} picked this.` : ""}`,
         ),
       ),
     );
@@ -189,8 +192,6 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       settings,
     ).map(({ item, idea }) => ({ item, ...idea }));
     if (ideas.length === 0) return null;
-    const effectOf = (/** @type {{ helped: number, hurt: number }} */ { helped, hurt }) =>
-      `helps ${describeCount(helped)}${hurt ? `, overloads ${hurt < 5 ? "a few" : hurt}` : ""}`;
     const chosen = pick === OWN ? ideas.find((idea) => idea.item.test === own?.item.test && idea.to === own.to) : null;
     return h(
       "label",

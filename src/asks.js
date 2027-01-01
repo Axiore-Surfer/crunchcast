@@ -307,7 +307,7 @@ export function pendingOffers(school, today) {
           id: known.get(date + stepKey(step)) ?? newId().slice(0, 5),
           date,
           step,
-          helped: rateStep(school, step, everyone).helped,
+          ...onlyCounts(rateStep(school, step, everyone)),
           asked: true,
         }));
     });

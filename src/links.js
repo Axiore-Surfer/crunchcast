@@ -177,7 +177,7 @@ const TYPES = ["quiz", "project", "test"];
 
 /** A test, and an offer, as the link holds them. See calendarLink.
  * @typedef {[string, number, number, ...number[]]} PackedTest
- * @typedef {[string, number, [number, number][], number?, number?, number?]} PackedOffer */
+ * @typedef {[string, number, [number, number][], number?, number?, number?, number?]} PackedOffer */
 
 // Squeezes bytes smaller, or back again, with the browser's own zip tools.
 /**
@@ -191,7 +191,7 @@ async function zip(bytes, Stream) {
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
 // [id, its day, [[test number, new day], ...], students it helps, students who picked it, 1 if a
-// student thought of it or 2 if its teachers are being asked]. After those come the moves students may suggest, one list for each test:
+// student thought of it or 2 if its teachers are being asked, students it hurts]. After those come the moves students may suggest, one list for each test:
 // [days later, students it helps, students it hurts, days later, ...], and the classes that don't
 // meet every day, as [class number, ...days], and [days in the rotation, an A day] or 0. Class lists are left out.
 /**
@@ -225,13 +225,14 @@ export async function calendarLink(page, school, offers = [], open = []) {
     rows,
     closedDays,
     [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type]), weekLimit],
-    offers.map(({ id, date, step, helped = 0, picks = 0, own, asked }) => [
+    offers.map(({ id, date, step, helped = 0, hurt = 0, picks = 0, own, asked }) => [
       id,
       dayOf(date),
       step.map((move) => [numberOf(move), dayOf(move.to)]),
       roughly(helped),
       roughly(picks),
       asked ? 2 : own ? 1 : 0,
+      roughly(hurt),
     ]),
     isSample ? 1 : 0,
     tests.map(([item]) =>
@@ -247,7 +248,7 @@ export async function calendarLink(page, school, offers = [], open = []) {
 
 // Reads it back, or returns null if anything is off. Gives { shareId, classes, work, closedDays,
 // settings, offers, ideas, meets, rotation, isSample }, where each piece of work has the number of its "test", and
-// offers are [{ id, date, moves: [{ test, to }], helped, picks }] and ideas are [{ test, to, helped, hurt }].
+// offers are [{ id, date, moves: [{ test, to }], helped, hurt, picks }] and ideas are [{ test, to, helped, hurt }].
 export async function readCalendar(/** @type {string} */ text) {
   const [, packed] = text.match(/#calendar=([\w-]{1,60000})/) ?? [];
   if (!packed) return null;
@@ -269,10 +270,11 @@ export async function readCalendar(/** @type {string} */ text) {
           isText(title) && TYPES[type] && isDay(day) && taken.every((index) => classes[index]),
       ) &&
       offers.every(
-        ([id, day, moves, helped = 0, picks = 0]) =>
+        ([id, day, moves, helped = 0, picks = 0, , hurt = 0]) =>
           isText(id) &&
           isCount(helped) &&
           isCount(picks) &&
+          isCount(hurt) &&
           isDay(day) &&
           moves.length > 0 &&
           moves.every(([test, to]) => rows[test] && isDay(to)),
@@ -300,11 +302,12 @@ export async function readCalendar(/** @type {string} */ text) {
         weekLimit,
         maxEarlier: 0,
       },
-      offers: offers.map(([id, day, moves, helped = 0, picks = 0, own = 0]) => ({
+      offers: offers.map(([id, day, moves, helped = 0, picks = 0, own = 0, hurt = 0]) => ({
         id,
         date: dateOf(day),
         moves: moves.map(([test, to]) => ({ test, to: dateOf(to) })),
         helped,
+        hurt,
         picks,
         own: own === 1,
         asked: own === 2,
