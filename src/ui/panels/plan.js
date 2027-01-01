@@ -4,11 +4,11 @@ import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf, monthRows } from "../../dates.js";
 import { crunchReport, TWO_TESTS } from "../../load.js";
 import { followPlan, MOST_TESTS, stepKey } from "../../plan.js";
-import { includesChange, objectionsIn } from "../../votes.js";
+import { includesChange, isBusyDay, objectionsIn } from "../../votes.js";
 import { applyStep } from "../../suggest.js";
 import { weekChange } from "../../weeks.js";
 import { h, heading } from "../dom.js";
-import { describeEffect, plural, whoIsAffected } from "../../words.js";
+import { describeEffect, plural, whoIsAffected, whyAgainst } from "../../words.js";
 import { describeAlone, describeShift, holidayQuestions, nameOf } from "./parts.js";
 
 /** @typedef {import("../../types.js").Effect} Effect */
@@ -191,10 +191,7 @@ function votesNotes(/** @type {App} */ app) {
         ({ offer, harms }) =>
           `${nameStep(offer.step, app)} would overload ${harms} of the students who wrote. The other moves take that problem away, so keep them together.`,
       ),
-    ...left.map(
-      ({ offer, harms }) =>
-        `Left out: ${nameStep(offer.step, app)}, because it would overload ${harms} of the students who wrote.`,
-    ),
+    ...left.map((vote) => `Left out: ${nameStep(vote.offer.step, app)}, because ${whyAgainst(vote)}.`),
   ];
 }
 
@@ -207,11 +204,43 @@ function warnings(/** @type {App} */ app, /** @type {Step[]} */ picked) {
       `With only these, ${plural(overWeek, "more student")} would go over ${school.settings.weekLimit} tests and projects in a week.`,
     ...objectionsIn(school, picked, app.refusedOffers())
       .filter(({ isSolved }) => !isSolved)
-      .map(
-        ({ offer, harms }) =>
-          `${nameStep(offer.step, app)} would overload ${harms} of the students who wrote, and with only these moves it still does.`,
+      .map((vote) =>
+        isBusyDay(vote)
+          ? `${nameStep(vote.offer.step, app)}: ${whyAgainst(vote)}.`
+          : `${nameStep(vote.offer.step, app)} would overload ${vote.harms} of the students who wrote, and with only these moves it still does.`,
       ),
   ].filter((text) => text !== false);
+}
+
+// A trade as a picture: two days, and the two tests crossing over to the other one. The numbers are
+// how many students are overloaded on each of those days, before and after.
+function tradePicture(/** @type {App} */ app, /** @type {Step} */ step) {
+  const before = expectedSchool(app.school);
+  const [left, right] = [...step].sort((a, b) => a.from.localeCompare(b.from));
+  const titleOf = (/** @type {Move} */ move) => app.school.work.find((item) => item.id === move.ids[0])?.title ?? "";
+  const row = (/** @type {School} */ school, /** @type {string} */ name, /** @type {Move[]} */ moves) => {
+    const { studentsByDay } = crunchReport(school);
+    return moves.map((move, index) => {
+      const count = studentsByDay.get([left, right][index].from)?.length ?? 0;
+      return h(
+        "div",
+        { class: `side ${name}` },
+        h("strong", {}, titleOf(move)),
+        h("span", { class: count > 0 ? "over" : "" }, `${count} overloaded`),
+      );
+    });
+  };
+  const lines = h("div", { class: "crossing" });
+  lines.innerHTML =
+    '<svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0C50 24 150 16 150 40M150 0C150 24 50 16 50 40" /></svg>';
+  return h(
+    "div",
+    { class: "trade-picture" },
+    [left, right].map((move) => h("h3", {}, formatDate(move.from))),
+    row(before, "before", [left, right]),
+    lines,
+    row(applyStep(before, step), "after", [right, left]),
+  );
 }
 
 export function planPanel(/** @type {App} */ app) {
@@ -271,6 +300,7 @@ export function planPanel(/** @type {App} */ app) {
       h("strong", {}, countFor(after, scope)),
       " after",
     ),
+    isTrade && tradePicture(app, steps[0]),
     !planDay && !isTrade && underTwoTests(app.school, after, scope),
     votes,
     warnings(app, picked).map((text) => h("p", { class: "bad-news", role: "status" }, text)),

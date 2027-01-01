@@ -5,7 +5,7 @@ import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
 import { findSwap, planMoves } from "../plan.js";
 import { countStudents } from "../requests.js";
-import { votesForStep } from "../votes.js";
+import { countVotes, votesForStep } from "../votes.js";
 import { studentsOverWeek } from "../weeks.js";
 import { nearbyDates, rateStep, suggestDates, tryDates } from "../suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
@@ -51,17 +51,21 @@ function bestTrade(/** @type {App} */ app) {
   if (app.studentCount > 400) return null;
   if (!trades.has(school)) trades.set(school, new Map());
   const found = trades.get(school);
-  if (!found.has(month)) found.set(month, findSwap(school, { month, today: app.today, skip: askedIds(school) }));
+  if (!found.has(month)) {
+    const { unwanted } = countVotes(school, app.today);
+    found.set(month, findSwap(school, { month, today: app.today, skip: askedIds(school), unwanted }));
+  }
   return found.get(month);
 }
 
-// The one move that does the most this month.
+// The one move that does the most this month, leaving out what students are against.
 const singles = new WeakMap();
 function bestSingle(/** @type {App} */ { school, today, view: { month } }) {
   if (!singles.has(school)) singles.set(school, new Map());
   const found = singles.get(school);
   if (!found.has(month)) {
-    const [move] = planMoves(school, { month, today, maxMoves: 1, skip: askedIds(school) });
+    const { unwanted } = countVotes(school, today);
+    const [move] = planMoves(school, { month, today, maxMoves: 1, skip: askedIds(school), unwanted });
     const title = move && school.work.find((item) => item.id === move.ids[0])?.title;
     found.set(month, move ? { title, to: move.to, change: rateStep(school, [move]).change } : { change: 0 });
   }
@@ -83,7 +87,7 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
       : `Nobody is overloaded in ${month}`;
   const hasWork = app.school.work.some((item) => monthOf(item.date) === app.view.month);
   const hardest = worst
-    ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}. ${twoTests(app)}`
+    ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}. ${twoTests(app, students)}`
     : "";
   if (!hasWork) $("#headline").textContent = `Nothing is due in ${month} yet`;
   const overWeek = studentsOverWeek(app.school, app.view.month);
@@ -232,11 +236,11 @@ function drawRule(/** @type {App} */ app) {
 
 // How many students a plain "two tests a day" rule would catch, to show why the day before counts.
 const looser = new WeakMap();
-function twoTests(/** @type {App} */ { school, view: { month } }) {
+function twoTests(/** @type {App} */ { school, view: { month } }, /** @type {number} */ overloaded) {
   if (!school.settings.countDayBefore) return "";
   if (!looser.has(school))
     looser.set(school, crunchReport({ ...school, settings: { ...school.settings, ...TWO_TESTS } }));
   const days = [...looser.get(school).studentsByDay].filter(([date]) => monthOf(date) === month);
   const students = new Set(days.flatMap(([, list]) => list)).size;
-  return `If your school only limits students to two tests a day, ${students === 1 ? "1 is" : `${students || "none"} are`} over. `;
+  return `A "two tests a day" rule would only catch ${students || "none"} of the ${overloaded}. `;
 }
