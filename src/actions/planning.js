@@ -2,7 +2,7 @@
 
 import { askedIds, expectedSchool } from "../asks.js";
 import { monthOf } from "../dates.js";
-import { stepKey } from "../plan.js";
+import { followPlan, stepKey } from "../plan.js";
 import { applyStep, stepProblem } from "../suggest.js";
 import { countVotes } from "../votes.js";
 import { plural } from "../words.js";
@@ -15,6 +15,20 @@ import { plural } from "../words.js";
 /** @typedef {import("../types.js").Plan} Plan */
 
 /** @typedef {import("../types.js").Step} Step */
+
+// The steps up to the last one that takes an overloaded day away. What comes after only makes days
+// lighter, so a planner can add it, but isn't told to bother those teachers.
+/**
+ * @param {School} school
+ * @param {Step[]} steps
+ */
+function stepsWorthAsking(school, steps) {
+  const { effects } = followPlan(school, steps);
+  const isWorth = (/** @type {Step} */ step) =>
+    (effects.get(step)?.change ?? 0) < 0 || step.some(({ from }) => school.closedDays.includes(from));
+  const last = steps.findLastIndex(isWorth);
+  return last === -1 ? steps : steps.slice(0, last + 1);
+}
 
 /**
  * @param {App} app
@@ -110,7 +124,7 @@ export function planningActions(app, page) {
           planDay: null,
           isTrade: false,
           picks: countVotes(expected, app.today).picks,
-          chosen: new Set(plan.steps),
+          chosen: new Set(plan.planDay || plan.isTrade ? plan.steps : stepsWorthAsking(expected, plan.steps)),
           counted: expected !== app.school,
           ...plan,
         },

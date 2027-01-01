@@ -289,7 +289,12 @@ export function planPanel(/** @type {App} */ app) {
         { class: "soft" },
         `One plan asks for ${MOST_TESTS} tests at most. Once these have moved, look again for more.`,
       ),
-    steps.length > 1 && h("p", { class: "soft" }, "Untick any that won't suit the teacher."),
+    steps.length > 1 &&
+      h(
+        "p",
+        { class: "soft" },
+        `Untick any that won't suit the teacher.${steps.length > picked.length && Number(countFor(after, scope)) === plan.left?.at(-1) ? " The ones without a tick wouldn't take away an overloaded day." : ""}`,
+      ),
     trades.length > 0 && [
       !isTrade && h("h3", {}, "Trade dates"),
       swap && h("p", { class: "soft" }, `${describeAlone(swap.alone)}. Trading does.`),

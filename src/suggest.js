@@ -345,18 +345,29 @@ export function stepProblem(school, step, today) {
  * @returns {string | null}
  */
 export function planProblem(school, step, today) {
+  const isTooSoon = step.some(({ from, to }) => to < from && !canBringForward(school, from, to, today));
+  return (
+    dayProblem(school, step) ??
+    stepProblem(school, step, today) ??
+    (isTooSoon ? "That is too early for this test." : null) ??
+    (weekChange(school, step) > 0 ? "That gives students too many tests in one week." : null)
+  );
+}
+
+// Is there a lesson on the new days? Says why not, or null.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @returns {string | null}
+ */
+export function dayProblem(school, step) {
   for (const { ids, to } of step) {
     const items = school.work.filter((item) => ids.includes(item.id));
     const away = classWithoutLesson(school, items, to);
     if (away) return `${away} doesn't meet on ${describeDay(school, to)}.`;
     if (isUnsure(school, to)) return `That may be a day off: ${holidayOn(to)}.`;
   }
-  const isTooSoon = step.some(({ from, to }) => to < from && !canBringForward(school, from, to, today));
-  return (
-    stepProblem(school, step, today) ??
-    (isTooSoon ? "That is too early for this test." : null) ??
-    (weekChange(school, step) > 0 ? "That gives students too many tests in one week." : null)
-  );
+  return null;
 }
 
 // ---- Steps ----

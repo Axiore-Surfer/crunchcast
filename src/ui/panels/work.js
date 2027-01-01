@@ -4,7 +4,7 @@ import { askedIds } from "../../asks.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { findSwap } from "../../plan.js";
 import { weekChange } from "../../weeks.js";
-import { planProblem, suggestDates, tryDates } from "../../suggest.js";
+import { dayProblem, suggestDates, tryDates } from "../../suggest.js";
 import { letterDays, letterName } from "../../timetable.js";
 import { $, h, heading, dayTicks } from "../dom.js";
 import { describeChange, describeEffect, plural } from "../../words.js";
@@ -28,8 +28,8 @@ function furtherNote(/** @type {App} */ app, /** @type {Work[]} */ items, /** @t
   const tooMany = weekChange(app.school, [{ ids: items.map((item) => item.id), from, to: best.date }]);
   if (tooMany > 0)
     return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${plural(tooMany, "student")} would go over ${app.school.settings.weekLimit} tests and projects that week.`;
-  const away = planProblem(app.school, [{ ids: items.map((item) => item.id), from, to: best.date }], app.today);
-  if (away && /doesn't meet|may be a day off/.test(away))
+  const away = dayProblem(app.school, [{ ids: items.map((item) => item.id), from, to: best.date }]);
+  if (away)
     return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${away.replace(/^That/, "that")}`;
   const days = plural(schoolDaysBetween(from, best.date, app.school.closedDays), "school day");
   const { maxEarlier } = app.school.settings;
