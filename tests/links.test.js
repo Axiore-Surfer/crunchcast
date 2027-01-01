@@ -54,6 +54,7 @@ test("a request names a day and nothing else", () => {
     harms: [],
     own: null,
     later: false,
+    busy: "",
   });
 });
 

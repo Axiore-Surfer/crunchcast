@@ -14,13 +14,14 @@ import {
   setMeetingDays,
 } from "../src/asks.js";
 import { weekdayOf } from "../src/dates.js";
-import { calendarLink, readCalendar } from "../src/links.js";
+import { calendarLink, readCalendar, readLinks, requestLink } from "../src/links.js";
 import { holidaysBetween } from "../src/holidays.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
 import { moveKey, planMonth, stepKey } from "../src/plan.js";
 import {
   addOffers,
   addRequest,
+  busyDays,
   countVotes,
   ideaProblem,
   ideasToShare,
@@ -273,4 +274,19 @@ test("nothing is suggested for a day the class doesn't meet, and a teacher can s
   assert.ok(moved.every((move) => weekdayOf(move.to) !== weekday));
   assert.match(planProblem({ ...plain, meets: school?.meets }, [ask], SAMPLE_TODAY) ?? "", /doesn't meet on a/);
   assert.deepEqual(setMeetingDays(school ?? plain, courses, [1, 2, 3, 4, 5]).meets, {}); // every day is the usual case
+});
+
+test("a day on which enough students have something else stays free, and a phone counts once", () => {
+  const today = "2027-01-29";
+  const ask = (phone, busy) => ({ id: `${phone}-2027-02-11`, date: "2027-02-11", pick: "", busy });
+  const five = ["a", "b", "c", "d", "e"].map((phone) => ask(phone, "2027-02-16"));
+  const school = { courses: {}, work: [], closedDays: [], settings: DEFAULT_SETTINGS, requests: five };
+  assert.deepEqual(busyDays(school, today), [{ date: "2027-02-16", count: 5 }]);
+  assert.deepEqual(busyDays({ ...school, requests: five.slice(1) }, today), []);
+  const twice = [...five.slice(1), { ...ask("b", "2027-02-16"), id: "b-2027-02-12", date: "2027-02-12" }];
+  assert.deepEqual(busyDays({ ...school, requests: twice }, today), []);
+  const link = requestLink("http://x/", { ...five[0], share: "abc", busy: "2027-02-16" });
+  const [message] = readLinks(link);
+  assert.equal(addRequest({ ...school, shareId: "abc", requests: [] }, message)?.requests?.[0].busy, "2027-02-16");
+  assert.deepEqual(readLinks(requestLink("http://x/", { ...five[0], share: "abc", busy: "soon" })), []);
 });

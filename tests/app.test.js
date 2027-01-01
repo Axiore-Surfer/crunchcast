@@ -48,11 +48,20 @@ test("the planner can follow the votes or not, and sees what each choice leads t
   const { app } = start();
   await app.showPlan();
   const { choices, steps } = app.openedPlan();
-  assert.deepEqual(choices?.following, { left: 36, granted: 22, overruled: 0 });
-  assert.deepEqual(choices?.ignoring, { left: 36, granted: 13, overruled: 9 });
-  const [saved] = choices?.saved ?? [];
-  assert.equal(app.school.work.find((item) => item.id === saved.ids[0])?.title, "Still life");
-  assert.deepEqual([saved.instead, saved.to, saved.count], ["2027-02-08", "2027-02-16", 9]);
+  assert.deepEqual(choices?.following, { left: 43, granted: 30, overruled: 0 });
+  assert.deepEqual(choices?.ignoring, { left: 36, granted: 13, overruled: 17 });
+  const saved = choices?.saved.map(({ ids, instead, to, count, why }) => [
+    app.school.work.find((item) => item.id === ids[0])?.title,
+    instead,
+    to,
+    count,
+    why,
+  ]);
+  assert.deepEqual(saved?.sort(), [
+    ["Forces test", "2027-02-12", null, 8, "busy"],
+    ["Still life", "2027-02-08", "2027-02-16", 9, "time"],
+  ]);
+  assert.ok(!steps.flat().some(({ to }) => to === "2027-02-12")); // 8 students have a show that day
   // the students of Feb 11 need the time to study, so nothing due then comes forward
   const early = steps.flat().filter(({ from, to }) => ["2027-02-10", "2027-02-11"].includes(from) && to < from);
   assert.equal(early.length, 0);
@@ -124,12 +133,30 @@ test("plans are made in the background, and an answer for an old calendar is dro
   app.view.month = "2027-02";
   await app.showPlan();
   assert.ok((app.view.plan?.steps.length ?? 0) > 0);
+  app.closePanel();
   const waiting = app.showPlan();
-  app.forgetOpen();
   app.toggleClosed("2027-02-26");
   await waiting;
   assert.equal(app.view.plan, null);
   assert.match(said.at(-1), /calendar changed/);
+});
+
+test("a plan never replaces what somebody opened while it was made", async () => {
+  const { app } = start();
+  const plan = app.showPlan();
+  app.startDraft("2027-02-10");
+  app.nameDraft("Atoms test");
+  await plan;
+  assert.equal(app.view.plan, null);
+  assert.equal(app.openedDraft().title, "Atoms test");
+  app.closePanel();
+  const february = app.showPlan();
+  app.showMonth("2027-03");
+  await february;
+  assert.equal(app.view.plan, null);
+  const [first, second] = [app.showPlan(), app.showPlan({ laterOnly: true })]; // the last one counts
+  await Promise.all([first, second]);
+  assert.equal(app.openedPlan().laterOnly, true);
 });
 
 test("a move to a weekend, a holiday or the past is refused with a reason", () => {

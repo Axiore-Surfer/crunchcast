@@ -248,6 +248,8 @@ try {
     assert.match(await student.locator("h1:visible").innerText(), /You have 1 overloaded day/);
     await student.click("#ask-2027-02-11");
     await student.locator(".choice", { hasText: "Clears this day for you" }).first().click();
+    await student.fill("#busy-day", "2027-02-12");
+    await student.locator("#busy-day").dispatchEvent("change");
     await student.click("#copy-request");
     const request = await student.evaluate(() => navigator.clipboard.readText());
     assert.doesNotMatch(request, /Math|Science|Spanish/);
@@ -257,6 +259,10 @@ try {
 
     await page.goto(request.match(/http\S+/)[0]);
     assert.match(await page.locator(".requests .option").first().innerText(), /14 picked this/);
+    assert.match(
+      await page.locator("#panel").innerText(),
+      /9 students have a game, a show or something else on Fri, Feb 12/,
+    );
     await page.locator(".requests .option").first().click();
     const [now, after] = (await page.locator(".before-after").innerText()).match(/\d+/g).map(Number);
     assert.ok(after < now);
@@ -299,14 +305,17 @@ try {
     await page.goto(text.match(/http\S+/)[0]);
     await page.click("#find-moves");
     await page.waitForSelector("#move-0");
-    assert.match(await page.locator("#panel").innerText(), /10 students objected to Ancient Rome test/);
-    const problem = page.locator("#panel .bad-news", { hasText: "still overloads" });
+    assert.match(
+      await page.locator("#panel").innerText(),
+      /Ancient Rome test.* would overload 10 of the students who wrote/,
+    );
+    const problem = page.locator("#panel .bad-news", { hasText: "it still does" });
     assert.equal(await problem.count(), 0);
     await page.locator("#panel .moves label", { hasText: "Poetry reading" }).locator("input").uncheck();
     assert.equal(await problem.count(), 1); // that move took the problem away
     await page.click("#ignore-votes");
     await page.waitForSelector("#ignore-votes[aria-pressed=true]");
-    assert.match(await page.locator(".choices").innerText(), /9 ignored/);
+    assert.match(await page.locator(".choices").innerText(), /17 ignored/);
   });
 
   await check("a student's own idea reaches the other students as a change to vote for", async (page) => {

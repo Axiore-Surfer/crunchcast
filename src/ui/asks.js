@@ -4,7 +4,7 @@ import { askSteps, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
-import { datesCounted, objectionsOnly, requestedDays, timeToStudy, votesFor } from "../requests.js";
+import { busyDays, datesCounted, objectionsOnly, requestedDays, timeToStudy, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading } from "./dom.js";
 import { describeEffect, plural, whoIsAffected } from "../words.js";
@@ -312,6 +312,13 @@ export function asksPanel(/** @type {App} */ app) {
         requests.map((entry) => requestLine(entry, needTime.get(entry.date) ?? 0, app)),
       ),
     ],
+    busyDays(app.school, app.today).map(({ date, count }) =>
+      h(
+        "p",
+        { class: "soft" },
+        `${plural(count, "student")} have a game, a show or something else on ${formatDate(date)}, so plans keep tests off it.`,
+      ),
+    ),
     objections.length > 0 && [
       h("h3", {}, "Changes some students can't do"),
       h(

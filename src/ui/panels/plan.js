@@ -3,8 +3,8 @@
 import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { crunchReport, TWO_TESTS } from "../../load.js";
-import { followPlan, stepKey } from "../../plan.js";
-import { objectionsIn, timeToStudy } from "../../requests.js";
+import { followPlan, MOST_TESTS, stepKey } from "../../plan.js";
+import { allWishes, objectionsIn } from "../../requests.js";
 import { applyStep } from "../../suggest.js";
 import { weekChange } from "../../weeks.js";
 import { h, heading } from "../dom.js";
@@ -15,6 +15,7 @@ import { describeAlone, describeShift, holidayQuestions, nameOf } from "./parts.
 /** @typedef {import("../../types.js").PlanResult} PlanResult */
 /** @typedef {import("../../types.js").Plan} Plan */
 /** @typedef {import("../../types.js").App} App */
+/** @typedef {import("../../types.js").SavedTest} SavedTest */
 /** @typedef {import("../../types.js").Move} Move */
 /** @typedef {import("../../types.js").School} School */
 /** @typedef {import("../../types.js").Step} Step */
@@ -162,32 +163,36 @@ function votesChoice(/** @type {App} */ app, /** @type {NonNullable<Plan["choice
   );
 }
 
-// The clearest thing the votes did: a test that would have come forward, and now doesn't.
+// Why a test doesn't go to the date the sums would pick, in the students' own terms.
+function whyNot(/** @type {SavedTest} */ { why, count, from, instead }, /** @type {School} */ school) {
+  if (why === "busy") return `${plural(count, "student")} ${count === 1 ? "has" : "have"} something else that day`;
+  const days = plural(schoolDaysBetween(from, instead, school.closedDays), "school day");
+  return `That is ${days} earlier, and ${plural(count, "student")} need the time to study`;
+}
+
+// The clearest thing the students did: tests that would go to another date without them, and
+// what listening to them costs.
 function savedNotes(
   /** @type {App} */ app,
   /** @type {NonNullable<Plan["choices"]>} */ { following, ignoring, saved },
 ) {
-  if (!app.openedPlan().withVotes || saved.length === 0) return null;
+  if (saved.length === 0) return null;
   const { school } = app;
   const price = following.left - ignoring.left;
+  const clears = price > 0 ? `leaves ${plural(price, "more overloaded day")}` : "clears just as many overloaded days";
   return h(
     "div",
     { class: "reason", id: "votes-changed" },
-    h("h3", {}, "Students changed this plan"),
-    saved.map(({ ids, from, instead, to, count }) =>
+    h("h3", {}, "What only the students knew"),
+    saved.map((test) =>
       h(
         "p",
         {},
-        `Without them, ${nameOf({ ids, from, to: instead }, school)}, would move ${plural(schoolDaysBetween(from, instead, school.closedDays), "school day")} earlier, to ${formatDate(instead)}. ${plural(count, "student")} said they need the time to study, so it ${to ? `moves later, to ${formatDate(to)}` : "stays where it is"}.`,
+        h("strong", {}, `${nameOf({ ...test, to: test.instead }, school)}: `),
+        `the numbers say ${formatDate(test.instead)}. ${whyNot(test, school)}, so with their votes it ${test.to ? `goes to ${formatDate(test.to)}` : "stays where it is"}.`,
       ),
     ),
-    h(
-      "p",
-      { class: "soft" },
-      price > 0
-        ? `That leaves ${plural(price, "more overloaded day")}.`
-        : "The plan clears just as many overloaded days.",
-    ),
+    h("p", { class: "soft" }, `Listening to them ${clears}. You decide.`),
   );
 }
 
@@ -197,23 +202,25 @@ const nameStep = (/** @type {Step} */ step, /** @type {App} */ app) =>
 // What the votes did to this plan, in words.
 function votesNotes(/** @type {App} */ app) {
   const { steps, choices } = app.openedPlan();
-  const wishes = choices?.saved.length ? [] : timeToStudy(app.school, app.today); // savedNotes says it already
+  const said = new Set(choices?.saved.map(({ why }) => why)); // savedNotes says these already
+  const wishes = allWishes(app.school, app.today).filter(({ why }) => !said.has(why));
   const used = new Set(steps.map(stepKey));
   const left = app.refusedOffers().filter(({ offer }) => !used.has(stepKey(offer.step)));
   return [
-    ...wishes.map(
-      ({ date, count }) =>
-        `${plural(count, "student")} need the time to study for ${formatDate(date)}, so nothing due then moves earlier.`,
+    ...wishes.map(({ why, date, count }) =>
+      why === "busy"
+        ? `${plural(count, "student")} have something else on ${formatDate(date)}, so no test moves there.`
+        : `${plural(count, "student")} need the time to study for ${formatDate(date)}, so nothing due then moves earlier.`,
     ),
     ...objectionsIn(expectedSchool(app.school), steps, app.refusedOffers())
       .filter(({ isSolved }) => isSolved)
       .map(
         ({ offer, harms }) =>
-          `${plural(harms, "student")} objected to ${nameStep(offer.step, app)}. The other moves take that problem away, so keep them together.`,
+          `${nameStep(offer.step, app)} would overload ${harms} of the students who wrote. The other moves take that problem away, so keep them together.`,
       ),
     ...left.map(
       ({ offer, harms }) =>
-        `Left out: ${nameStep(offer.step, app)}, because ${plural(harms, "student")} said it would overload them.`,
+        `Left out: ${nameStep(offer.step, app)}, because it would overload ${harms} of the students who wrote.`,
     ),
   ];
 }
@@ -229,7 +236,7 @@ function warnings(/** @type {App} */ app, /** @type {Step[]} */ picked) {
       .filter(({ isSolved }) => !isSolved)
       .map(
         ({ offer, harms }) =>
-          `${plural(harms, "student")} objected to ${nameStep(offer.step, app)}, and with only these moves it still overloads students.`,
+          `${nameStep(offer.step, app)} would overload ${harms} of the students who wrote, and with only these moves it still does.`,
       ),
   ].filter((text) => text !== false);
 }
@@ -265,7 +272,10 @@ export function planPanel(/** @type {App} */ app) {
       else if (!isTrade) app.showPlan({ laterOnly, withVotes });
     },
   );
-  if (steps.length === 0) return [title, holidays, later, votes, h("p", {}, nothingHelps(plan))];
+  if (steps.length === 0) {
+    const isSame = !choices || choices.following.left === choices.ignoring.left;
+    return [title, holidays, later, !isSame && votes, h("p", {}, nothingHelps(plan))];
+  }
 
   const picked = steps.filter((step) => chosen.has(step));
   const { school: after, effects } = followPlan(expectedSchool(app.school), picked);
@@ -298,6 +308,14 @@ export function planPanel(/** @type {App} */ app) {
     ],
     counted &&
       h("p", { class: "soft" }, "This is on top of the moves you already asked about, as if those teachers say yes."),
+    !planDay &&
+      steps.flat().length >= MOST_TESTS &&
+      countFor(after, scope) !== "0" &&
+      h(
+        "p",
+        { class: "soft" },
+        `One plan asks for ${MOST_TESTS} tests at most. Once these have moved, look again for more.`,
+      ),
     steps.length > 1 && h("p", { class: "soft" }, "Untick any that won't suit the teacher."),
     trades.length > 0 && [
       !isTrade && h("h3", {}, "Trade dates"),

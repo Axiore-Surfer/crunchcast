@@ -4,12 +4,13 @@
 import { crunchReport } from "./load.js";
 import { findSwap, planDay, planMonth, stepKey } from "./plan.js";
 import { pendingOffers } from "./asks.js";
-import { countVotes, datesCounted, makeOffers, objectionsIn, openMoves, timeToStudy } from "./requests.js";
+import { allWishes, countVotes, datesCounted, goesAgainst, makeOffers, objectionsIn, openMoves } from "./requests.js";
 import { applyStep } from "./suggest.js";
 
 /** @typedef {import("./types.js").School} School */
 /** @typedef {import("./types.js").Step} Step */
 /** @typedef {import("./types.js").Offer} Offer */
+/** @typedef {import("./types.js").Wish} Wish */
 /** @typedef {import("./types.js").OpenMove} OpenMove */
 /** @typedef {keyof typeof JOBS} JobName */
 /** What a job needs, and what it gives back.
@@ -19,22 +20,24 @@ import { applyStep } from "./suggest.js";
  * @template {JobName} Name
  * @typedef {ReturnType<typeof JOBS[Name]>} JobResult */
 
-// Tests that would have come forward without the students who need the time to study, and where
-// they go now: [{ ids, from, instead, to, count }], where "to" is null if they stay.
+// Tests that students kept off a date: [{ ids, from, instead, to, count, why }]. Without them the
+// test would go to "instead". Now it goes to "to", or stays if that is null.
 /**
  * @param {School} school
- * @param {{ date: string, count: number }[]} wishes
- * @param {Step[]} ignoring the steps without the votes
+ * @param {Wish[]} wishes
+ * @param {Step[]} ignoring the steps without the students' wishes
  * @param {Step[]} following the steps with them
  * @returns {import("./types.js").SavedTest[]}
  */
 function testsSaved(school, wishes, ignoring, following) {
   const moves = following.flat();
-  return ignoring.flat().flatMap(({ ids, from, to: instead }) => {
-    const wish = wishes.find(({ date }) => instead < from && datesCounted(school, date).includes(from));
-    const now = moves.find((move) => move.ids.join() === ids.join());
-    if (!wish || (now && now.to < from)) return [];
-    return [{ ids, from, instead, to: now?.to ?? null, count: wish.count }];
+  return ignoring.flat().flatMap((move) => {
+    const wish = wishes.find((one) => goesAgainst(school, one, move));
+    const now = moves.find(({ ids }) => ids.join() === move.ids.join());
+    if (!wish || (now && goesAgainst(school, wish, now))) return [];
+    return [
+      { ids: move.ids, from: move.from, instead: move.to, to: now?.to ?? null, count: wish.count, why: wish.why },
+    ];
   });
 }
 
@@ -47,15 +50,29 @@ function testsSaved(school, wishes, ignoring, following) {
  */
 function planWithVotes(school, { month, today, skip, withVotes }) {
   const { voted, picks, refused } = countVotes(school, today);
-  const wishes = timeToStudy(school, today);
+  const wishes = allWishes(school, today);
   const ignoring = planMonth(school, { month, today, skip });
   if (voted.length + refused.length + wishes.length === 0) return { ...ignoring, choices: null };
-  const notEarlier = new Set(wishes.flatMap(({ date }) => datesCounted(school, date)));
+  const datesOf = (/** @type {Wish["why"]} */ why) => wishes.filter((wish) => wish.why === why).map(({ date }) => date);
 
   // An objection says that a move would overload somebody. If the rest of the plan takes that
   // problem away, the move can stay. Otherwise it is left out, and the plan is made again.
   const unwanted = new Set();
-  const options = { month, today, skip, voted, unwanted, notEarlier };
+  const options = {
+    month,
+    today,
+    skip,
+    // A change that many picked can still land on a day when even more have something else.
+    voted: voted.filter((step) => {
+      const against = wishes.filter((wish) =>
+        step.some((move) => wish.why === "busy" && goesAgainst(school, wish, move)),
+      );
+      return against.every(({ count }) => count < (picks.get(stepKey(step)) ?? 0));
+    }),
+    unwanted,
+    notEarlier: new Set(datesOf("time").flatMap((date) => datesCounted(school, date))),
+    keepFree: new Set(datesOf("busy")),
+  };
   const stillHurts = (/** @type {Step[]} */ steps) =>
     objectionsIn(school, steps, refused).filter(({ isSolved }) => !isSolved);
   let following = planMonth(school, options);
@@ -64,22 +81,18 @@ function planWithVotes(school, { month, today, skip, withVotes }) {
     following = planMonth(school, options);
   }
 
+  const sum = (/** @type {number[]} */ counts) => counts.reduce((total, count) => total + count, 0);
   const resultOf = (/** @type {{ steps: Step[] }} */ { steps }) => {
     const keys = new Set(steps.map(stepKey));
-    const add = (/** @type {number} */ total, /** @type {number} */ count) => total + count;
-    const moves = steps.flat();
-    const isRushed = (/** @type {{ date: string }} */ { date }) =>
-      moves.some(({ from, to }) => to < from && datesCounted(school, date).includes(from));
-    const sum = (/** @type {{ count: number }[]} */ list) => list.map(({ count }) => count).reduce(add, 0);
+    const isBroken = (/** @type {Wish} */ wish) => steps.flat().some((move) => goesAgainst(school, wish, move));
+    const votes = [...picks].filter(([key]) => keys.has(key)).map(([, count]) => count);
     return {
       left: crunchReport(steps.reduce(applyStep, school)).total,
-      granted:
-        [...picks].map(([key, count]) => (keys.has(key) ? count : 0)).reduce(add, 0) +
-        sum(wishes.filter((wish) => !isRushed(wish))),
-      overruled:
-        stillHurts(steps)
-          .map(({ harms }) => harms)
-          .reduce(add, 0) + sum(wishes.filter(isRushed)),
+      granted: sum([...votes, ...wishes.filter((wish) => !isBroken(wish)).map(({ count }) => count)]),
+      overruled: sum([
+        ...stillHurts(steps).map(({ harms }) => harms),
+        ...wishes.filter(isBroken).map(({ count }) => count),
+      ]),
     };
   };
   const result = { following: resultOf(following), ignoring: resultOf(ignoring) };

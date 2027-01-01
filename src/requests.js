@@ -27,7 +27,7 @@ import {
 const DAYS_WITH_OFFERS = 12; // the worst days
 const DAYS_IN_A_BIG_SCHOOL = 4; // over 500 students, each day takes a noticeable moment
 const DAYS_WITH_TRADES = 4; // looking for a trade is slow, so only the very worst get one
-const OFFERS_A_DAY = 4;
+const OFFERS_A_DAY = 5;
 const OFFERS_IN_A_BIG_SCHOOL = 3;
 const ALL_OPTIONS = 30; // every change that helps a day, to choose the offers from
 const MIN_VOTES = 5; // fewer than this is one or two friends, so it doesn't steer the plan
@@ -62,7 +62,7 @@ export function makeOffers(school, { today, skip = [] }) {
 }
 
 // Picks a few options so that as many overloaded students as possible have one that clears this
-// day for them, without a new overloaded day. The best option for the school always comes first.
+// day for them without a new overloaded day, and then a second one to choose from. The best option for the school always comes first.
 /**
  * @template {{ step: import("./types.js").Step }} Option
  * @param {School} school
@@ -72,16 +72,21 @@ export function makeOffers(school, { today, skip = [] }) {
  * @returns {Option[]}
  */
 function somethingForEveryone(school, date, options, everyone) {
-  const waiting = new Set(crunchReport(school).studentsByDay.get(date));
+  // How many options each overloaded student still needs. Two make it a real choice.
+  const needs = new Map(
+    crunchReport(school)
+      .studentsByDay.get(date)
+      ?.map((student) => [student, 2]),
+  );
   const clears = options.map(({ step }) => rateOneDay(school, step, date, everyone).cleared);
   const chosen = new Set();
   while (chosen.size < Math.min(OFFERS_A_DAY, options.length)) {
     const gain = options.map((_, index) =>
-      chosen.has(index) ? -1 : clears[index].filter((student) => waiting.has(student)).length,
+      chosen.has(index) ? -1 : clears[index].reduce((total, student) => total + (needs.get(student) ?? 0) ** 2, 0),
     );
     const next = chosen.size === 0 ? 0 : gain.indexOf(Math.max(...gain)); // a tie goes to the better option
     chosen.add(next);
-    clears[next].forEach((student) => waiting.delete(student));
+    clears[next].forEach((student) => needs.set(student, Math.max(0, (needs.get(student) ?? 0) - 1)));
   }
   return [...chosen].map((index) => options[index]);
 }
@@ -211,12 +216,13 @@ export function ideasToShare(school, today, skip) {
  * @param {string} [today] needed for a student's own idea
  * @returns {School | null}
  */
-export function addRequest(school, { id, share, date, pick, harms, own, later }, today = "") {
+export function addRequest(school, { id, share, date, pick, harms, own, later, busy }, today = "") {
   if (!school.shareId || share !== school.shareId) return null;
   const others = (school.requests ?? []).filter((request) => request.id !== id);
   const { offer } = own && today ? offerFrom(school, date, own, today) : {};
   const next = offer ? addOffers(school, [offer]) : school;
-  return { ...next, requests: [...others, { id, date, pick: offer?.id ?? pick, harms, ...(later && { later }) }] };
+  const request = { id, date, pick: offer?.id ?? pick, harms, ...(later && { later }), ...(busy && { busy }) };
+  return { ...next, requests: [...others, request] };
 }
 
 // Why a student's own idea can't be used, or null. Their request still counts without it.
@@ -321,6 +327,48 @@ export function timeToStudy(school, today) {
     }))
     .filter(({ date, asked, count }) => date > today && count >= MIN_VOTES && count > asked / 2)
     .map(({ date, count }) => ({ date, count }));
+}
+
+// Days on which enough students have something else, such as a game or a show, soonest first:
+// [{ date, count }]. Nothing in a class list could say so. A phone counts once for each day.
+/**
+ * @param {School} school
+ * @param {string} today
+ * @returns {{ date: string, count: number }[]}
+ */
+export function busyDays(school, today) {
+  /** @type {Map<string, Set<string>>} */
+  const phones = new Map();
+  for (const { id, busy } of asksFor(school)) {
+    if (busy) phones.set(busy, (phones.get(busy) ?? new Set()).add(phoneOf(id)));
+  }
+  return [...phones]
+    .map(([date, { size }]) => ({ date, count: size }))
+    .filter(({ date, count }) => date > today && count >= MIN_VOTES)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Everything students told us that a plan should respect: see Wish in types.js.
+/**
+ * @param {School} school
+ * @param {string} today
+ * @returns {import("./types.js").Wish[]}
+ */
+export function allWishes(school, today) {
+  return [
+    ...timeToStudy(school, today).map((wish) => ({ ...wish, why: /** @type {const} */ ("time") })),
+    ...busyDays(school, today).map((wish) => ({ ...wish, why: /** @type {const} */ ("busy") })),
+  ];
+}
+
+// Does this move go against what those students said?
+/**
+ * @param {School} school
+ * @param {import("./types.js").Wish} wish
+ * @param {{ from: string, to: string }} move
+ */
+export function goesAgainst(school, { why, date }, { from, to }) {
+  return why === "busy" ? to === date : to < from && datesCounted(school, date).includes(from);
 }
 
 // Work due on a day counts toward it, and so does work due the day before.
