@@ -195,14 +195,14 @@ export async function calendarLink(page, { shareId, work, courses, closedDays, s
   ]);
   const numberOf = (/** @type {import("./types.js").Move} */ move) =>
     tests.findIndex((items) => items.some((item) => item.id === move.ids[0]));
-  const { limit, points, countDayBefore } = settings;
+  const { limit, points, countDayBefore, weekLimit = 0 } = settings;
   const message = [
     shareId,
     first,
     classes,
     rows,
     closedDays,
-    [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type])],
+    [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type]), weekLimit],
     offers.map(({ id, date, step, helped = 0, picks = 0 }) => [
       id,
       dayOf(date),
@@ -231,7 +231,7 @@ export async function readCalendar(/** @type {string} */ text) {
     const valid =
       [shareId, first, ...classes, ...closedDays].every(isText) &&
       [first, ...closedDays].every(isRealDate) &&
-      numbers.length === 5 &&
+      [5, 6].includes(numbers.length) && // the weekly limit came later
       numbers.every(isNumber) &&
       rows.every(
         ([title, type, day, ...taken]) =>
@@ -247,7 +247,8 @@ export async function readCalendar(/** @type {string} */ text) {
           moves.every(([test, to]) => rows[test] && isDay(to)),
       );
     if (!valid) return null;
-    const [limit, countDayBefore, ...points] = numbers;
+    const [limit, countDayBefore, ...others] = numbers;
+    const [quiz, project, testPoints, weekLimit = 0] = others;
     const dateOf = (/** @type {number} */ day) => addDays(first, day);
     return {
       shareId,
@@ -260,7 +261,9 @@ export async function readCalendar(/** @type {string} */ text) {
       settings: {
         limit,
         countDayBefore: countDayBefore === 1,
-        points: Object.fromEntries(TYPES.map((type, index) => [type, points[index]])),
+        points: { quiz, project, test: testPoints },
+        weekLimit,
+        maxEarlier: 0,
       },
       offers: offers.map(([id, day, moves, helped = 0, picks = 0]) => ({
         id,

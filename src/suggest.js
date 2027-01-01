@@ -15,6 +15,7 @@ import {
   schoolDays,
   schoolDaysBetween,
 } from "./dates.js";
+import { weekChange } from "./weeks.js";
 import { isCrunch, pointsAbove, pointsByDate, workByStudent } from "./load.js";
 
 /** @typedef {import("./types.js").DateOption} DateOption */
@@ -247,6 +248,16 @@ export function mustMove(school, items) {
   return school.closedDays.includes(items[0].date);
 }
 
+// Does this date keep students within the weekly limit?
+/**
+ * @param {School} school
+ * @param {Work[]} items
+ * @param {string} date
+ */
+export function fitsWeek(school, items, date) {
+  return weekChange(school, [{ ids: items.map((item) => item.id), from: items[0].date, to: date }]) <= 0;
+}
+
 // The few dates worth showing: the best ones that beat the current date.
 // Work that has already happened gets none.
 /**
@@ -260,6 +271,7 @@ export function suggestDates(school, items, today, count = 3) {
   if (items[0].date < today) return [];
   return rankDates(school, items, today)
     .filter((option) => isBetter(option) || mustMove(school, items))
+    .filter((option) => fitsWeek(school, items, option.date) || mustMove(school, items))
     .slice(0, count);
 }
 
@@ -310,7 +322,7 @@ export function stepProblem(school, step, today) {
 }
 
 // Why CrunchCast shouldn't suggest a step, or null if it can. A suggestion also has to leave
-// students enough time to prepare. A teacher who already said yes only needs stepProblem.
+// students enough time to prepare, and keep to the weekly limit. A teacher who already said yes only needs stepProblem.
 /**
  * @param {School} school
  * @param {Step} step
@@ -319,7 +331,11 @@ export function stepProblem(school, step, today) {
  */
 export function planProblem(school, step, today) {
   const isTooSoon = step.some(({ from, to }) => to < from && !canBringForward(school, from, to, today));
-  return stepProblem(school, step, today) ?? (isTooSoon ? "That is too early for this test." : null);
+  return (
+    stepProblem(school, step, today) ??
+    (isTooSoon ? "That is too early for this test." : null) ??
+    (weekChange(school, step) > 0 ? "That gives students too many tests in one week." : null)
+  );
 }
 
 // ---- Steps ----

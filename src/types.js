@@ -6,7 +6,7 @@
 /** One piece of work for one class. "fixed" can't move. "agreed" is on a date its teacher said yes to.
  * @typedef {{ id: string, title: string, course: string, type: WorkType, date: string, fixed?: boolean, agreed?: boolean }} Work */
 
-/** @typedef {{ limit: number, points: Record<WorkType, number>, countDayBefore: boolean, maxEarlier: number }} Settings */
+/** @typedef {{ limit: number, points: Record<WorkType, number>, countDayBefore: boolean, maxEarlier: number, weekLimit?: number }} Settings */
 
 /** Everything that is saved. Courses are class lists: a class name and its student codes.
  * @typedef {{ courses: Record<string, string[]>, work: Work[], closedDays: string[], settings: Settings,

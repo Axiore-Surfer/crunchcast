@@ -3,6 +3,7 @@
 import { askedIds } from "../../asks.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { findSwap } from "../../plan.js";
+import { weekChange } from "../../weeks.js";
 import { suggestDates, tryDates } from "../../suggest.js";
 import { $, h, heading } from "../dom.js";
 import { describeChange, describeEffect, plural } from "../../words.js";
@@ -19,6 +20,9 @@ function furtherNote(app, items, options) {
     .filter((date) => app.dateProblem(date) === null);
   const [best] = tryDates(app.school, items, visible).sort((a, b) => a.change - b.change);
   if (!best || best.change >= (options[0]?.change ?? 0)) return null;
+  const tooMany = weekChange(app.school, [{ ids: items.map((item) => item.id), from, to: best.date }]);
+  if (tooMany > 0)
+    return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but ${plural(tooMany, "student")} would go over ${app.school.settings.weekLimit} tests and projects that week.`;
   const days = plural(schoolDaysBetween(from, best.date, app.school.closedDays), "school day");
   const { maxEarlier } = app.school.settings;
   return `${formatDate(best.date)} would clear more (${describeChange(best.change)}), but it is ${days} ${best.date < from ? `earlier. Your school's limit is ${maxEarlier}` : "later. Suggestions stay within a week"}.`;

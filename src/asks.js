@@ -14,6 +14,7 @@ import { classNames, groupWork } from "./load.js";
 import { newId } from "./links.js";
 import { requestsAbout } from "./requests.js";
 import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep, stepProblem } from "./suggest.js";
+import { weekChange } from "./weeks.js";
 
 /** @typedef {import("./types.js").Ask} Ask */
 /** @typedef {import("./types.js").Effect} Effect */
@@ -120,17 +121,16 @@ const OFFERED = 5;
  */
 function otherDates(school, step, index, today, everyone) {
   const { from, to } = step[index];
+  const replaceMove = (/** @type {string} */ date) =>
+    step.map((move, other) => (other === index ? { ...move, to: date } : move));
   return nearbyDates(school, from, today)
     .filter((date) => date !== from && date !== to)
     .map((date) => ({
       date,
-      ...rateStep(
-        school,
-        step.map((move, other) => (other === index ? { ...move, to: date } : move)),
-        everyone,
-      ),
+      ...rateStep(school, replaceMove(date), everyone),
     }))
     .filter(isBetter)
+    .filter((option) => weekChange(school, replaceMove(option.date)) <= 0)
     .sort((a, b) => a.change - b.change || a.above - b.above)
     .slice(0, OFFERED)
     .map(({ date }) => date)

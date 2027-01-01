@@ -1,11 +1,12 @@
 // Plans: which moves and swaps to ask for, out of everything suggest.js can try.
 
 import { addDays, daysBetween, monthOf } from "./dates.js";
-import { allStudents, crunchReport, groupWork } from "./load.js";
+import { crunchReport, groupWork } from "./load.js";
 import {
   applyStep,
   canBringForward,
   countCrunches,
+  fitsWeek,
   isBetter,
   moveWork,
   mustMove,
@@ -19,6 +20,7 @@ import {
   shift,
   tallyOf,
 } from "./suggest.js";
+import { weekChange } from "./weeks.js";
 
 /** @typedef {import("./types.js").Effect} Effect */
 /** @typedef {import("./types.js").Move} Move */
@@ -89,7 +91,7 @@ export function planMoves(school, { month, today, maxMoves = 5, skip = [], unwan
 function bestMove(school, items, { month, today, everyone, unwanted = new Set() }) {
   const from = items[0].date;
   const urgent = mustMove(school, items);
-  const option = rankDates(school, items, today, everyone).find(
+  const options = rankDates(school, items, today, everyone).filter(
     (choice) =>
       choice.date.startsWith(month) &&
       (urgent || isBetter(choice)) &&
@@ -100,6 +102,8 @@ function bestMove(school, items, { month, today, everyone, unwanted = new Set() 
         ),
       ),
   );
+  // Work on a no-school day has to go somewhere, even if the week is full.
+  const option = options.find((choice) => fitsWeek(school, items, choice.date)) ?? (urgent ? options[0] : undefined);
   return option
     ? { items, urgent, change: option.change, above: option.above, to: option.date, shift: shift(from, option) }
     : null;
@@ -206,7 +210,7 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
       to: pair[1 - index][0].date,
     }));
     const isUnwanted = unwanted.has(stepKey(step)) || step.some((move) => unwanted.has(stepKey([move])));
-    if (!isUnwanted && change < Math.min(...alone)) return { step, change, alone };
+    if (!isUnwanted && weekChange(school, step) <= 0 && change < Math.min(...alone)) return { step, change, alone };
   }
   return null;
 }
@@ -214,7 +218,6 @@ export function findSwap(school, { month, today, ids = null, skip = [], unwanted
 // ---- Whole plans ----
 
 const MOST_TESTS = 7; // every test that moves means asking a teacher
-const SMALL = 500; // students. Above this, going over a plan again would take several seconds
 
 // A plan for the month, up to seven tests. What students voted for goes in first, as long as it
 // still helps. The rest is planned around it, twice: with single moves only, and starting with
@@ -236,7 +239,7 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
     const begun = applyStep(start, first);
     const options = { month, today, unwanted, skip: [...taken, ...idsOf(first)] };
     const greedy = planMoves(begun, { ...options, maxMoves: left - first.length });
-    const moves = allStudents(school).length <= SMALL ? improve(begun, greedy, options) : greedy;
+    const moves = improve(begun, greedy, options);
     const steps = [...(swap ? [first] : []), ...moves.map((move) => [move])];
     return { swap, steps, left: crunchReport(applyStep(begun, moves)).total };
   };
@@ -244,7 +247,7 @@ export function planMonth(school, { month, today, skip = [], voted = [], unwante
   const plans = [planFrom(null), ...(swap ? [planFrom(swap)] : [])];
   const tests = (/** @type {{ steps: Step[] }} */ plan) => plan.steps.flat().length;
   const [best] = plans.sort((a, b) => a.left - b.left || tests(a) - tests(b));
-  const rest = allStudents(school).length <= SMALL ? bestFirst(start, best.steps) : best.steps;
+  const rest = bestFirst(start, best.steps);
   // A test on a no-school day has to move whatever happens, so it comes before everything.
   const mustGo = (/** @type {Step} */ step) => step.some((move) => school.closedDays.includes(move.from));
   const steps = [...picks, ...rest];
@@ -283,8 +286,9 @@ function bestFirst(school, steps) {
   for (let plan = school; waiting.length > 0;) {
     const everyone = pointsByStudent(plan);
     const rated = waiting
-      .map((step) => ({ step, ...rateStep(plan, step, everyone) }))
-      .sort((a, b) => a.change - b.change || a.above - b.above);
+      .map((step) => ({ step, full: weekChange(plan, step) > 0, ...rateStep(plan, step, everyone) }))
+      // a move into a full week has to wait for the one that makes room
+      .sort((a, b) => Number(a.full) - Number(b.full) || a.change - b.change || a.above - b.above);
     const [{ step }] = rated;
     waiting.splice(waiting.indexOf(step), 1);
     sorted.push(step);
@@ -312,7 +316,7 @@ function improve(school, moves, { month, today, skip, unwanted }) {
       const without = applyStep(school, others);
       const [better] = planMoves(without, { month, today, maxMoves: 1, unwanted, skip: [...skip, ...idsOf(others)] });
       const total = better ? crunchReport(applyStep(without, [better])).total : Infinity;
-      if (total >= left) continue;
+      if (total >= left || weekChange(school, [...others, better]) > Math.max(0, weekChange(school, plan))) continue;
       plan = [...others, better];
       left = total;
       changed = true;

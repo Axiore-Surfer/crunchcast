@@ -8,7 +8,8 @@ import { carryLinks } from "./asks.js";
 import { monthOf, today } from "./dates.js";
 import { allStudents, crunchReport } from "./load.js";
 import { SAMPLE_TODAY } from "./sample.js";
-import { describeChange } from "./words.js";
+import { studentsOverWeek } from "./weeks.js";
+import { describeChange, plural } from "./words.js";
 
 /** What the actions need from the page. main.js gives the real one, and the tests give one that
  * only writes down what it was told, so every action can be tested without a browser.
@@ -99,9 +100,12 @@ export function createApp(store, page) {
       store.change({ ...app.school, settings });
     },
     changeAndTell(nextSchool, message) {
-      const before = crunchReport(app.school).total;
+      const old = app.school;
+      const before = crunchReport(old).total;
       store.change(nextSchool);
-      page.tell(`${message}: ${describeChange(crunchReport(nextSchool).total - before)}.`);
+      const added = studentsOverWeek(nextSchool, app.view.month) - studentsOverWeek(old, app.view.month);
+      const weeks = added > 0 ? ` ${plural(added, "more student")} over the weekly limit.` : "";
+      page.tell(`${message}: ${describeChange(crunchReport(nextSchool).total - before)}.${weeks}`);
     },
     undo() {
       if (!store.canUndo) return;

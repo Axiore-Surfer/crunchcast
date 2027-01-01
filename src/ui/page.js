@@ -5,6 +5,7 @@ import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
 import { findSwap } from "../plan.js";
 import { countStudents, votesForStep } from "../requests.js";
+import { studentsOverWeek } from "../weeks.js";
 import { nearbyDates, suggestDates, tryDates } from "../suggest.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, h } from "./dom.js";
@@ -62,6 +63,7 @@ function drawHeadline(app, report) {
     ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}. `
     : "";
   if (!hasWork) $("#headline").textContent = `Nothing is due in ${month} yet`;
+  const overWeek = studentsOverWeek(app.school, app.view.month);
   const swap = students > 0 ? bestTrade(app) : null;
   $("#subline").replaceChildren(
     ...[
@@ -71,7 +73,9 @@ function drawHeadline(app, report) {
           : "Press Add a test to start, or paste your tests from the School menu."
         : students
           ? `${hardest}${matchMedia("(pointer: coarse)").matches ? "Tap" : "Drag or select"} any test to try another date.`
-          : "Every student's load stays within the limit.",
+          : "Every student's load stays within the limit on every day.",
+      overWeek > 0 &&
+        `${plural(overWeek, "student")} ${overWeek === 1 ? "has" : "have"} more than ${app.school.settings.weekLimit} tests and projects in one week.`,
       app.school.skipped?.length > 0 &&
         h(
           "button",

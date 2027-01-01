@@ -23,7 +23,7 @@ import {
 } from "../importer.js";
 import { holidaysBetween } from "../holidays.js";
 import { newId } from "../links.js";
-import { EVERYONE, withEveryone } from "../load.js";
+import { DEFAULT_SETTINGS, EVERYONE, TWO_TESTS, withEveryone } from "../load.js";
 import { importDays } from "../read-dates.js";
 import { $, h } from "./dom.js";
 import { plural } from "../words.js";
@@ -79,6 +79,7 @@ const nothingYet = () => ({
   holidays: new Set(), // the holidays that were ticked
   keepLists: false, // use the loaded school's class lists
   keepWork: false, // add to its dates instead of replacing them
+  rule: "points", // or "two" for two tests a day, or "keep" for the rule that is there
   updateDates: true, // move a test that is loaded already, if the new table has another date
 });
 const emptyInput = () => ({ text: "", rows: [], layout: null, order: undefined, types: {}, classes: {} });
@@ -234,8 +235,30 @@ function drawColumns() {
             },
           }),
         ),
+      !isLists && rulePicker(),
       keepTick,
     ].filter(Boolean),
+  );
+}
+
+// Schools count differently, so ask before showing anybody as overloaded.
+function rulePicker() {
+  return h(
+    "label",
+    { class: "field" },
+    "When does a student have too much?",
+    h(
+      "select",
+      {
+        id: "school-rule",
+        onchange: (event) => {
+          state.rule = event.target.value;
+        },
+      },
+      state.current && h("option", { value: "keep", selected: state.rule === "keep" }, "Keep the rule I have"),
+      h("option", { value: "points", selected: state.rule === "points" }, "A test and a project within two days"),
+      h("option", { value: "two", selected: state.rule === "two" }, "More than two tests on one day"),
+    ),
   );
 }
 
@@ -453,6 +476,7 @@ function showStep(number) {
 export function openLoader(school) {
   state = nothingYet();
   state.current = school && !school.isSample ? school : null;
+  if (state.current) state.rule = "keep";
   $("#load-dialog").showModal();
   showStep(0);
 }
@@ -504,6 +528,10 @@ export function setUpLoader({ onLoad, onAdd, onBackup, onSample, download }) {
       courses: withEveryone(lists.courses, state.result.work),
       work: state.result.work,
       closedDays,
+      settings:
+        state.rule === "keep"
+          ? state.current.settings
+          : { ...DEFAULT_SETTINGS, ...(state.rule === "two" ? TWO_TESTS : {}) },
       skipped: [
         ...lists.problems.map((text) => `Class lists. ${text}`),
         ...state.result.problems.map((text) => `Tests. ${text}`),

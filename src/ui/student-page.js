@@ -8,6 +8,7 @@ import { OBJECTION, requestId } from "../requests.js";
 import { freeDays, tryOffer, whatHappened } from "../my-days.js";
 import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
+import { countWeeks } from "../weeks.js";
 import { plural } from "../words.js";
 
 const KEY = "crunchcast-my-classes";
@@ -223,6 +224,18 @@ export function drawStudentPage(shared, { copy }) {
     );
   }
 
+  function busyWeeks(work) {
+    const { weekLimit } = settings;
+    const weeks = [...countWeeks(work)].filter(([, count]) => weekLimit > 0 && count > weekLimit).sort();
+    return weeks.map(([monday, count]) =>
+      h(
+        "p",
+        { class: "bad-news" },
+        `${count} tests and projects in the week of ${formatDate(monday)}. Your school's limit is ${weekLimit}.`,
+      ),
+    );
+  }
+
   // ---- Objecting to a change ----
   // A student whose days are fine now can still be hurt by a change somebody else asked for.
 
@@ -379,6 +392,7 @@ export function drawStudentPage(shared, { copy }) {
       ),
       answers.length > 0 && h("ul", { class: "my-news" }, answers),
       h("ol", { class: "my-days" }, days.map(dayCard)),
+      busyWeeks(work),
       objections(days),
       months.map((month) => [
         h("h2", {}, `Everything due in ${formatDate(month + "-01", { month: "long" })}`),

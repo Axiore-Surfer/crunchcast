@@ -10,14 +10,16 @@ function typedSettings() {
   return {
     limit: number("#limit"),
     maxEarlier: number("#max-earlier"),
+    weekLimit: number("#week-limit"),
     countDayBefore: $("#count-day-before").checked,
     points: { quiz: number("#points-quiz"), project: number("#points-project"), test: number("#points-test") },
   };
 }
 
-function fillIn({ limit, points, countDayBefore, maxEarlier }) {
+function fillIn({ limit, points, countDayBefore, maxEarlier, weekLimit = 0 }) {
   $("#limit").value = limit;
   $("#max-earlier").value = maxEarlier;
+  $("#week-limit").value = weekLimit;
   $("#count-day-before").checked = countDayBefore;
   for (const type of Object.keys(points)) $(`#points-${type}`).value = points[type];
 }

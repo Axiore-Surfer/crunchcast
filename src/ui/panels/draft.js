@@ -2,6 +2,7 @@
 
 import { formatDate } from "../../dates.js";
 import { withoutSection } from "../../load.js";
+import { newlyOverWeek } from "../../weeks.js";
 import { rankDates, tryDates } from "../../suggest.js";
 import { $, h, heading } from "../dom.js";
 import { plural } from "../../words.js";
@@ -100,10 +101,18 @@ export function drawDraftResult(app) {
   if (problem) return target.replaceChildren(h("p", { class: "bad-news" }, problem));
 
   const items = app.draftWork();
+  const tooMany = newlyOverWeek(app.school, items);
   const [chosen] = tryDates(app.school, items, [draft.date]);
   const better = rankDates(app.school, items, app.today)
     .filter(
       (option) => option.change < chosen.change || (option.change === chosen.change && option.piled < chosen.piled),
+    )
+    .filter(
+      (option) =>
+        newlyOverWeek(
+          app.school,
+          items.map((item) => ({ ...item, date: option.date })),
+        ) === 0,
     )
     .slice(0, SUGGESTIONS)
     .map((option) => ({
@@ -124,6 +133,15 @@ export function drawDraftResult(app) {
             "p",
             {},
             `${plural(chosen.piled, "student")} ${items.length > 1 ? "in these classes" : "in this class"} would already be overloaded that day, and would get even more.`,
+          ),
+        ]
+      : []),
+    ...(tooMany > 0
+      ? [
+          h(
+            "p",
+            { class: "bad-news" },
+            `${plural(tooMany, "student")} would go over ${app.school.settings.weekLimit} tests and projects that week.`,
           ),
         ]
       : []),

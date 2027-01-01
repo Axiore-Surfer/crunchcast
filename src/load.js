@@ -10,7 +10,7 @@
 //   courses:    { "Maths 8A": ["S001", "S002"] },
 //   work:       [{ id, title, course, type, date, fixed }],
 //   closedDays: ["2027-02-15"],
-//   settings:   { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3 }
+//   settings:   { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3, weekLimit: 4 }
 // }
 
 import { addDays } from "./dates.js";
@@ -20,12 +20,14 @@ import { addDays } from "./dates.js";
 /** @typedef {import("./types.js").Work} Work */
 
 // maxEarlier is how many school days sooner a suggestion may put a test, because moving it
-// sooner takes away time to prepare.
+// sooner takes away time to prepare. weekLimit is how many tests and projects a student may have in
+// one week, or 0 for no limit. See weeks.js.
 export const DEFAULT_SETTINGS = {
   limit: 4,
   points: { quiz: 1, project: 2, test: 3 },
   countDayBefore: true,
   maxEarlier: 3,
+  weekLimit: 4,
 };
 
 // "At most two tests a day", which some schools use. Any mix heavier than two tests goes over 6.

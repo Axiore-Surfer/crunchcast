@@ -437,11 +437,16 @@ export function importWork(
 // Returns { school, added, moved, repeats, dropped }, where dropped counts work whose class is gone.
 /**
  * @param {import("./types.js").School} old
- * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[] }} loaded
+ * @param {{ courses: Record<string, string[]>, work: import("./types.js").Work[], closedDays: string[], skipped?: string[], settings?: import("./types.js").Settings }} loaded
  * @param {string} stamp
  * @param {{ updateDates?: boolean }} [options]
  */
-export function addToSchool(old, { courses, work, closedDays, skipped }, stamp, { updateDates = false } = {}) {
+export function addToSchool(
+  old,
+  { courses, work, closedDays, skipped, settings = old.settings },
+  stamp,
+  { updateDates = false } = {},
+) {
   const keyOf = (item) => JSON.stringify([item.title.toLowerCase(), item.course, item.type, item.date]);
   const kept = old.work.filter((item) => item.course === EVERYONE || Object.hasOwn(courses, item.course));
   const known = new Set(kept.map(keyOf));
@@ -456,6 +461,7 @@ export function addToSchool(old, { courses, work, closedDays, skipped }, stamp, 
   const all = [...updated, ...added];
   const school = {
     ...old,
+    settings,
     courses: withEveryone(courses, all),
     work: all,
     closedDays: [...new Set([...old.closedDays, ...closedDays])],

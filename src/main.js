@@ -50,7 +50,7 @@ async function useSample() {
 }
 
 function useLoaded(loaded) {
-  const lost = app.replaceSchool({ ...loaded, settings: app.school.settings });
+  const lost = app.replaceSchool(loaded);
   const skipped = loaded.skipped.length ? ` ${plural(loaded.skipped.length, "row")} skipped.` : "";
   tell(
     `Loaded ${plural(app.studentCount, "student")} and ${plural(loaded.work.length, "deadline")}.${skipped}${lost ? ` ${plural(lost, "question")} to teachers no longer fit and were removed.` : ""}`,

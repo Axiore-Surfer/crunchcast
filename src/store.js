@@ -49,6 +49,7 @@ export function repair(saved) {
     settings: {
       limit: isNumber(settings.limit) ? settings.limit : DEFAULT_SETTINGS.limit,
       maxEarlier: isNumber(settings.maxEarlier) ? settings.maxEarlier : DEFAULT_SETTINGS.maxEarlier,
+      weekLimit: isNumber(settings.weekLimit) ? settings.weekLimit : DEFAULT_SETTINGS.weekLimit,
       countDayBefore: settings.countDayBefore ?? DEFAULT_SETTINGS.countDayBefore,
       points: Object.fromEntries(
         types.map((type) => [

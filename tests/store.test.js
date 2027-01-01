@@ -15,7 +15,7 @@ const school = (title) => ({
   courses: { Maths: ["S1"] },
   work: [{ id: "1", title, course: "Maths", type: "test", date: "2027-02-11" }],
   closedDays: [],
-  settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3 },
+  settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 }, countDayBefore: true, maxEarlier: 3, weekLimit: 4 },
 });
 
 test("undo goes back one change at a time", () => {
@@ -50,7 +50,13 @@ test("damaged saves are refused, and older saves get the missing parts", () => {
   const old = { courses, work };
   const restored = restore(JSON.stringify({ ...old, settings: { limit: 5, points: settings.points } }));
   assert.deepEqual(restored.closedDays, []);
-  assert.deepEqual(restored.settings, { limit: 5, points: settings.points, countDayBefore: true, maxEarlier: 3 });
+  assert.deepEqual(restored.settings, {
+    limit: 5,
+    points: settings.points,
+    countDayBefore: true,
+    maxEarlier: 3,
+    weekLimit: 4,
+  });
 });
 
 test("one damaged piece is left out, and the rest of the school still opens", () => {
