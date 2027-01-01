@@ -1,8 +1,9 @@
 // What the student votes do to a plan. Every rule about them is here:
 // 1. A change counts from five votes up. Fewer is one or two friends.
 // 2. What more students want than not goes into the plan first, as long as it still helps.
-// 3. What would overload more of them than picked it is left out, unless the rest of the plan
-//    takes that problem away.
+// 3. What more of them are against than for is left out. They can be against a change because it
+//    would overload them, or because they have a game, show or trip then. If the rest of the plan
+//    takes the overload away, the change can stay. Nothing in a plan takes a game away.
 
 import { allStudents, crunchReport } from "./load.js";
 import { moveKey, planMonth, stepKey } from "./plan.js";
@@ -12,13 +13,14 @@ import { applyStep, newlyOverloaded, pointsByStudent } from "./suggest.js";
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").School} School */
 /** @typedef {import("./types.js").Step} Step */
+/** @typedef {import("./types.js").Vote} Vote */
 
 const MIN_VOTES = 5;
 const QUICK_TO_PLAN = 200000; // students times tests
 
 // What the votes mean for a plan: { voted, unwanted, picks, refused }. "voted" lists the steps more
 // students want than not, most votes first, "unwanted" names steps that more students
-// would be hurt by, and "picks" says how many picked each voted step, by stepKey. Both need a few votes.
+// are against, and "picks" says how many picked each voted step, by stepKey. Both need a few votes.
 /**
  * @param {School} school
  * @param {string} today
@@ -26,9 +28,9 @@ const QUICK_TO_PLAN = 200000; // students times tests
 export function countVotes(school, today) {
   const all = offeredDays(school).flatMap((date) => votesFor(school, date, today));
   const votes = [...new Map(all.map((vote) => [stepKey(vote.offer.step), vote])).values()]; // each change once
-  const score = (/** @type {{ picks: number, harms: number }} */ { picks, harms }) => picks - harms;
+  const score = (/** @type {Vote} */ { picks, against }) => picks - against;
   const wanted = votes.filter((vote) => score(vote) > 0 && vote.picks >= MIN_VOTES).sort((a, b) => score(b) - score(a));
-  const refused = votes.filter((vote) => score(vote) < 0 && vote.harms >= MIN_VOTES);
+  const refused = votes.filter((vote) => score(vote) < 0 && vote.against >= MIN_VOTES);
   return {
     refused,
     voted: wanted.map(({ offer }) => offer.step),
@@ -43,14 +45,16 @@ export function includesChange(/** @type {Step[]} */ steps, /** @type {Step} */ 
   return change.every(({ ids, to }) => moves.has(moveKey(ids, to)));
 }
 
+// So many are busy then that the change would be left out for that reason alone.
+export const isBusyDay = (/** @type {Vote} */ { picks, busy }) => busy >= MIN_VOTES && busy > picks;
+
 // The changes in a plan that students objected to. isSolved says that the other steps take the
 // problem away: nobody that change would overload on its own gets a new overloaded day.
 /**
- * @template {{ offer: Offer }} Objection
  * @param {School} school
  * @param {Step[]} steps
- * @param {Objection[]} refused from countVotes
- * @returns {(Objection & { isSolved: boolean })[]}
+ * @param {Vote[]} refused from countVotes
+ * @returns {(Vote & { isSolved: boolean })[]}
  */
 export function objectionsIn(school, steps, refused) {
   const used = refused.filter(({ offer }) => includesChange(steps, offer.step));
@@ -59,11 +63,25 @@ export function objectionsIn(school, steps, refused) {
   const hurt = newlyOverloaded(school, steps.flat(), everyone);
   return used.map((objection) => {
     const alone = newlyOverloaded(school, objection.offer.step, everyone);
-    return { ...objection, isSolved: ![...alone].some((student) => hurt.has(student)) };
+    return { ...objection, isSolved: !isBusyDay(objection) && ![...alone].some((student) => hurt.has(student)) };
   });
 }
 
-// How many students voted for this very change, wherever it was found.
+// What students said about this very change, wherever it was found.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {string} today
+ * @returns {Vote | undefined}
+ */
+export function votesAbout(school, step, today) {
+  const key = stepKey(step);
+  return offeredDays(school)
+    .flatMap((date) => votesFor(school, date, today))
+    .find(({ offer }) => stepKey(offer.step) === key);
+}
+
+// How many students voted for this very change, if that is enough to count.
 /**
  * @param {School} school
  * @param {import("./types.js").Step} step
@@ -110,7 +128,7 @@ export function planWithVotes(school, { month, today, skip, withVotes }) {
     plan: { swap, steps },
     left: crunchReport(steps.reduce(applyStep, school)).total,
     granted: steps.reduce((total, step) => total + (picks.get(stepKey(step)) ?? 0), 0),
-    overruled: stillHurts(steps).reduce((total, { harms }) => total + harms, 0),
+    overruled: stillHurts(steps).reduce((total, { against }) => total + against, 0),
   });
   return {
     ...(withVotes ? following : ignoring),

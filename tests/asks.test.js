@@ -59,6 +59,7 @@ test("an ask survives the trip through its link, in any language", () => {
     wanted: 0,
     picked: 0,
     near: [],
+    busy: 0,
   });
 });
 

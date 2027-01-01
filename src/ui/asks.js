@@ -7,7 +7,7 @@ import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
 import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading } from "./dom.js";
-import { describeEffect, plural, whoIsAffected } from "../words.js";
+import { describeEffect, plural, whoIsAffected, whyAgainst } from "../words.js";
 import { drawQr } from "./qr.js";
 
 /** @typedef {import("../types.js").Offer} Offer */
@@ -159,16 +159,11 @@ function describeMove(/** @type {Move} */ move, /** @type {School} */ school) {
   return `${items[0].title} (${classNames(items)}) to ${formatDate(move.to)}`;
 }
 
-function voteButton(
-  /** @type {{ offer: Offer, picks: number, harms: number }} */ { offer, picks, harms },
-  /** @type {App} */ app,
-) {
-  const votes = [
-    picks > 0 && `${picks} picked this`,
-    harms > 0 && `${picks > 0 ? "it" : "It"} would overload ${plural(harms, "student")} on another day`,
-  ]
+function voteButton(/** @type {import("../types.js").Vote} */ { offer, picks, harms, busy }, /** @type {App} */ app) {
+  const votes = [picks > 0 && `${picks} picked this`, harms + busy > 0 && whyAgainst({ harms, busy })]
     .filter(Boolean)
-    .join(", but ");
+    .join(", but ")
+    .replace(/^it/, "It");
   const names = offer.step.map((move) => h("strong", {}, describeMove(move, app.school)));
   // Asking again would throw away the answer a teacher may be writing now.
   if (app.isAsked(offer.step)) {

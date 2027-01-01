@@ -52,6 +52,7 @@ test("a request names a day and nothing else", () => {
     date: "2027-02-11",
     pick: "",
     harms: [],
+    busy: [],
     own: null,
   });
 });

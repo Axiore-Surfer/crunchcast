@@ -52,7 +52,7 @@ test("what students voted for goes into the plan first, and the rest is planned 
   assert.ok(steps.flat().length <= 7);
   assert.equal(left(sample, steps), 56); // if every objection ruled its change out
   assert.equal(left(sample, planMonth(sample, options).steps), 36);
-  assert.equal(votes.unwanted.size, 1);
+  assert.equal(votes.unwanted.size, 2); // one overloads students, and one is on the night of a show
   assert.ok(!steps.flat().some(({ ids, to }) => votes.unwanted.has(moveKey(ids, to))));
 });
 
@@ -359,4 +359,36 @@ test("a move that students voted down is planned around, again and again if it h
     if (choices && choices.ignoring.overruled > 0) changed += 1; // here the first plan had to be made again
   }
   assert.ok(changed > 0, `only ${changed} plans had to change`);
+});
+
+test("a game that only students know about keeps a test off that day, even if nobody would be overloaded", () => {
+  const [step] = planMonth(plain, options).steps; // the best single move there is
+  const offer = { id: "best", date: step[0].from, step };
+  const ask = (/** @type {string} */ phone, pick, busy) => ({
+    id: requestId(phone, pick === OBJECTION ? "no" : offer.date),
+    share: "abc",
+    date: offer.date,
+    pick,
+    busy,
+  });
+  let school = addOffers({ ...plain, shareId: "abc" }, [offer]);
+  const send = (request) => (school = addRequest(school, request) ?? school);
+  const plan = () => planWithVotes(school, { ...options, skip: [], withVotes: true });
+  const has = (steps) => steps.flat().some(({ ids, to }) => moveKey(ids, to) === stepKey(step));
+
+  for (const phone of ["p1", "p2", "p3", "p4"]) send(ask(phone, OBJECTION, ["best"]));
+  assert.ok(has(plan().steps)); // four is too few to steer the plan
+  send(ask("p5", OBJECTION, ["best"]));
+  const { steps, choices } = plan();
+  assert.ok(!has(steps));
+  assert.deepEqual([choices?.following.overruled, choices?.ignoring.overruled], [0, 5]);
+
+  for (let phone = 6; phone < 12; phone += 1) send(ask(`p${phone}`, "best", []));
+  assert.ok(has(plan().steps)); // six want it and five can't
+  assert.deepEqual(
+    votesFor(school, offer.date, SAMPLE_TODAY).map(({ picks, harms, busy, against }) => [picks, harms, busy, against]),
+    [[6, 0, 5, 5]],
+  );
+  for (const phone of ["p1", "p2"]) send(ask(phone, OBJECTION, [])); // two games are called off
+  assert.equal(votesFor(school, offer.date, SAMPLE_TODAY)[0].busy, 3);
 });

@@ -33,6 +33,40 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   /** @type {{ item: Item, to: string } | null} */
   let own = null; // the change they thought of: { item, to }
 
+  // ---- Busy days ----
+  // Only the student knows about a game, show or trip, so they can say so about any change that
+  // moves one of their own tests. It is kept by what the change does, because the next calendar
+  // can give it another number.
+
+  const keyOf = (/** @type {SharedOffer} */ offer) => offer.moves.map(nameMove).join(" + ");
+  const isBusy = (/** @type {SharedOffer} */ offer) =>
+    mine.busy.includes(keyOf(offer)) && tryOffer(myWork(), offer, settings).moves.length > 0;
+
+  function setBusy(/** @type {SharedOffer} */ offer, /** @type {boolean} */ isOn) {
+    mine.busy = [...mine.busy.filter((key) => key !== keyOf(offer)), ...(isOn ? [keyOf(offer)] : [])];
+    saveMine(shared.shareId, mine);
+  }
+
+  function busyTick(/** @type {SharedOffer} */ offer) {
+    const mineMoving = offer.moves.filter(({ test }) => myWork().some((item) => item.test === test));
+    if (mineMoving.length === 0) return null;
+    return h(
+      "label",
+      { class: "tick busy" },
+      h("input", {
+        type: "checkbox",
+        id: `busy-${offer.id}`,
+        checked: isBusy(offer),
+        onchange: (event) => {
+          setBusy(offer, event.target.checked);
+          if (event.target.checked && pick === offer.id) pick = ""; // nobody wants a test on that day
+          draw();
+        },
+      }),
+      `I have a game, show or trip around ${mineMoving.map(({ to }) => formatDate(to)).join(" or ")}`,
+    );
+  }
+
   // ---- Asking for a lighter day ----
 
   function startAsking(/** @type {Day} */ day) {
@@ -55,9 +89,10 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     const harms = offers
       .filter((offer) => offer.date === date && tryOffer(myWork(), offer, settings).adds.length > 0)
       .map((offer) => offer.id);
+    const busy = offers.filter((offer) => offer.date === date && isBusy(offer)).map((offer) => offer.id);
     const idea =
       pick === OWN && own ? { title: own.item.title, course: own.item.course, from: own.item.date, to: own.to } : null;
-    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, own: idea })}`;
+    return `Could ${formatDate(date, LONG_DATE)} be made lighter? I have more due than our limit. ${requestLink(thisPage(), { id, share: shared.shareId, date, pick: idea ? "" : pick, harms, busy, own: idea })}`;
   }
 
   function describeOffer(/** @type {Result} */ { moves, clears, adds }) {
@@ -86,7 +121,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
 
   function offerChoice(/** @type {{ offer: SharedOffer, result: Result }} */ { offer, result }) {
     const names = offer.moves.map((move) => h("strong", {}, nameMove(move)));
-    return h(
+    const choice = h(
       "label",
       { class: "choice" },
       h("input", {
@@ -96,6 +131,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         checked: pick === offer.id,
         onchange: () => {
           pick = offer.id;
+          setBusy(offer, false);
           draw();
         },
       }),
@@ -112,6 +148,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         ),
       ),
     );
+    return [choice, busyTick(offer)];
   }
 
   function askBox(/** @type {Day} */ day) {
@@ -163,7 +200,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       h(
         "p",
         {},
-        "Send this to whoever shared the calendar. It says which day, what you chose here, and which changes would overload you on another day. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.",
+        "Send this to whoever shared the calendar. It says which day, what you chose here, and which changes would overload you or fall on a day you are busy. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.",
       ),
       h(
         "div",
@@ -224,20 +261,24 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   }
 
   // ---- Objecting to a change ----
-  // A student whose days are fine now can still be hurt by a change somebody else asked for.
+  // A student whose days are fine now can still be hurt by a change somebody else asked for, or be
+  // busy on the new day.
 
   function objections(/** @type {Day[]} */ days) {
     const asked = new Set(days.map(({ date }) => date)); // on those days, the request says it
-    const harmful = offers
-      .filter((offer) => !asked.has(offer.date) && offer.date >= now)
-      .map((offer) => ({
-        offer,
-        adds: tryOffer(myWork(), offer, settings).adds,
-      }))
-      .filter(({ adds }) => adds.length > 0);
-    if (harmful.length === 0) return null;
-    const first = harmful[0].offer.date;
+    const answered = new Set(offers.filter((offer) => asked.has(offer.date)).map(keyOf));
+    const open = offers.filter((offer) => !answered.has(keyOf(offer)) && offer.date >= now);
+    const changes = [...new Map(open.map((offer) => [keyOf(offer), offer])).values()] // each change once
+      .map((offer) => ({ offer, ...tryOffer(myWork(), offer, settings) }))
+      .filter(({ moves }) => moves.length > 0)
+      .sort((a, b) => b.adds.length - a.adds.length);
+    if (changes.length === 0) return null;
+    const harmful = changes.filter(({ adds }) => adds.length > 0);
+    const busy = changes.filter(({ offer }) => isBusy(offer));
+    const first = changes[0].offer.date;
+    const isOpen = document.getElementById("objections")?.hasAttribute("open");
     const text = () => {
+      mine.hasObjected = true; // so they can also take it back
       saveMine(shared.shareId, mine);
       const message = {
         id: requestId(mine.phone, "no"),
@@ -245,26 +286,44 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         date: first,
         pick: OBJECTION,
         harms: harmful.slice(0, 20).map(({ offer }) => offer.id),
+        busy: busy.slice(0, 20).map(({ offer }) => offer.id),
       };
-      return `Some changes to the test calendar would overload me. ${requestLink(thisPage(), message)}`;
+      return `Some changes to the test calendar don't work for me. ${requestLink(thisPage(), message)}`;
     };
     return h(
       "details",
-      { class: "own-way" },
-      h("summary", {}, `${plural(harmful.length, "change")} being considered would overload you`),
+      { class: "own-way", id: "objections", open: isOpen },
+      h(
+        "summary",
+        {},
+        harmful.length > 0
+          ? `${plural(harmful.length, "change")} being considered would overload you`
+          : `${plural(changes.length, "change")} being considered would move your tests`,
+      ),
       h(
         "ul",
         {},
-        harmful.map(({ offer, adds }) =>
+        changes.map(({ offer, adds }) =>
           h(
             "li",
             {},
             offer.moves.map((move) => h("strong", {}, nameMove(move))),
-            h("small", {}, ` Gives you an overloaded day on ${adds.map((date) => formatDate(date)).join(" and ")}`),
+            adds.length > 0 &&
+              h("small", {}, ` Gives you an overloaded day on ${adds.map((date) => formatDate(date)).join(" and ")}`),
+            busyTick(offer),
           ),
         ),
       ),
-      h("button", { id: "copy-objection", onclick: () => copy(text()) }, "Copy a message saying so"),
+      h("p", { class: "soft" }, "If one of these days doesn't work for you, say so. Your name isn't sent."),
+      h(
+        "button",
+        {
+          id: "copy-objection",
+          disabled: harmful.length + busy.length === 0 && !mine.hasObjected,
+          onclick: () => copy(text()),
+        },
+        "Copy a message saying so",
+      ),
     );
   }
 

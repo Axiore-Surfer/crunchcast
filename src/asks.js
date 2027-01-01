@@ -47,10 +47,10 @@ import {
  * @param {Step[]} steps
  * @param {string} today
  * @param {(move: Move) => { title: string, classes: string, type?: import("./types.js").WorkType }} describe
- * @param {(step: Step) => number} [picksOf] how many students chose this very step
+ * @param {(step: Step) => { picks: number, busy: number }} [votesOf] how many students chose this very step, and how many are busy then
  * @returns {Ask[]}
  */
-export function makeAsks(school, steps, today, describe, picksOf = () => 0) {
+export function makeAsks(school, steps, today, describe, votesOf = () => ({ picks: 0, busy: 0 })) {
   let planned = school;
   const now = pointsByStudent(school); // added up once, because there can be 1,500 students
   return steps.flatMap((step) => {
@@ -61,6 +61,7 @@ export function makeAsks(school, steps, today, describe, picksOf = () => 0) {
     const everyone = together ? pointsByStudent(planned) : now;
     planned = applyStep(planned, step);
     const number = newId();
+    const { picks, busy } = votesOf(step);
     return step.map((move, index) => {
       const { title, classes, type } = describe(move);
       const other = step.length > 1 ? describe(step[1 - index]) : null;
@@ -77,7 +78,8 @@ export function makeAsks(school, steps, today, describe, picksOf = () => 0) {
         swap: other && `${other.title} (${other.classes})`,
         dates: otherDates(base, step, index, today, everyone),
         wanted: requestsAbout(school, move.from),
-        picked: picksOf(step),
+        picked: picks,
+        busy,
         near: dueNearby(base, step, move),
         reply: null,
         replyDates: [],

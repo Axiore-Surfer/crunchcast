@@ -66,6 +66,7 @@ export function dateButtons(/** @type {DateChoice[]} */ options, /** @type {(dat
           h("span", {}, option.text),
           h("small", {}, whoIsAffected(option)),
           option.shift && h("small", {}, option.shift),
+          option.warning && h("small", { class: "warning" }, option.warning),
         ),
       ),
     ),

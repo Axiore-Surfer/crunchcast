@@ -39,7 +39,7 @@
 
 /** A question for a teacher, and their answer once it arrives.
  * @typedef {Move & { id: string, step: string, title: string, classes: string, helped: number, hurt: number, swap: string | null,
- *   dates: string[], together: boolean, wanted: number, picked?: number, type?: WorkType, near?: Due[], reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
+ *   dates: string[], together: boolean, wanted: number, picked?: number, busy?: number, type?: WorkType, near?: Due[], reply: "yes" | "no" | "days" | null, replyDates: string[] }} Ask */
 
 /** A change students can vote for, to make one day lighter. "own" means a student thought of it,
  * and "asked" that its teachers are being asked already.
@@ -51,9 +51,16 @@
 /** A change a student thought of: which test, and where to.
  * @typedef {{ title: string, course: string, from: string, to: string }} OwnIdea */
 
-/** A student asking for a lighter day. "pick" is the offer they chose, and "harms" are offers
- * that would give them another overloaded day.
- * @typedef {{ id: string, date: string, pick?: string, harms?: string[], own?: OwnIdea | null }} Request */
+/** What students said about an offer: how many picked it, how many it would overload, how many are busy
+ * then, and how many are against it for either reason. Every phone counts once in each.
+ * @typedef {{ picks: number, harms: number, busy: number, against: number }} VoteCounts */
+
+/** @typedef {VoteCounts & { offer: Offer }} Vote */
+
+/** A student asking for a lighter day. "pick" is the offer they chose, "harms" are offers
+ * that would give them another overloaded day, and "busy" are offers that put one of their tests
+ * on a day when they have a game, show or trip, which no calendar of tests can know.
+ * @typedef {{ id: string, date: string, pick?: string, harms?: string[], busy?: string[], own?: OwnIdea | null }} Request */
 
 /** What is open on the page. Most of these are null when nothing of that kind is open.
  * @typedef {{ page: string, month: string, workIds: string[] | null, scope: string | null, day: string | null,
@@ -96,7 +103,7 @@
  *   undo: () => void,
  *   showPlan: (options?: { laterOnly?: boolean, withVotes?: boolean }) => unknown,
  *   followVotes: (isOn: boolean) => void,
- *   refusedOffers: () => { offer: Offer, picks: number, harms: number }[],
+ *   refusedOffers: () => Vote[],
  *   lightenDay: (day: string) => unknown,
  *   planOffer: (offer: Offer, picks: number) => void,
  *   planTrade: (swap: Swap) => void,
@@ -146,7 +153,7 @@
  * @typedef {Omit<Work, "course"> & { courses: string[] }} Draft */
 
 /** A date somebody can pick, with what it would do in words.
- * @typedef {DateOption & { text: string, shift?: string }} DateChoice */
+ * @typedef {DateOption & { text: string, shift?: string, warning?: string }} DateChoice */
 
 /** A trade, and the best each half could do on its own.
  * @typedef {{ step: Step, change: number, alone: number[] }} Swap */

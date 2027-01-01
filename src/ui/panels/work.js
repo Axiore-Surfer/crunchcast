@@ -7,7 +7,8 @@ import { weekChange } from "../../weeks.js";
 import { dayProblem, suggestDates, tryDates } from "../../suggest.js";
 import { letterDays, letterName } from "../../timetable.js";
 import { $, h, heading, dayTicks } from "../dom.js";
-import { describeChange, describeEffect, plural } from "../../words.js";
+import { describeChange, describeEffect, plural, whyAgainst } from "../../words.js";
+import { votesAbout } from "../../votes.js";
 import { dateButtons, describeShift, swapButton, typeOptions } from "./parts.js";
 import { classNames } from "../../load.js";
 
@@ -62,6 +63,12 @@ function meetingDays(/** @type {App} */ app, /** @type {Work[]} */ items) {
   );
 }
 
+// What students already said about this very move.
+function studentsAgainst(/** @type {import("../../types.js").Step} */ step, /** @type {App} */ app) {
+  const vote = votesAbout(app.school, step, app.today);
+  return vote && vote.against > 0 ? whyAgainst(vote).replace(/^it/, "It") : "";
+}
+
 export function workPanel(/** @type {App} */ app) {
   const { school } = app;
   const group = school.work.filter((item) => app.view.workIds?.includes(item.id));
@@ -75,6 +82,7 @@ export function workPanel(/** @type {App} */ app) {
         ...option,
         text: describeEffect(option),
         shift: describeShift(first.date, option.date, school.closedDays),
+        warning: studentsAgainst([{ ids, from: first.date, to: option.date }], app),
       }));
   const isFixed = items.some((item) => item.fixed);
   const note = isFixed || app.view.scope || first.date < app.today ? null : furtherNote(app, items, options);

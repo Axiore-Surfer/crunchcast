@@ -51,7 +51,7 @@ test("the planner can follow the votes or not, and sees what each choice leads t
   const { choices, steps } = app.openedPlan();
   const counts = ({ left, granted, overruled }) => ({ left, granted, overruled });
   assert.deepEqual(counts(choices?.following), { left: 43, granted: 22, overruled: 0 });
-  assert.deepEqual(counts(choices?.ignoring), { left: 36, granted: 13, overruled: 0 });
+  assert.deepEqual(counts(choices?.ignoring), { left: 36, granted: 13, overruled: 7 });
   // the change 9 students objected to is fine, because another test makes room
   const [objection] = objectionsIn(app.school, steps, app.refusedOffers());
   assert.deepEqual([objection.harms, objection.isSolved], [9, true]);

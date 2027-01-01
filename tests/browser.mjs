@@ -11,7 +11,11 @@ const server = spawn("node", ["scripts/serve.js"], { env: { ...process.env, PORT
 await new Promise((resolve) => server.stdout.once("data", resolve));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }); // unset means the one Playwright installed
 
+// ONLY="a game" npm run test:browser runs just the checks with those words in their name.
+const { ONLY = "" } = process.env;
+
 async function check(name, run, options = {}) {
+  if (!name.includes(ONLY)) return;
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
@@ -347,6 +351,34 @@ try {
     await page.click("#ignore-votes");
     await page.waitForSelector("#ignore-votes[aria-pressed=true]");
     assert.match(await page.locator(".choices").innerText(), /13 votes followed/);
+  });
+
+  await check("a game or a show is a reason too, and only for a student who takes that class", async (page) => {
+    await page.click("#tab-students");
+    await page.click("#share-students");
+    await page.waitForSelector("#share-dialog[open]");
+    const link = await page.locator("#open-student").getAttribute("href");
+    await page.keyboard.press("Escape");
+    const student = await page.context().newPage();
+    await student.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await student.goto(link);
+    await student.locator(".class-picker label", { hasText: "English 7A" }).click();
+    await student.click("#show-mine");
+    assert.equal(await student.locator("#objections").count(), 0); // no change is about their class
+    await student.click("#change-classes");
+    await student.locator(".class-picker label", { hasText: "Art 8" }).click();
+    await student.click("#show-mine");
+    await student.locator("#objections summary").click();
+    assert.ok(await student.locator("#copy-objection").isDisabled()); // nothing to say yet
+    await student.locator("#objections li", { hasText: "Still life" }).locator("input").check();
+    await student.click("#copy-objection");
+    const text = await student.evaluate(() => navigator.clipboard.readText());
+    await student.goto("about:blank");
+    await page.goto(text.match(/http\S+/)[0]);
+    await page.click("#close-panel");
+    await page.locator(".work", { hasText: "Still life" }).first().click();
+    const monday = page.locator("#pick-2027-02-08");
+    assert.match(await monday.innerText(), /8 students have a game, show or trip then/); // 7 in the sample
   });
 
   await check("a student's own idea reaches the other students as a change to vote for", async (page) => {

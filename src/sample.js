@@ -7,11 +7,14 @@ import { CLASS_LIST_FIELDS, guessLayout, importClassLists, importWork, WORK_FIEL
 import { newId } from "./links.js";
 import { crunchReport, DEFAULT_SETTINGS } from "./load.js";
 import { tryOffer } from "./my-days.js";
-import { addOffers, addRequest, makeOffers, requestId } from "./requests.js";
+import { addOffers, addRequest, makeOffers, OBJECTION, requestId } from "./requests.js";
 
 /** @typedef {import("./types.js").School} School */
 
 export const SAMPLE_TODAY = "2027-01-29"; // the sample is set in February 2027, so it must never be in the past
+// The best single move puts an art test on Monday the 8th. These students have a game or a show
+// around then, which only they can know.
+const BUSY = { title: "Still life", to: "2027-02-08", voters: 7 };
 // The days some of them asked about, and how many did.
 const ASKED_ABOUT = [
   { date: "2027-02-11", voters: 14 },
@@ -57,6 +60,15 @@ export function addSampleVotes(school) {
     const pick = results.find(({ clears, adds }) => clears && adds.length === 0)?.id ?? "";
     const harms = results.filter(({ adds }) => adds.length > 0).map(({ id }) => id);
     voted = addRequest(voted, { id: requestId(student, date), share, date, pick, harms }) ?? voted;
+  }
+  const test = school.work.find((item) => item.title === BUSY.title);
+  const change = offers.find(({ step: [move, other] }) => !other && move.ids[0] === test?.id && move.to === BUSY.to);
+  if (!test || !change) return voted;
+  const asked = new Set(requests.map(({ student }) => student));
+  const others = school.courses[test.course].filter((student) => !asked.has(student));
+  for (const student of others.slice(0, BUSY.voters)) {
+    const request = { id: requestId(student, "no"), share, date: change.date, pick: OBJECTION, busy: [change.id] };
+    voted = addRequest(voted, request) ?? voted;
   }
   return voted;
 }

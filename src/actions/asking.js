@@ -18,6 +18,7 @@ import { classNames } from "../load.js";
 import { addOffers, addRequest, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
 import { stepProblem } from "../suggest.js";
+import { votesAbout } from "../votes.js";
 import { plural } from "../words.js";
 
 /** @typedef {import("../app.js").Page} Page */
@@ -46,7 +47,10 @@ export function askingActions(app, store, page) {
       const { laterOnly, picks } = app.openedPlan();
       const { settings } = app.school;
       const school = laterOnly ? { ...app.school, settings: { ...settings, maxEarlier: 0 } } : app.school; // so no earlier day is offered
-      const asks = makeAsks(school, app.pickedSteps(), app.today, describe, (step) => picks.get(stepKey(step)) ?? 0);
+      const asks = makeAsks(school, app.pickedSteps(), app.today, describe, (step) => ({
+        picks: picks.get(stepKey(step)) ?? 0,
+        busy: votesAbout(school, step, app.today)?.busy ?? 0,
+      }));
       app.forgetOpen();
       app.view = { ...app.view, asks: { qr: null } };
       store.keep({ ...addAsks(app.school, asks), told: app.school.told ?? datesNow(app.school) });

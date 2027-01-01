@@ -1,4 +1,5 @@
-// What a student's own phone remembers: their classes, and what they asked for.
+// What a student's own phone remembers: their classes, what they asked for, and which changes
+// land on a day they are busy.
 
 import { newId } from "../links.js";
 
@@ -6,7 +7,7 @@ const KEY = "crunchcast-my-classes";
 const isText = (/** @type {unknown} */ value) => typeof value === "string";
 
 /** What this phone remembers about one school: a random id, the classes, and what was asked for each day.
- * @typedef {{ phone: string, classes: string[], requests: Record<string, { id: string, pick: string, work: { title: string, course: string, date: string }[] }> }} Mine */
+ * @typedef {{ phone: string, classes: string[], busy: string[], hasObjected?: boolean, requests: Record<string, { id: string, pick: string, work: { title: string, course: string, date: string }[] }> }} Mine */
 /** @returns {Mine} */
 export function readMine(/** @type {string} */ shareId) {
   try {
@@ -17,10 +18,12 @@ export function readMine(/** @type {string} */ shareId) {
     return {
       phone: isText(mine?.phone) ? mine.phone : newId(),
       classes: Array.isArray(mine?.classes) ? mine.classes.filter(isText) : [],
+      busy: Array.isArray(mine?.busy) ? mine.busy.filter(isText) : [],
+      hasObjected: mine?.hasObjected === true,
       requests: Object.fromEntries(requests),
     };
   } catch {
-    return { phone: newId(), classes: [], requests: {} };
+    return { phone: newId(), classes: [], busy: [], requests: {} };
   }
 }
 

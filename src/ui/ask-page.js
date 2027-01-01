@@ -10,7 +10,7 @@ import { thisPage } from "./asks.js";
 /** @typedef {import("../types.js").Ask} Ask */
 
 export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy }) {
-  const { near = [] } = ask;
+  const { near = [], busy = 0 } = ask;
   const page = $("#ask-page");
   /** @type {"yes" | "no" | "days" | null} */
   let reply = null;
@@ -125,6 +125,12 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
             "p",
             {},
             `${describeCount(ask.picked || ask.wanted).replace(/^a/, "A")} ${ask.picked ? "picked this change" : "asked for a lighter day"}.`,
+          ),
+        busy > 0 &&
+          h(
+            "p",
+            { class: "bad-news" },
+            `${describeCount(busy).replace(/^a/, "A")} said they have a game, show or trip then.`,
           ),
         ask.swap &&
           h(

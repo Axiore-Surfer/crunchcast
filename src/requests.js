@@ -91,26 +91,31 @@ function somethingForEveryone(school, date, options, everyone) {
  */
 export function addOffers(school, offers) {
   const fresh = new Set(offers.map((offer) => offer.id));
-  const named = new Set((school.requests ?? []).flatMap((request) => [request.pick, ...(request.harms ?? [])]));
+  const named = new Set(
+    (school.requests ?? []).flatMap((request) => [request.pick, ...(request.harms ?? []), ...(request.busy ?? [])]),
+  );
   const all = [...(school.offers ?? []).filter((offer) => !fresh.has(offer.id)), ...offers];
   return { ...school, offers: all.filter((offer, index) => index >= all.length - MOST_OFFERS || named.has(offer.id)) };
 }
 
-// How many phones picked this change, and how many said it would overload them. The same change
+// How many phones picked this change, and how many are against it, and why. The same change
 // can be offered for two days, so its votes are added up, with every phone counted once.
 /**
  * @param {School} school
  * @param {Offer} offer
- * @returns {{ picks: number, harms: number }}
+ * @returns {import("./types.js").VoteCounts}
  */
 function countVoters(school, offer) {
   const key = stepKey(offer.step);
   const same = new Set((school.offers ?? []).filter(({ step }) => stepKey(step) === key).map(({ id }) => id));
   const phones = (/** @type {(request: Request) => boolean} */ matches) =>
     countPhones((school.requests ?? []).filter(matches));
+  const names = (/** @type {string[] | undefined} */ ids) => Boolean(ids?.some((id) => same.has(id)));
   return {
     picks: phones(({ pick }) => same.has(pick ?? "")),
-    harms: phones(({ harms }) => Boolean(harms?.some((id) => same.has(id)))),
+    harms: phones(({ harms }) => names(harms)),
+    busy: phones(({ busy }) => names(busy)),
+    against: phones(({ harms, busy }) => names(harms) || names(busy)),
   };
 }
 
@@ -210,12 +215,12 @@ export function ideasToShare(school, today, skip) {
  * @param {string} [today] needed for a student's own idea
  * @returns {School | null}
  */
-export function addRequest(school, { id, share, date, pick, harms, own }, today = "") {
+export function addRequest(school, { id, share, date, pick, harms, busy, own }, today = "") {
   if (!school.shareId || share !== school.shareId) return null;
   const others = (school.requests ?? []).filter((request) => request.id !== id);
   const { offer } = own && today ? offerFrom(school, date, own, today) : {};
   const next = offer ? addOffers(school, [offer]) : school;
-  const request = { id, date, pick: offer?.id ?? pick, harms };
+  const request = { id, date, pick: offer?.id ?? pick, harms, ...(busy?.length ? { busy } : {}) };
   return { ...next, requests: [...others, request] };
 }
 
@@ -248,20 +253,20 @@ export function requestedDays(school) {
     .sort((a, b) => b.count - a.count || a.date.localeCompare(b.date));
 }
 
-// How students voted on the offers for a day, most support first: [{ offer, picks, harms }].
+// How students voted on the offers for a day, most support first. See Vote in types.js.
 // Offers that can't be done any more are left out.
 /**
  * @param {School} school
  * @param {string} date
  * @param {string} today
- * @returns {{ offer: Offer, picks: number, harms: number }[]}
+ * @returns {import("./types.js").Vote[]}
  */
 export function votesFor(school, date, today) {
   return (school.offers ?? [])
     .filter((offer) => offer.date === date && !planProblem(school, offer.step, today))
     .map((offer) => ({ offer, ...countVoters(school, offer) }))
-    .filter(({ picks, harms }) => picks + harms > 0)
-    .sort((a, b) => b.picks - b.harms - (a.picks - a.harms) || b.picks - a.picks);
+    .filter(({ picks, against }) => picks + against > 0)
+    .sort((a, b) => b.picks - b.against - (a.picks - a.against) || b.picks - a.picks);
 }
 
 // How many students asked about a test on this date. It also weighs on the day after, and somebody
@@ -289,7 +294,7 @@ export function removeRequests(school, date) {
   };
 }
 
-// Changes that only got objections, for days nobody asked about: [{ offer, picks, harms }].
+// Changes that only got objections, for days nobody asked about.
 /**
  * @param {School} school
  * @param {string} today
@@ -302,7 +307,7 @@ export function objectionsOnly(school, today) {
   return offeredDays(school)
     .filter((date) => !asked.has(date))
     .flatMap((date) => votesFor(school, date, today))
-    .filter(({ offer, harms }) => harms > 0 && !shown.has(stepKey(offer.step)));
+    .filter(({ offer, against }) => against > 0 && !shown.has(stepKey(offer.step)));
 }
 
 export const offeredDays = (/** @type {School} */ school) => [

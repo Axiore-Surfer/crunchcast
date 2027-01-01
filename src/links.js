@@ -43,14 +43,29 @@ function shorten(/** @type {string} */ text) {
   return start.includes(", ") ? `${start.slice(0, start.lastIndexOf(", "))}, and more` : `${start}…`;
 }
 
-// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near }.
+// The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near, busy }.
 // It is stored as a plain list to keep the link and its QR code small.
 /**
  * @param {string} page
  * @param {Omit<import("./types.js").Ask, "step" | "ids" | "reply" | "replyDates">} ask
  */
 export function askLink(page, ask) {
-  const { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted = 0, picked = 0, near = [] } = ask;
+  const {
+    id,
+    title,
+    classes,
+    from,
+    to,
+    helped,
+    hurt,
+    swap,
+    dates,
+    together,
+    wanted = 0,
+    picked = 0,
+    near = [],
+    busy = 0,
+  } = ask;
   return `${page}#ask=${pack([
     id,
     shorten(title),
@@ -65,6 +80,7 @@ export function askLink(page, ask) {
     roughly(wanted),
     roughly(picked),
     near.map(([date, name, count]) => [date, shorten(name), roughly(count)]),
+    roughly(busy),
   ])}`;
 }
 
@@ -81,9 +97,9 @@ export function answerLink(page, { id, reply, dates = [], meets = [] }) {
  * @param {string} page
  * @param {import("./types.js").Request & { share: string }} request
  */
-export function requestLink(page, { id, share, date, pick = "", harms = [], own = null }) {
+export function requestLink(page, { id, share, date, pick = "", harms = [], busy = [], own = null }) {
   const idea = own ? [own.title, own.course, own.from, own.to] : [];
-  return `${page}#request=${pack([id, share, date, pick, harms, idea])}`;
+  return `${page}#request=${pack([id, share, date, pick, harms, idea, busy])}`;
 }
 
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
@@ -120,23 +136,36 @@ const READERS = {
     const valid = isText(id) && REPLIES.includes(reply) && areDates(dates) && areWeekdays(meets);
     return valid ? { type: "answer", id, reply, dates, meets } : null;
   },
-  request([id, share, date, pick = "", harms = [], idea = []]) {
+  request([id, share, date, pick = "", harms = [], idea = [], busy = []]) {
     const valid =
       [id, share, pick].every(isText) &&
       areDates([date]) &&
-      Array.isArray(harms) &&
-      harms.length <= 20 &&
-      harms.every(isText) &&
+      [harms, busy].every((ids) => Array.isArray(ids) && ids.length <= 20 && ids.every(isText)) &&
       Array.isArray(idea);
     const [title, course, from, to] = idea;
     const own = isText(title) && isText(course) && areDates([from, to]) ? { title, course, from, to } : null;
-    return valid ? { type: "request", id, share, date, pick, harms, own } : null;
+    return valid ? { type: "request", id, share, date, pick, harms, busy, own } : null;
   },
-  ask([id, title, classes, from, to, helped, hurt, swap, dates, together = 0, wanted = 0, picked = 0, near = []]) {
+  ask([
+    id,
+    title,
+    classes,
+    from,
+    to,
+    helped,
+    hurt,
+    swap,
+    dates,
+    together = 0,
+    wanted = 0,
+    picked = 0,
+    near = [],
+    busy = 0,
+  ]) {
     const valid =
       [id, title, classes, swap].every(isText) &&
       areDates([from, to]) &&
-      [helped, hurt, wanted, picked].every(isCount) &&
+      [helped, hurt, wanted, picked, busy].every(isCount) &&
       areDates(dates) &&
       Array.isArray(near) &&
       near.length <= 20 &&
@@ -157,6 +186,7 @@ const READERS = {
           wanted,
           picked,
           near,
+          busy,
         }
       : null;
   },

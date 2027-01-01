@@ -24,3 +24,13 @@ export function whoIsAffected(/** @type {{ helped: number, hurt: number }} */ { 
   if (helped) return `Better for ${plural(helped, "student")}, worse for ${hurt || "nobody"}`;
   return hurt ? `Worse for ${plural(hurt, "student")}` : "Nobody gets more overloaded days";
 }
+
+// Why students are against a change: "it would overload 9 of the students who wrote, and 7 have a
+// game, show or trip then".
+export function whyAgainst(/** @type {{ harms: number, busy: number }} */ { harms, busy }) {
+  const reasons = [
+    harms > 0 && `it would overload ${harms} of the students who wrote`,
+    busy > 0 && `${plural(busy, "student")} ${busy === 1 ? "has" : "have"} a game, show or trip then`,
+  ];
+  return reasons.filter(Boolean).join(", and ");
+}
