@@ -6,9 +6,9 @@ import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { addDays, isWeekend } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
-import { planMonth } from "../src/plan.js";
+import { findSwap, planMonth } from "../src/plan.js";
 import { addOffers, makeOffers, requestId } from "../src/requests.js";
-import { applyStep, nearbyDates, rateStep } from "../src/suggest.js";
+import { applyStep, nearbyDates, rateStep, suggestDates } from "../src/suggest.js";
 import { planWithVotes } from "../src/votes.js";
 import { weekChange } from "../src/weeks.js";
 
@@ -114,29 +114,55 @@ function solve(schools) {
 
 // This same file, started again on another core.
 /**
- * @param {School[]} schools
- * @returns {Promise<Left>}
+ * @param {School[] | "trades"} job
+ * @returns {Promise<any>}
  */
-function solveElsewhere(schools) {
+function solveElsewhere(job) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: schools });
+    const worker = new Worker(new URL(import.meta.url), { workerData: job });
     worker.once("message", resolve);
     worker.once("error", reject);
   });
 }
 
+// How often does a trade do more than any date a test could move to alone? Counted for every test and
+// project that now sits on an overloaded day for some of its students.
+function countTrades() {
+  const result = { tests: 0, better: 0, stuck: 0, freed: 0, used: 0 };
+  for (let round = 0; round < 20; round++) {
+    const school = makeSchool(120, 48, 2, daysOf("2027-02-01", 28));
+    const { studentsByDay } = crunchReport(school);
+    if (planMonth(school, { month: MONTH, today: TODAY }).swap) result.used += 1;
+    for (const items of groupWork(school.work, school.courses)) {
+      const students = new Set(items.flatMap(({ course }) => school.courses[course]));
+      const isBad = studentsByDay.get(items[0].date)?.some((student) => students.has(student));
+      if (!isBad || items[0].type === "quiz") continue;
+      const ids = items.map(({ id }) => id);
+      const [alone] = suggestDates(school, items, TODAY, 1);
+      const swap = findSwap(school, { month: MONTH, today: TODAY, ids });
+      result.tests += 1;
+      if (swap && swap.change < (alone?.change ?? 0)) result.better += 1;
+      if (!alone) result.stuck += 1;
+      if (!alone && swap) result.freed += 1;
+    }
+  }
+  return result;
+}
+
 if (isMainThread) await main();
-else parentPort?.postMessage(solve(workerData));
+else parentPort?.postMessage(workerData === "trades" ? countTrades() : solve(workerData));
 
 async function main() {
   const february = daysOf("2027-02-01", 28);
   const schools = Array.from({ length: 100 }, () => makeSchool(20 + random(20), 12 + random(10), 1, february));
+  const trades = solveElsewhere("trades");
   const count = Math.min(availableParallelism(), 8);
   const parts = await Promise.all(
     Array.from({ length: count }, (ignored, part) =>
       solveElsewhere(schools.filter((_, index) => index % count === part)),
     ),
   );
+  const trade = await trades;
   const now = schools.reduce((sum, school) => sum + totalOf(school), 0);
   const planned = parts.reduce((sum, part) => sum + part.planned, 0);
   const slow = parts.reduce((sum, part) => sum + part.slow, 0);
@@ -172,4 +198,8 @@ async function main() {
     );
     console.log(`  With 200 votes: ${secondsSince(again)} s.`);
   }
+
+  console.log(
+    `Trades, in 20 schools of 120 students: of ${trade.tests} tests and projects on an overloaded day, a trade beats every single date for ${trade.better}. ${trade.stuck} have no better date alone, and a trade helps ${trade.freed} of those. A plan for the whole month uses one in ${trade.used} of 20.`,
+  );
 }

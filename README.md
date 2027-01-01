@@ -36,11 +36,12 @@ It opens with a made-up sample school of 120 students, some of whom have voted. 
 - **Select any work** to get up to three better dates.
 - **Find better dates** for the month. In the sample, moving 7 tests can take 189 overloaded days to 36. A bar chart shows what is left after each one, so you can choose how many teachers to bother. Untick any move that won't suit one.
 - **Trade two dates.** The best single move and the best trade are the first things on the page, and a picture shows the two tests crossing over. Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 overloaded days at best. Trading their dates saves 25. Without a trade, moving seven tests leaves 41 overloaded days. With it, 36.
-- **Let students vote.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and picks the change they want from up to five. If none fits, they can suggest one that others can vote for after the next share. They can also object to a change that would overload them, or tick **I have a game, show or trip** when it would move one of their own tests to a day like that. No test calendar knows about those evenings. The request never says who asked.
+- **Let students vote.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and picks the change they want from up to five. If none fits, they can suggest one that others can vote for after the next share. They can also object to a change that would overload them, or say on which of the possible new days they have a **game, show or trip**, before they choose anything. No test calendar knows about those evenings. Once five students say so, the day is marked on the calendar too. The request never says who asked.
 - **Let the votes shape the plan.** What students picked goes in first, and the rest is planned around it. Sometimes that costs something: in the sample, following the votes leaves 43 overloaded days, and ignoring them leaves 36. The page puts both side by side, and the planner decides. The rules are in [`src/votes.js`](src/votes.js): a change needs five votes to count, a phone counts once, and a change that more voters are against than for is left out. If they are against it because it would overload them, it can come back when the rest of the plan takes that problem away. A game or a show stays a reason. In the sample, points alone would put an art test on Monday, February 8. Seven of its students have one then, so CrunchCast suggests Tuesday the 16th.
 - **Collect many requests at once.** Students can put theirs in a form or sheet your school already uses. Copy the column and paste it in one go.
 - **Ask the teachers.** Every planned move becomes a link, an email you can send as it is, or a QR code. The teacher sees what else their students have due around both dates, how many it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. A date a teacher agreed to is never moved again by a later plan. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
-- **Add a test** for one or more classes before announcing it.
+- **Ask teachers for dates.** Every teacher gets the same link. They pick a class and a date, see at once how many of their students it would overload, and get better days to choose from. Their list comes back as a link, and pasting it puts the dates on the calendar. So a clash can be avoided before anybody hears about it ([`src/teacher-dates.js`](src/teacher-dates.js)).
+- **Add a test** for one or more classes before announcing it. If every day that week is bad, it looks a month around.
 - **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month and which tests to move.
 - **Mark no-school days**, while loading or on the calendar. Work left on one is moved first. Nothing is suggested on a US holiday until you say whether there is school.
 - **Correct loaded work**, and see every row that could not be read.
@@ -53,12 +54,14 @@ It opens with a made-up sample school of 120 students, some of whom have voted. 
 
 One person runs it: a grade coordinator, an assistant principal, or a teacher who offers. Before a month starts:
 
-1. Paste the class lists, with codes instead of names, and the dates teachers already picked.
+1. Paste the class lists, with codes instead of names. Paste the dates teachers already picked, or send all of them the link from **School**, **Ask teachers for dates**, and paste what they send back.
 2. Press **Find better dates**, untick any that won't work, and send each teacher their link. A plan asks for seven tests at most.
 3. Share the calendar with students. Their requests show what the plan missed.
 4. Accept the answers as they come back, then share the new dates.
 
-The class lists only need loading once: next month, choose **Keep my class lists** and paste only the new dates. In between, a teacher with a new test asks that person, who tries it on the calendar before it is announced.
+The class lists only need loading once: next month, choose **Keep my class lists** and paste only the new dates. In between, a teacher with a new test uses the same link, and sees if the date is good before announcing it. Share that link again after dates change, because it is a snapshot too.
+
+Some schools give every subject its own testing days. Select a test of that subject, open **More options**, and tick those days under "meets on". Suggestions for that class then keep to them.
 
 At Wootton, teachers had a shared calendar for this, and the article above says its use has declined. Asking every teacher to keep checking a calendar is the weak spot, so here only one person does. Everyone else answers one question, in a link, when it concerns them. Whether that lasts longer in a real school is not proven yet.
 
@@ -90,6 +93,8 @@ It stops at seven because every move means asking a teacher. The steps that do t
 
 To find a swap, it starts from the 20 tests with the most overloaded students, tries trading each with every test up to a week away, and keeps one only if it beats the best either test could do alone.
 
+How often does a trade matter? In 20 made-up schools (`npm run bench`), 349 tests and projects sat on an overloaded day. For 144 of them, trading did more than any date that test could move to alone. That makes a trade a good answer for one teacher with one test. A plan for the whole month rarely needs one, because it can move other tests instead: none of those 20 plans used one. The sample's plan does, because one of its tests is locked.
+
 A move that clears no overloaded day yet still counts if it makes one lighter. That matters when three tests share a day, because moving the first one isn't enough on its own.
 
 Some limits keep a plan fair:
@@ -99,6 +104,7 @@ Some limits keep a plan fair:
 - Dates are tried up to a week away. A plan for a month keeps its tests inside that month, unless two tests trade places across its edge.
 - The same test for several sections of one course, such as Math 7A and 7B, moves together, so nobody sees the questions early.
 - Past or fixed work stays put.
+- A plan that gets every test off a no-school day always beats one that leaves a test there. If no date fits, the page says so.
 - With A and B days, a day off moves the rotation along, so the next school day carries on where it was.
 
 The same script times a made-up school of 1,500 students and 900 tests: about three seconds if the tests are spread over a term, and four to five if they are all in one month, on the machine it was written on. With 200 votes it makes two plans, one that follows them and one that doesn't, so it takes about twice as long. A slower computer can take twice as long. In a school that full, seven moves only help a little, so the page says to look again once they have moved. That happens in a [background worker](src/worker.js), so the page keeps working. If one job fails there, only that job is lost, a newer job replaces an older one, and a plan that is ready late never replaces what somebody opened in the meantime. After each move, only tests whose students were affected are tried again.
@@ -117,6 +123,7 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 | `src/links.js` | Packs a question, an answer, a request or a calendar into a link, and checks what comes back |
 | `src/short-link.js` | A part of a big calendar that fits in a QR code |
 | `src/asks.js` | Keeps track of questions to teachers, and decides what to do with the answers |
+| `src/teacher-dates.js` | What a teacher's date would do to each class, and the lists they send back |
 | `src/requests.js` | Counts what students ask for, vote for and suggest |
 | `src/votes.js` | What the votes and busy days do to a plan |
 | `src/weeks.js` | The weekly limit |
@@ -148,7 +155,7 @@ The lists you paste or load stay in your browser. CrunchCast has no server and n
 
 ## Limits
 
-- Changes are not shared live between teachers. One person loads everyone's dates, and asks each teacher with a link.
+- Changes are not shared live between teachers. One person keeps the calendar, and teachers send dates and answers with links.
 - Links only open on other devices if CrunchCast is on a website, not on `localhost`.
 - Answers and requests have to come back to the browser that asked.
 - A shared calendar is a snapshot, so share it again after dates change.
