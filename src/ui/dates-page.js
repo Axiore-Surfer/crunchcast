@@ -1,13 +1,14 @@
 // What a teacher sees after opening the link that asks for their dates. They pick a class and a
 // date, see who it would overload, and send the list back. It needs nothing but the link.
 
-import { formatDate, isRealDate, isWeekend } from "../dates.js";
-import { describeCount, newId, workLink } from "../links.js";
+import { formatDate, isRealDate } from "../dates.js";
+import { describeCount, newId, readLinks, workLink } from "../links.js";
 import { withoutSection } from "../load.js";
-import { checkDate, lighterDays, NO_LESSON } from "../teacher-dates.js";
+import { checkDate, lighterDays, sheetProblem, sheetToday } from "../teacher-dates.js";
 import { thisPage } from "./asks.js";
 import { $, h, mailLink } from "./dom.js";
 import { typeOptions } from "./panels/parts.js";
+import { capital } from "../words.js";
 
 /** @typedef {import("../types.js").App} App */
 /** @typedef {import("../teacher-dates.js").DateSheet} DateSheet */
@@ -15,73 +16,121 @@ import { typeOptions } from "./panels/parts.js";
 
 const MOST_TESTS = 40;
 
+// A list that isn't sent yet stays on this device, so it is still there after a reload.
+/** @typedef {{ id: string, last: number, tests: PlannedTest[] }} SavedList */
+const KEY = "crunchcast-my-dates-";
+
+/** @returns {SavedList} */
+function readList(/** @type {string} */ share) {
+  try {
+    const { id, last, tests } = JSON.parse(localStorage.getItem(KEY + share) ?? "");
+    // It has to be a list that the link for the answer could hold.
+    const [message] = readLinks(workLink("", { id, share, tests }));
+    if (message && Number.isInteger(last)) return { id, last, tests: message.tests };
+  } catch {
+    // Nothing saved, or nothing that can be read.
+  }
+  return { id: newId(), last: 0, tests: [] };
+}
+
+function saveList(/** @type {string} */ share, /** @type {SavedList} */ list) {
+  try {
+    localStorage.setItem(KEY + share, JSON.stringify(list));
+  } catch {
+    // Without storage the page still works, it just forgets the list.
+  }
+}
+
 export function drawDatesPage(/** @type {DateSheet} */ sheet, /** @type {App} */ { copy }) {
   const page = $("#ask-page");
-  const id = newId(); // the same for every copy, so sending twice doesn't add anything twice
-  /** @type {PlannedTest[]} */
-  let tests = [];
+  const now = sheetToday(sheet);
+  const saved = readList(sheet.share);
+  // The same for every copy of this list, so sending it twice doesn't add anything twice.
+  const { id } = saved;
+  let tests = saved.tests.filter(
+    ({ courses, date }) => date > now && courses.every((name) => sheet.classes.includes(name)),
+  );
   /** @type {PlannedTest} */
-  let test = { title: "", type: "test", date: "", courses: [sheet.classes[0]] };
+  let test = { number: 0, title: "", type: "test", date: "", courses: [sheet.classes[0]] };
 
   const change = (/** @type {Partial<PlannedTest>} */ values) => {
     test = { ...test, ...values };
     draw();
   };
 
-  function dateProblem() {
-    const { date } = test;
-    if (!isRealDate(date)) return "";
-    if (date < sheet.days[0]) return "That day has already passed.";
-    if (isWeekend(date)) return "That is on a weekend.";
-    // The days in the sheet have school, so one that is missing between them doesn't.
-    if (date < sheet.days[sheet.days.length - 1] && !sheet.days.includes(date)) return "There is no school that day.";
-    const away = checkDate(sheet, test).find(({ hurt }) => hurt === NO_LESSON);
-    return away ? `${away.course} doesn't meet that day.` : "";
+  const problemOn = () => (isRealDate(test.date) ? sheetProblem(sheet, test, now) : "");
+
+  // What to say about the chosen date: text, and whether it is good news. Null before there is a date.
+  function verdict() {
+    if (!test.date) return null;
+    const problem = problemOn();
+    if (problem) return { text: problem, isGood: false };
+    const day = formatDate(test.date);
+    const effects = checkDate(sheet, test, tests);
+    const full = effects.filter(({ all }) => all).map(({ course }) => course);
+    if (full.length > 0)
+      return {
+        text: `With what is on your own list, that is too much for everyone in ${full.join(" and ")}.`,
+        isGood: false,
+      };
+    const describe = (/** @type {"hurt" | "piled"} */ name) =>
+      effects
+        .filter((effect) => effect[name] > 0)
+        .map((effect) => `${describeCount(effect[name])} in ${effect.course}`)
+        .join(" and ");
+    const [hurt, piled] = [describe("hurt"), describe("piled")];
+    const sentences = [
+      hurt && `On ${day} this would overload ${hurt}, because of what else they have due.`,
+      piled && `${capital(piled)} already have too much around ${day}, and would get even more.`,
+    ].filter(Boolean);
+    if (sentences.length > 0) return { text: sentences.join(" "), isGood: false };
+    if (!sheet.days.includes(test.date))
+      return {
+        text: `No tests are entered around ${day} yet, so this can't be checked. You can still add it.`,
+        isGood: null,
+      };
+    return { text: `${day} works. Nobody in your class gets an overloaded day.`, isGood: true };
   }
 
   function result() {
-    if (!test.date) return [];
-    const problem = dateProblem();
-    if (problem) return [h("p", { class: "bad-news" }, problem), ...lighter()];
-    const effects = checkDate(sheet, test);
-    if (effects.length === 0)
-      return [h("p", { class: "soft" }, "That is too far ahead to check, but you can still add it.")];
-    const bad = effects.filter(({ hurt }) => hurt > 0);
-    if (bad.length === 0)
-      return [
-        h("p", { class: "good-news" }, `${formatDate(test.date)} works. Nobody in your class gets an overloaded day.`),
-      ];
+    const found = verdict();
+    if (!found) return [];
+    const { text, isGood } = found;
     return [
-      h(
-        "p",
-        { class: "bad-news" },
-        `On ${formatDate(test.date)} this would overload ${bad.map(({ course, hurt }) => `${describeCount(hurt)} in ${course}`).join(" and ")}, because of what else they have due.`,
-      ),
-      ...lighter(),
+      h("p", { class: isGood === null ? "soft" : isGood ? "good-news" : "bad-news" }, text),
+      ...(isGood === false ? lighter() : []),
     ];
   }
 
   function lighter() {
-    const days = lighterDays(sheet, test);
-    if (days.length === 0) return [h("p", {}, "No day within a month of it is better.")];
+    const days = lighterDays(sheet, test, tests, now);
+    if (days.length === 0) return [h("p", {}, "No day near it is better, looking only at months with tests entered.")];
+    const describe = (/** @type {{ hurt: number, piled: number }} */ { hurt, piled }) =>
+      hurt + piled === 0 ? "nobody has too much" : `too much for ${describeCount(hurt + piled)}`;
     return [
       h("p", {}, "Better days:"),
       h(
         "div",
         { class: "actions" },
-        days.map(({ date, hurt }) =>
+        days.map((day) =>
           h(
             "button",
-            { type: "button", id: `pick-${date}`, onclick: () => change({ date }) },
-            `${formatDate(date)}: overloads ${describeCount(hurt)}`,
+            { type: "button", id: `pick-${day.date}`, onclick: () => change({ date: day.date }) },
+            `${formatDate(day.date)}: ${describe(day)}`,
           ),
         ),
       ),
     ];
   }
 
+  function keep(/** @type {PlannedTest[]} */ next) {
+    tests = next;
+    saveList(sheet.share, { ...saved, tests });
+  }
+
   function add() {
-    tests = [...tests, { ...test, title: test.title.trim() }];
+    saved.last += 1; // a number is never used again, even if its test is removed
+    keep([...tests, { ...test, number: saved.last, title: test.title.trim() }]);
     test = { ...test, title: "", date: "" };
     draw();
     $("#plan-title").focus();
@@ -169,7 +218,7 @@ export function drawDatesPage(/** @type {DateSheet} */ sheet, /** @type {App} */
         {
           class: tests.length ? "" : "main",
           id: "plan-add",
-          disabled: tests.length >= MOST_TESTS || dateProblem() !== "",
+          disabled: tests.length >= MOST_TESTS || problemOn() !== "",
         },
         "Add to my list",
       ),
@@ -201,7 +250,7 @@ export function drawDatesPage(/** @type {DateSheet} */ sheet, /** @type {App} */
                   id: `plan-remove-${index}`,
                   "aria-label": `Remove ${item.title}`,
                   onclick: () => {
-                    tests = tests.filter((other) => other !== item);
+                    keep(tests.filter((other) => other !== item));
                     draw();
                   },
                 },
@@ -237,7 +286,7 @@ export function drawDatesPage(/** @type {DateSheet} */ sheet, /** @type {App} */
       h(
         "p",
         { class: "soft small" },
-        "Nothing is sent until you send it. This link has class names and numbers of students, but no student names or codes.",
+        `This knows the dates that were in by ${formatDate(sheet.today)}. Other teachers may be choosing too, so a date can still change. Nothing is sent until you send it. This link has class names and numbers of students, but no student names or codes.`,
       ),
     );
     if (focused) document.getElementById(focused)?.focus({ preventScroll: true });

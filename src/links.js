@@ -114,7 +114,7 @@ export function requestLink(page, { id, share, date, pick = "", harms = [], busy
  * @param {{ id: string, share: string, tests: import("./teacher-dates.js").PlannedTest[] }} message
  */
 export function workLink(page, { id, share, tests }) {
-  return `${page}#work=${pack([id, share, tests.map(({ title, type, date, courses }) => [title, TYPES.indexOf(type), date, ...courses])])}`;
+  return `${page}#work=${pack([id, share, tests.map(({ number, title, type, date, courses }) => [number, title, TYPES.indexOf(type), date, ...courses])])}`;
 }
 
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
@@ -168,10 +168,19 @@ const READERS = {
       tests.length > 0 &&
       tests.length <= 40 &&
       tests.every(
-        ([title, type, date, ...courses]) =>
-          isText(title) && title && TYPES[type] && areDates([date]) && courses.length > 0 && courses.every(isText),
+        ([number, title, type, date, ...courses]) =>
+          isCount(number) &&
+          isText(title) &&
+          title &&
+          TYPES[type] &&
+          areDates([date]) &&
+          courses.length > 0 &&
+          courses.every(isText),
       );
-    const unpacked = (/** @type {[string, number, string, ...string[]]} */ [title, type, date, ...courses]) => ({
+    const unpacked = (
+      /** @type {[number, string, number, string, ...string[]]} */ [number, title, type, date, ...courses],
+    ) => ({
+      number,
       title,
       type: TYPES[type],
       date,
@@ -404,26 +413,33 @@ export async function readCalendar(/** @type {string} */ text) {
  * @param {string} page
  * @param {import("./teacher-dates.js").DateSheet} sheet
  */
-export async function datesLink(page, { share, classes, days, counts }) {
-  return `${page}#dates=${await squeeze([share, classes, days, counts.map((numbers) => numbers.map(roughly))])}`;
+export async function datesLink(page, { share, today, rule, classes, days, closed, counts }) {
+  const { limit, points, countDayBefore } = rule;
+  const numbers = [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type])];
+  const rough = counts.map((byDay) => byDay.map((students) => students.map(roughly)));
+  return `${page}#dates=${await squeeze([share, today, numbers, classes, days, closed, rough])}`;
 }
 
 /** @returns {Promise<import("./teacher-dates.js").DateSheet | null>} */
 export async function readDateSheet(/** @type {string} */ text) {
   const [, packed] = text.match(/#dates=([\w-]{1,60000})/) ?? [];
   try {
-    const [share, classes, days, counts] = await unsqueeze(packed);
+    const [share, today, numbers, classes, days, closed, counts] = await unsqueeze(packed);
+    const [limit, dayBefore, quiz, project, test] = numbers;
+    const isRow = (/** @type {unknown} */ row) =>
+      Array.isArray(row) && (row.length === 0 || row.length === limit + 2) && row.every(isCount);
     const valid =
-      [share, ...classes, ...days].every(isText) &&
+      [share, ...classes].every(isText) &&
       classes.length > 0 &&
-      days.length > 0 &&
-      days.every(isRealDate) &&
+      [today, ...days, ...closed].every((day) => isText(day) && isRealDate(day)) &&
+      numbers.length === 5 &&
+      numbers.every(isCount) &&
       counts.length === classes.length &&
       counts.every(
-        (/** @type {unknown[]} */ numbers) =>
-          numbers.length === days.length * TYPES.length && numbers.every((count) => count === -1 || isCount(count)),
+        (/** @type {unknown} */ byDay) => Array.isArray(byDay) && byDay.length === days.length && byDay.every(isRow),
       );
-    return valid ? { share, classes, days, counts } : null;
+    const rule = { limit, countDayBefore: dayBefore === 1, points: { quiz, project, test } };
+    return valid ? { share, today, rule, classes, days, closed, counts } : null;
   } catch {
     return null;
   }

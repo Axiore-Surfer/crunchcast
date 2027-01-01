@@ -14,7 +14,7 @@ import {
 } from "../asks.js";
 import { formatDate, monthOf } from "../dates.js";
 import { newId, readLinks } from "../links.js";
-import { classNames } from "../load.js";
+import { classNames, crunchReport } from "../load.js";
 import { addOffers, addRequest, busyFor, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
 import { stepProblem } from "../suggest.js";
@@ -33,18 +33,29 @@ import { plural } from "../words.js";
 /** @typedef {import("../types.js").Step} Step */
 /** @typedef {import("../types.js").Work} Work */
 
-// What teachers' lists added, in a few words: ["3 tests added.", "1 moved."]
-function describeDates(/** @type {{ added: number, moved: number, left: number }[]} */ lists) {
+// What teachers' lists did, in short sentences.
+/**
+ * @param {NonNullable<ReturnType<typeof addTeacherDates>>[]} lists
+ * @param {number} more students who are overloaded now and weren't before
+ */
+function describeDates(lists, more) {
   if (lists.length === 0) return [];
-  const count = (/** @type {"added" | "moved" | "left"} */ name) => lists.reduce((sum, list) => sum + list[name], 0);
-  const [added, moved, left] = [count("added"), count("moved"), count("left")];
+  const count = (/** @type {"added" | "repeats" | "left"} */ name) =>
+    lists.reduce((total, list) => total + list[name], 0);
+  const [added, repeats, left] = [count("added"), count("repeats"), count("left")];
+  const gone = lists.flatMap((list) => list.gone);
+  const twins = lists.flatMap((list) => list.twins);
   return [
     added > 0 && `${plural(added, "date")} added.`,
-    moved > 0 && `${plural(moved, "date")} changed.`,
-    added + moved === 0 && left === 0 && "Those dates were already here.",
-    left > 0 && `${left} left out, because the date has passed or the class is gone.`,
+    repeats > 0 && `${repeats} already here.`,
+    left > 0 && `${left} left out: a day off, a date that has passed, or a class that is gone.`,
+    twins.length > 0 && `${nameSome(twins)} was there on another date too. If it moved, delete the old one.`,
+    gone.length > 0 && `${nameSome(gone)} isn't on their list any more. If it is off, delete it.`,
+    more > 0 && `${plural(more, "more student")} now overloaded, so press Find better dates.`,
   ];
 }
+const nameSome = (/** @type {string[]} */ names) =>
+  names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0];
 
 // Did a message change nothing? Adding a request again puts it last, so the order doesn't count.
 /**
@@ -99,13 +110,13 @@ export function askingActions(app, store, page) {
       let { school } = app;
       let added = 0; // or already here
       let repeats = 0;
-      /** @type {(NonNullable<ReturnType<typeof addTeacherDates>> & { first: string })[]} */
+      /** @type {NonNullable<ReturnType<typeof addTeacherDates>>[]} */
       const dates = []; // what teachers' own lists did
       const refused = []; // why a student's own idea can't be done
       for (const message of messages) {
         if (message.type === "work") {
           const sent = addTeacherDates(school, message, app.today);
-          if (sent) dates.push({ ...sent, first: message.tests[0].date });
+          if (sent) dates.push(sent);
           added += Number(sent !== null);
           school = sent?.school ?? school;
           continue;
@@ -124,15 +135,20 @@ export function askingActions(app, store, page) {
         return page.tell("That belongs to a different school or browser. Open it where the link was made.");
       app.forgetOpen();
       app.view = { ...app.view, page: "calendar", asks: { qr: null } };
-      const [news] = dates.filter((sent) => sent.added + sent.moved > 0);
-      if (news) {
-        app.view.month = monthOf(news.first); // what was added is what they want to see
+      const overloaded = (/** @type {School} */ one) => crunchReport(one).daysByStudent.size;
+      const more = dates.length > 0 ? overloaded(school) - overloaded(app.school) : 0;
+      const first = dates
+        .map((sent) => sent.first)
+        .filter(Boolean)
+        .sort()[0];
+      if (first) {
+        app.view.month = monthOf(first); // what was added is what they want to see
         store.change(school); // so it can be undone
       } else store.keep(school);
       const fresh = added - repeats - dates.length;
       const one = messages[0].type === "request" ? "Request" : "Answer";
       const what = [
-        ...describeDates(dates),
+        ...describeDates(dates, more),
         messages.length === 1 && fresh === 1 && `${one} added.`,
         messages.length === 1 && repeats === 1 && `That ${one.toLowerCase()} was already here.`,
         messages.length > 1 && fresh > 0 && `${plural(fresh, "message")} added.`,
