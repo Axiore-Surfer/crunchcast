@@ -233,3 +233,7 @@ test("a stray quote doesn't swallow the rows below it", () => {
   assert.deepEqual(parseTable('"Hamlet essay\tEnglish\n"Hamlet" quiz\tEnglish\n"two\nlines"\tArt'),
     [['"Hamlet essay', "English"], ['"Hamlet" quiz', "English"], ["two\nlines", "Art"]]);
 });
+
+test("the last type word in a title wins", () => {
+  assert.deepEqual(["Essay test", "Final project", "Lab practical exam", "Quiz", "Exam essay"].map(findType), ["test", "project", "test", "quiz", "project"]);
+});

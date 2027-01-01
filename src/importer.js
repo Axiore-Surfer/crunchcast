@@ -27,12 +27,13 @@ export const WORK_FIELDS = {
   fixed: ["fixed", "locked"], // optional
 };
 
-// Words that tell us the type, so "Unit Test" and "Lab report" work. The first match wins.
+// Words that tell us the type, so "Unit Test" and "Lab report" work. The last match wins,
+// because an "essay test" is a test and a "final project" is a project.
 /** @type {[import("./types.js").WorkType, RegExp][]} */
 const TYPE_WORDS = [
-  ["quiz", /\bquiz/],
-  ["project", /\b(project|essay|presentation|lab|report|paper|performance task)s?\b/],
-  ["test", /\b(test|exam|examination|midterm|final|assessment|benchmark)s?\b/],
+  ["quiz", /\bquiz/g],
+  ["project", /\b(project|essay|presentation|lab|report|paper|performance task)s?\b/g],
+  ["test", /\b(test|exam|examination|midterm|final|assessment|benchmark)s?\b/g],
 ];
 const ROWS_TO_SEARCH = 5; // headings can sit under a title such as "Spring 2027"
 
@@ -172,7 +173,11 @@ export function dateOrder(rows, layout) {
 }
 
 export function findType(text) {
-  return TYPE_WORDS.find(([, words]) => words.test(text.toLowerCase()))?.[0] ?? null;
+  let found = { type: null, at: -1 };
+  for (const [type, words] of TYPE_WORDS) {
+    for (const { index } of text.toLowerCase().matchAll(words)) if (index > found.at) found = { type, at: index };
+  }
+  return found.type;
 }
 
 // Options, all optional:
