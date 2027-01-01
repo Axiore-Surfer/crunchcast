@@ -15,8 +15,9 @@ import {
   CLASS_LIST_FIELDS,
   sectionsOf,
   SKIP,
+  UNTYPED,
 } from "../../importer.js";
-import { EVERYONE } from "../../load.js";
+import { EVERYONE, withoutSection } from "../../load.js";
 import { importDays } from "../../read-dates.js";
 import { isNamedLists, isWeekGrid } from "../../table-shapes.js";
 import { plural } from "../../words.js";
@@ -26,15 +27,51 @@ import { drawColumns, missingColumns, tick } from "./columns.js";
 import { nameButton, readLists, rotatingDays, state, STEPS } from "./state.js";
 
 /** @typedef {import("../../types.js").Work} Work */
+/** @typedef {import("../dom.js").PageEvent} PageEvent */
 
 // "Homework" could be any size, so the person says what it counts as.
 function typePicker(/** @type {string} */ name, /** @type {Record<string, string | null>} */ choices) {
-  const { untyped = [] } = state.result;
-  const others = untyped.length > 1 ? ` and ${plural(untyped.length - 1, "other")}` : "";
-  const label = name ? `Count "${name}" as` : `"${untyped[0]}"${others} ${others ? "have" : "has"} no type. Count as`;
+  const label = name.startsWith(UNTYPED)
+    ? `"${name.slice(UNTYPED.length)}" has no type. Count it as`
+    : `Count "${name}" as`;
   // If every title says what it is, like "Ratios test", there is nothing left to ask.
   const isClear = !choices[name] && !state.result.unanswered?.types.includes(name);
   return picker(label, name, choices, ["quiz", "project", "test"], isClear ? "What the title says" : "Choose one");
+}
+
+// With many tests and no types at all, one answer can do for all of them.
+function allTypesPicker(/** @type {string[]} */ names, /** @type {Record<string, string | null>} */ choices) {
+  const untyped = names.filter((name) => name.startsWith(UNTYPED));
+  if (untyped.length < 3) return null;
+  const setAll = (/** @type {PageEvent} */ event) => {
+    for (const name of untyped) choices[name] = event.target.value || null;
+    drawResult();
+  };
+  return h(
+    "label",
+    { class: "field" },
+    `${untyped.length} have no type. Count all of them as`,
+    h(
+      "select",
+      { id: "all-types", onchange: setAll },
+      h("option", { value: "" }, "Choose, or answer each one below"),
+      ["quiz", "project", "test"].map((type) => h("option", { value: type }, type)),
+    ),
+  );
+}
+
+// "Algebra" when the list has "Algebra (1)" and "Algebra (2)" almost always means both, so that is
+// filled in, and the person can change it.
+function fillSections(/** @type {string[]} */ names, /** @type {Record<string, string | null>} */ choices) {
+  const courses = Object.keys(readLists().courses);
+  const isPeriodOf = (/** @type {string} */ course, /** @type {string} */ name) =>
+    / \([^()]*\)$/.test(course) && withoutSection(course).toLowerCase() === name;
+  const clear = names.filter((name) => {
+    const sections = sectionsOf(name, courses);
+    return !Object.hasOwn(choices, name) && sections.length > 1 && sections.every((course) => isPeriodOf(course, name));
+  });
+  for (const name of clear) choices[name] = ALL_SECTIONS;
+  return clear.length > 0;
 }
 
 function classPicker(/** @type {string} */ name, /** @type {Record<string, string | null>} */ choices) {
@@ -243,7 +280,9 @@ export function drawResult() {
     isWaiting = rotatingDays(meets) > 0 && !state.firstADay;
   } else {
     isWaiting = !order && dateOrder(rows, layout) === "unclear"; // is 2/3 in February or March?
-    state.result = importWork(rows, layout, readLists().courses, { order, types, classes });
+    const read = () => importWork(rows, layout, readLists().courses, { order, types, classes });
+    state.result = read();
+    if (fillSections(state.result.unknownClasses ?? [], classes)) state.result = read();
     noSchoolDays = importDays(state.noSchool, order ?? dateOrder(rows, layout));
     const [first] = state.result.work;
     summary =
@@ -284,6 +323,7 @@ export function drawResult() {
           "div",
           { class: "pickers" },
           unknownClasses.slice(0, 40).map((name) => classPicker(name, classes)),
+          allTypesPicker(unknownTypes, types),
           unknownTypes.slice(0, 40).map((name) => typePicker(name, types)),
         ),
       open > 0 &&

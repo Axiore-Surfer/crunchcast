@@ -14,7 +14,7 @@ import { $ } from "../dom.js";
  *   types: Record<string, string | null>, classes: Record<string, string | null> }} Input */
 /** What one step understood. Class lists fill in the first few, and tests the others.
  * @typedef {{ problems: string[], courses?: Record<string, string[]>, merged?: string[], meets?: Record<string, number[]>,
- *   work: Work[], unknownTypes?: string[], untyped?: string[], unknownClasses?: string[], unanswered?: { types: string[], classes: string[] } }} Result */
+ *   work: Work[], unknownTypes?: string[], unknownClasses?: string[], unanswered?: { types: string[], classes: string[] } }} Result */
 /** @typedef {{ step: number, inputs: Input[], result: Result, current: School | null, noSchool: string, holidays: Set<string>,
  *   firstADay: string, keepLists: boolean, keepWork: boolean, rule: string, updateDates: boolean }} State */
 

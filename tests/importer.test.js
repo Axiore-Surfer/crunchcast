@@ -17,6 +17,7 @@ import {
   importWork,
   sectionsOf,
   SKIP,
+  UNTYPED,
   WORK_FIELDS,
 } from "../src/importer.js";
 import { isNamedLists, isWeekGrid, readGrid, readTicks, unstackClasses } from "../src/table-shapes.js";
@@ -323,9 +324,12 @@ test("work with no type is asked about instead of lost", () => {
     ["Chapter 4", "Bio", "", "2027-02-11"],
   ];
   const layout = guessLayout(rows, WORK_FIELDS);
-  assert.deepEqual(importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15" }).unknownTypes, [""]);
+  assert.deepEqual(importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15" }).unknownTypes, [
+    `${UNTYPED}Chapter 4`,
+  ]);
   assert.equal(
-    importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15", types: { "": "test" } }).work[0].type,
+    importWork(rows, layout, { Bio: ["A1"] }, { now: "2027-01-15", types: { [`${UNTYPED}Chapter 4`]: "test" } }).work[0]
+      .type,
     "test",
   );
 });
@@ -640,11 +644,11 @@ test("an answer for work with no type never changes a title that says it", () =>
   const rows = parseTable("Assignment,Class,Due\nCells unit test,Bio,2027-02-10\nVocab check,Bio,2027-02-11");
   const courses = { Bio: ["S1"] };
   const layout = guessLayout(rows, WORK_FIELDS);
-  const typesWith = (answer) =>
-    importWork(rows, layout, courses, { types: { "": answer }, now: "2027-01-29" }).work.map(({ type }) => type);
+  const read = (types) => importWork(rows, layout, courses, { types, now: "2027-01-29" });
+  const typesWith = (answer) => read({ [`${UNTYPED}Vocab check`]: answer }).work.map(({ type }) => type);
   assert.deepEqual(typesWith("project"), ["test", "project"]);
   assert.deepEqual(typesWith(SKIP), ["test"]);
-  assert.deepEqual(importWork(rows, layout, courses, { now: "2027-01-29" }).untyped, ["Vocab check"]);
+  assert.deepEqual(read({}).unanswered.types, [`${UNTYPED}Vocab check`]); // only this one needs an answer
 });
 
 test("periods with a word in front are sections of one course", () => {

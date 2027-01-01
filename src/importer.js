@@ -419,6 +419,7 @@ export function sectionsOf(name, courses) {
 }
 
 export const ALL_SECTIONS = "all sections"; // what the person can choose for a name like "Math 7"
+export const UNTYPED = "no type: "; // in front of a title with an empty type cell
 export const SKIP = "(skip)"; // or for rows they want left out
 
 const MOST_LETTERS = 150; // a longer title wouldn't fit in a link
@@ -602,8 +603,6 @@ export function importWork(
   const work = [];
   const unknownTypes = new Set();
   const unknownClasses = new Set();
-  /** @type {string[]} */
-  const untyped = []; // titles that don't say it, next to an empty type cell
   const unanswered = new Set(); // types no title explains, and nobody chose yet
   const seen = new Set();
 
@@ -620,20 +619,17 @@ export function importWork(
     // The type column comes first, then what the person chose for it, and then the title, which
     // often says it too: "Ratios test".
     const typeName = cell("type").toLowerCase();
-    const choice = Object.hasOwn(types, typeName) ? types[typeName] : null;
     const byTitle = findType(title);
-    // With a blank cell, a title that says it beats the answer, because that was about the others.
+    // A blank cell says nothing, so each title that doesn't say it either gets its own answer.
+    const typeKey = typeName || UNTYPED + title;
+    const choice = Object.hasOwn(types, typeKey) ? types[typeKey] : null;
     const answered = choice === SKIP ? null : (choice ?? byTitle);
-    const type = /** @type {import("./types.js").WorkType | null} */ (
-      findType(typeName) ?? (typeName ? answered : (byTitle ?? answered))
-    );
+    const type = /** @type {import("./types.js").WorkType | null} */ (findType(typeName) ?? answered);
     const dateText = cleanDate(cell("date"));
     const date = readDate(dateText, order, now);
-    // "" when the cell is blank. Then only titles that don't say it either need an answer.
     if (title && !findType(typeName) && (typeName || !byTitle)) {
-      unknownTypes.add(typeName);
-      if (!typeName) untyped.push(title);
-      if (!choice && !byTitle) unanswered.add(typeName);
+      unknownTypes.add(typeKey);
+      if (!choice && !byTitle) unanswered.add(typeKey);
     }
 
     let problem = "";
@@ -670,7 +666,6 @@ export function importWork(
     work,
     problems,
     unknownTypes: [...unknownTypes],
-    untyped,
     unknownClasses: [...unknownClasses],
     unanswered: {
       types: [...unanswered],
