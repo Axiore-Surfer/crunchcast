@@ -87,7 +87,7 @@ Some limits keep a plan fair:
 - Past or fixed work stays put.
 - With A and B days, a day off moves the rotation along, so the next school day carries on where it was.
 
-The same script times a made-up school of 1,500 students and 900 tests, with and without 200 student votes: about three seconds if the tests are spread over a term, and four to five if they are all in one month, on the machine it was written on. A slower computer can take twice as long. In a school that full, seven moves only help a little, so the page says to look again once they have moved. That happens in a [background worker](src/worker.js), so the page keeps working. If one job fails there, only that job is lost, a newer job replaces an older one, and a plan that is ready late never replaces what somebody opened in the meantime. After each move, only tests whose students were affected are tried again.
+The same script times a made-up school of 1,500 students and 900 tests: about three seconds if the tests are spread over a term, and four to five if they are all in one month, on the machine it was written on. With 200 votes it makes two plans, one that follows them and one that doesn't, so it takes about twice as long. A slower computer can take twice as long. In a school that full, seven moves only help a little, so the page says to look again once they have moved. That happens in a [background worker](src/worker.js), so the page keeps working. If one job fails there, only that job is lost, a newer job replaces an older one, and a plan that is ready late never replaces what somebody opened in the meantime. After each move, only tests whose students were affected are tried again.
 
 | File | Job |
 | --- | --- |

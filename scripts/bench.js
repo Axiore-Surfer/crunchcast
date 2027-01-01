@@ -121,7 +121,7 @@ for (const [name, tests, days] of /** @type {const} */ ([
   const offers = makeOffers(school, { today: TODAY });
   const requests = Array.from({ length: 200 }, (_, index) => {
     const { id, date } = oneOf(offers);
-    return { id: requestId(`p${index}`, date), date, pick: id, harms: [] };
+    return { id: requestId(`p${index}`, date), date, pick: id, harms: [oneOf(offers).id, oneOf(offers).id] };
   });
   const again = performance.now();
   planWithVotes({ ...addOffers(school, offers), requests }, { month: MONTH, today: TODAY, skip: [], withVotes: true });

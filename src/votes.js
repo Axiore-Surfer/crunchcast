@@ -4,7 +4,7 @@
 // 3. What would overload more of them than picked it is left out, unless the rest of the plan
 //    takes that problem away.
 
-import { crunchReport } from "./load.js";
+import { allStudents, crunchReport } from "./load.js";
 import { moveKey, planMonth, stepKey } from "./plan.js";
 import { offeredDays, votesFor } from "./requests.js";
 import { applyStep, newlyOverloaded, pointsByStudent } from "./suggest.js";
@@ -14,6 +14,7 @@ import { applyStep, newlyOverloaded, pointsByStudent } from "./suggest.js";
 /** @typedef {import("./types.js").Step} Step */
 
 const MIN_VOTES = 5;
+const QUICK_TO_PLAN = 200000; // students times tests
 
 // What the votes mean for a plan: { voted, unwanted, picks, refused }. "voted" lists the steps more
 // students want than not, most votes first, "unwanted" names steps that more students
@@ -91,10 +92,18 @@ export function planWithVotes(school, { month, today, skip, withVotes }) {
   const unwanted = new Set(); // moves, because a change can come back as part of a trade
   const isFine = (/** @type {Step} */ step) => !step.some(({ ids, to }) => unwanted.has(moveKey(ids, to)));
   const planAgain = () => planMonth(school, { month, today, skip, voted: voted.filter(isFine), unwanted });
+  const ruleOut = (/** @type {{ offer: Offer }[]} */ votes) => {
+    for (const { ids, to } of votes.flatMap(({ offer }) => offer.step)) unwanted.add(moveKey(ids, to));
+  };
+  // Each new plan can run into another objection, and in a big school that would take long. So
+  // there, everything students voted down is left out from the start, and elsewhere after two tries.
+  if (allStudents(school).length * school.work.length > QUICK_TO_PLAN) ruleOut(refused);
   let following = planAgain();
+  let plans = 1;
   for (let broken = stillHurts(following.steps); broken.length > 0; broken = stillHurts(following.steps)) {
-    for (const { ids, to } of broken.flatMap(({ offer }) => offer.step)) unwanted.add(moveKey(ids, to));
+    ruleOut(plans < 2 ? broken : refused);
     following = planAgain();
+    plans += 1;
   }
 
   const resultOf = (/** @type {ReturnType<typeof planMonth>} */ { swap, steps }) => ({
