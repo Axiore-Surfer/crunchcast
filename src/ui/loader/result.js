@@ -15,6 +15,7 @@ import {
   CLASS_LIST_FIELDS,
   sectionsOf,
   SKIP,
+  TWO_DATES,
   UNTYPED,
 } from "../../importer.js";
 import { EVERYONE, withoutSection } from "../../load.js";
@@ -291,12 +292,15 @@ export function drawResult() {
   }
 
   const {
-    problems,
+    problems: all,
     merged = [],
     unknownTypes = [],
     unknownClasses = [],
     unanswered = { types: [], classes: [] },
   } = state.result;
+  // Those rows are fine. They only wait for the question above about how dates are written.
+  const problems = isWaiting ? all.filter((text) => !text.includes(TWO_DATES)) : all;
+  const waitsForOrder = problems.length < all.length;
   const open = unanswered.types.length + unanswered.classes.length;
   $("#load-next").disabled = !summary || open > 0 || isWaiting;
   const leaveRestOut = () => {
@@ -306,7 +310,15 @@ export function drawResult() {
   };
   return $("#load-result").replaceChildren(
     ...[
-      summary ? h("p", { class: "good-news" }, summary) : h("p", { class: "bad-news" }, "No row can be used yet."),
+      waitsForOrder
+        ? h(
+            "p",
+            {},
+            `Are your dates like 2/14 or like 14/2? Choose above, and ${plural(all.length - problems.length, "more row")} can be read.`,
+          )
+        : summary
+          ? h("p", { class: "good-news" }, summary)
+          : h("p", { class: "bad-news" }, "No row can be used yet."),
       merged.length > 0 &&
         h(
           "p",

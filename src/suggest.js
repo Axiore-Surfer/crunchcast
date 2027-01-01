@@ -227,9 +227,10 @@ export function canBringForward(school, from, to, today) {
  * @param {string} date
  * @param {string} today
  * @param {boolean} [isNew]
+ * @param {number} [days] how far to look, either side
  * @returns {string[]}
  */
-export function nearbyDates(school, date, today, isNew = false) {
+export function nearbyDates(school, date, today, isNew = false, days = SEARCH_DAYS) {
   let [oldest, newest] = [date, date];
   for (const other of school.work) {
     if (other.date < oldest) oldest = other.date;
@@ -239,8 +240,8 @@ export function nearbyDates(school, date, today, isNew = false) {
   const end = addDays(addMonths(monthOf(newest), 1) + "-01", -1);
   const latest = (/** @type {string[]} */ ...dates) => dates.sort()[dates.length - 1];
   const earliest = (/** @type {string[]} */ ...dates) => dates.sort()[0];
-  const first = latest(addDays(date, -SEARCH_DAYS), start, date >= today ? addDays(today, 1) : start); // a test can't move to today
-  const last = earliest(addDays(date, SEARCH_DAYS), end);
+  const first = latest(addDays(date, -days), start, date >= today ? addDays(today, 1) : start); // a test can't move to today
+  const last = earliest(addDays(date, days), end);
   return schoolDays(first, last, school.closedDays).filter(
     (day) => !isUnsure(school, day) && (isNew || day >= date || canBringForward(school, date, day, today)),
   );
@@ -262,12 +263,15 @@ export function shift(from, option) {
  * @param {Work[]} items
  * @param {string} today
  * @param {Map<string, Tally>} [everyone]
+ * @param {number} [days] how far to look, either side
  * @returns {DateOption[]}
  */
-export function rankDates(school, items, today, everyone) {
+export function rankDates(school, items, today, everyone, days) {
   const from = items[0].date;
   const isNew = !school.work.some((item) => item.id === items[0].id);
-  const dates = nearbyDates(school, from, today, isNew).filter((date) => !classWithoutLesson(school, items, date));
+  const dates = nearbyDates(school, from, today, isNew, days).filter(
+    (date) => !classWithoutLesson(school, items, date),
+  );
   return tryDates(school, items, dates, everyone).sort(compareDates(from));
 }
 

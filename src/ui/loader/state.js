@@ -42,7 +42,7 @@ export const STEPS = [
   },
   {
     title: "Paste your tests and projects",
-    help: "Copy the title, class, type and date columns the same way. Most date styles work.",
+    help: "Copy the title, class, type and date columns the same way. Most date styles work. No dates yet? Load without them, then ask the teachers.",
     example: "Ratios test\tMath 7A\ttest\t2027-02-11",
     fields: WORK_FIELDS,
     labels: {

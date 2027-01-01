@@ -419,6 +419,7 @@ export function sectionsOf(name, courses) {
 }
 
 export const ALL_SECTIONS = "all sections"; // what the person can choose for a name like "Math 7"
+export const TWO_DATES = "could be two different dates"; // like 2/3, until somebody says which comes first
 export const UNTYPED = "no type: "; // in front of a title with an empty type cell
 export const SKIP = "(skip)"; // or for rows they want left out
 
@@ -637,7 +638,7 @@ export function importWork(
     else if (found.length === 0) problem = `no class list for "${courseIn(cells, layout)}".`;
     else if (!type) problem = typeName ? `"${cell("type")}" is not a type we know.` : "needs a type.";
     else if (!dateText) problem = "needs a date.";
-    else if (order === "unclear" && numberDate(dateText)) problem = `"${cell("date")}" could be two different dates.`;
+    else if (order === "unclear" && numberDate(dateText)) problem = `"${cell("date")}" ${TWO_DATES}.`;
     else if (!date) problem = `"${cell("date")}" is not a date. Write it like 2027-02-14.`;
     else if (Math.abs(daysBetween(now, date)) > 400) problem = `${date} is more than a year away. Check the year.`;
     else if (isWeekend(date)) problem = `${date} is on a weekend.`;

@@ -3,13 +3,14 @@
 import { formatDate } from "../../dates.js";
 import { withoutSection } from "../../load.js";
 import { newlyOverWeek } from "../../weeks.js";
-import { rankDates, tryDates } from "../../suggest.js";
+import { rankDates, shift, tryDates } from "../../suggest.js";
 import { $, h, heading } from "../dom.js";
 import { plural } from "../../words.js";
 import { dateButtons, holidayQuestions, typeOptions } from "./parts.js";
 
 /** @typedef {import("../../types.js").App} App */
 /** @typedef {import("../dom.js").PageEvent} PageEvent */
+/** @typedef {import("../../types.js").DateOption} DateOption */
 /** @typedef {import("../../types.js").Work} Work */
 
 const SUGGESTIONS = 3;
@@ -97,6 +98,31 @@ export function drawAlsoFor(/** @type {App} */ app) {
   );
 }
 
+const A_MONTH = 31;
+
+// Dates that beat the chosen one, looking this many days either side.
+/**
+ * @param {App} app
+ * @param {Work[]} items
+ * @param {DateOption} chosen
+ * @param {number} [days]
+ */
+function betterDates(app, items, chosen, days) {
+  const overWeek = (/** @type {string} */ date) =>
+    newlyOverWeek(
+      app.school,
+      items.map((item) => ({ ...item, date })),
+    );
+  const tooMany = overWeek(chosen.date);
+  return rankDates(app.school, items, app.today, undefined, days)
+    .filter(({ heavy }) => heavy === 0)
+    .filter(({ change, piled }) => change < chosen.change || (change === chosen.change && piled < chosen.piled))
+    .map((option) => ({ ...option, over: overWeek(option.date) }))
+    .filter(({ over }) => over <= tooMany) // often every week is full for somebody
+    .sort((a, b) => a.change - b.change || a.over - b.over || shift(chosen.date, a) - shift(chosen.date, b))
+    .slice(0, SUGGESTIONS);
+}
+
 export function drawDraftResult(/** @type {App} */ app) {
   const draft = app.openedDraft();
   const target = $("#draft-result");
@@ -108,27 +134,14 @@ export function drawDraftResult(/** @type {App} */ app) {
   const items = app.draftWork();
   const tooMany = newlyOverWeek(app.school, items);
   const [chosen] = tryDates(app.school, items, [draft.date]);
-  const better = rankDates(app.school, items, app.today)
-    .filter(
-      (option) => option.change < chosen.change || (option.change === chosen.change && option.piled < chosen.piled),
-    )
-    .filter((option) => option.heavy === 0)
-    .map((option) => ({
-      ...option,
-      over: newlyOverWeek(
-        app.school,
-        items.map((item) => ({ ...item, date: option.date })),
-      ),
-    }))
-    .filter(({ over }) => over <= tooMany) // often every week is full for somebody
-    .sort((a, b) => a.change - b.change || a.over - b.over)
-    .slice(0, SUGGESTIONS)
-    .map(({ over, ...option }) => ({
-      ...option,
-      text: option.change === 0 ? "no new overloaded days" : `${plural(option.change, "new overloaded day")}`,
-      warning:
-        over > 0 ? `${plural(over, "student")} would go over ${app.school.settings.weekLimit} a week` : undefined,
-    }));
+  const near = betterDates(app, items, chosen);
+  // When every day that week is bad too, a good date can still be a little further away.
+  const isFar = chosen.change > 0 && !near.some(({ change }) => change === 0);
+  const better = (isFar ? betterDates(app, items, chosen, A_MONTH) : near).map(({ over, ...option }) => ({
+    ...option,
+    text: option.change === 0 ? "no new overloaded days" : `${plural(option.change, "new overloaded day")}`,
+    warning: over > 0 ? `${plural(over, "student")} would go over ${app.school.settings.weekLimit} a week` : undefined,
+  }));
   target.replaceChildren(
     h(
       "p",
@@ -157,7 +170,12 @@ export function drawDraftResult(/** @type {App} */ app) {
       : []),
     ...holidayQuestions([draft.date], app.school, app.confirmDay),
     ...(better.length
-      ? [h("h3", {}, "Better dates within a week"), dateButtons(better, (date) => app.updateDraft({ date }))]
-      : []),
+      ? [
+          h("h3", {}, isFar ? "Better dates within a month" : "Better dates within a week"),
+          dateButtons(better, (date) => app.updateDraft({ date })),
+        ]
+      : chosen.change > 0
+        ? [h("p", {}, "No date within a month is better, looking only at months with work loaded.")]
+        : []),
   );
 }
