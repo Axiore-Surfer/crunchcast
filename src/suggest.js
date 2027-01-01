@@ -5,7 +5,16 @@
 // date, and the day after each. Checking just those, instead of counting the
 // whole calendar again, keeps this quick for a school with 1,500 students.
 
-import { addDays, addMonths, daysBetween, monthOf, schoolDays, schoolDaysBetween } from "./dates.js";
+import {
+  addDays,
+  addMonths,
+  daysBetween,
+  isRealDate,
+  isWeekend,
+  monthOf,
+  schoolDays,
+  schoolDaysBetween,
+} from "./dates.js";
 import { isCrunch, pointsAbove, pointsByDate, workByStudent } from "./load.js";
 
 /** @typedef {import("./types.js").DateOption} DateOption */
@@ -33,18 +42,38 @@ export function pointsByStudent(school) {
   );
 }
 
+// Everyone in a class list has a tally, even with nothing due.
+/**
+ * @param {Map<string, Tally>} everyone
+ * @param {string} student
+ * @returns {Tally}
+ */
+export function tallyOf(everyone, student) {
+  return everyone.get(student) ?? { points: new Map(), crunches: 0 };
+}
+
+/**
+ * @param {Map<string, number>} points
+ * @param {School["settings"]} settings
+ */
 export function countCrunches(points, settings) {
   return [...points].filter(([date, due]) => isCrunch(due, points.get(addDays(date, -1)) ?? 0, settings)).length;
 }
 
 // What changes if "extra" points are added on a day: { crunches, above }, where crunches
 // counts crunch days and above counts points over the limit.
+/**
+ * @param {Map<string, number>} points
+ * @param {{ date: string, dayBefore: string, dayAfter: string }} day
+ * @param {number} extra
+ * @param {School["settings"]} settings
+ */
 function effectOfAdding(points, { date, dayBefore, dayAfter }, extra, settings) {
   const before = points.get(dayBefore) ?? 0;
   const due = points.get(date) ?? 0;
   const after = points.get(dayAfter) ?? 0;
   const effect = { crunches: 0, above: 0 };
-  const count = (dueNow, sign) => {
+  const count = (/** @type {number} */ dueNow, /** @type {number} */ sign) => {
     for (const above of [pointsAbove(dueNow, before, settings), pointsAbove(after, dueNow, settings)]) {
       if (above > 0) effect.crunches += sign;
       effect.above += sign * above;
@@ -55,7 +84,11 @@ function effectOfAdding(points, { date, dayBefore, dayAfter }, extra, settings) 
   return effect;
 }
 
-const withNeighbours = (date) => ({ date, dayBefore: addDays(date, -1), dayAfter: addDays(date, 1) });
+const withNeighbours = (/** @type {string} */ date) => ({
+  date,
+  dayBefore: addDays(date, -1),
+  dayAfter: addDays(date, 1),
+});
 
 // Tries a list of work on each date. The list is one piece of work, or the same
 // test for several classes. All of it must be on the same date now.
@@ -87,7 +120,7 @@ export function tryDates(school, items, dates, everyone = pointsByStudent(school
     }
   }
   const students = [...ownPoints].map(([student, own]) => {
-    const { points, crunches } = /** @type {Tally} */ (everyone.get(student));
+    const { points, crunches } = tallyOf(everyone, student);
     if (!isPlanned) return { own, others: points, crunches, removed: { crunches: 0, above: 0 } };
     const others = new Map(points); // a copy without this work
     others.set(now.date, (others.get(now.date) ?? 0) - own);
@@ -158,8 +191,8 @@ export function nearbyDates(school, date, today, isNew = false) {
   }
   const start = monthOf(oldest) + "-01";
   const end = addDays(addMonths(monthOf(newest), 1) + "-01", -1);
-  const latest = (...dates) => dates.sort().at(-1);
-  const earliest = (...dates) => dates.sort()[0];
+  const latest = (/** @type {string[]} */ ...dates) => dates.sort()[dates.length - 1];
+  const earliest = (/** @type {string[]} */ ...dates) => dates.sort()[0];
   const first = latest(addDays(date, -SEARCH_DAYS), start, date >= today ? addDays(today, 1) : start); // a test can't move to today
   const last = earliest(addDays(date, SEARCH_DAYS), end);
   return schoolDays(first, last, school.closedDays).filter(
@@ -167,6 +200,10 @@ export function nearbyDates(school, date, today, isNew = false) {
   );
 }
 
+/**
+ * @param {string} from
+ * @param {{ date: string }} option
+ */
 export function shift(from, option) {
   return Math.abs(daysBetween(from, option.date));
 }
@@ -187,6 +224,10 @@ export function rankDates(school, items, today, everyone) {
   return tryDates(school, items, nearbyDates(school, from, today, isNew), everyone).sort(compareDates(from));
 }
 
+/**
+ * @param {string} from
+ * @returns {(a: DateOption, b: DateOption) => number}
+ */
 export function compareDates(from) {
   return (a, b) =>
     a.change - b.change ||
@@ -198,6 +239,10 @@ export function compareDates(from) {
 }
 
 // Work on a no-school day has to go somewhere, even if no date is better.
+/**
+ * @param {School} school
+ * @param {Work[]} items
+ */
 export function mustMove(school, items) {
   return school.closedDays.includes(items[0].date);
 }
@@ -228,6 +273,42 @@ export function moveWork(school, ids, date) {
   return { ...school, work: school.work.map((item) => (ids.includes(item.id) ? { ...item, date } : item)) };
 }
 
+// ---- Is it allowed? ----
+
+// Why work can't go on this date, or null if it can.
+/**
+ * @param {School} school
+ * @param {string} date
+ * @param {string} today
+ * @returns {string | null}
+ */
+export function dateProblem(school, date, today) {
+  if (!isRealDate(date)) return "Choose a date.";
+  if (date < today) return "That date has already passed.";
+  if (isWeekend(date)) return "That date is on a weekend.";
+  if (school.closedDays.includes(date)) return "There is no school on that date.";
+  return null;
+}
+
+// Why a step can't be carried out any more, or null if it can. A step may be days old by the
+// time somebody agrees to it, so every move CrunchCast makes is checked here first.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {string} today
+ * @returns {string | null}
+ */
+export function stepProblem(school, step, today) {
+  for (const { ids, from, to } of step) {
+    const items = school.work.filter((item) => ids.includes(item.id));
+    if (items.length !== ids.length || items.some((item) => item.date !== from)) return "That test has changed since.";
+    if (items.some((item) => item.fixed)) return `${items[0].title} can't move.`;
+    const problem = dateProblem(school, to, today);
+    if (problem) return problem;
+  }
+  return null;
+}
+
 // ---- Steps ----
 // A "step" is a list of moves that only make sense together: one move, or the two
 // halves of a swap. Each move is { ids, from, to }.
@@ -254,6 +335,12 @@ export function rateStep(school, step, everyone = pointsByStudent(school)) {
 }
 
 // Like rateStep, for moves that already hold their work as "items". Swaps try thousands of these.
+/**
+ * @param {School} school
+ * @param {(Omit<Move, "ids"> & { items: Work[] })[]} moves
+ * @param {Map<string, Tally>} everyone
+ * @returns {Effect}
+ */
 export function rateMoves({ courses, settings }, moves, everyone) {
   const shifts = new Map(); // student -> (date -> points gained or lost)
   for (const { items, from, to } of moves) {
@@ -272,9 +359,9 @@ export function rateMoves({ courses, settings }, moves, everyone) {
   const days = [...dates].map(withNeighbours);
   const result = { change: 0, above: 0, helped: 0, hurt: 0, eased: 0 };
   for (const [student, delta] of shifts) {
-    const { points } = everyone.get(student);
-    const before = (date) => points.get(date) ?? 0;
-    const after = (date) => before(date) + (delta.get(date) ?? 0);
+    const { points } = tallyOf(everyone, student);
+    const before = (/** @type {string} */ date) => points.get(date) ?? 0;
+    const after = (/** @type {string} */ date) => before(date) + (delta.get(date) ?? 0);
     let change = 0;
     let above = 0;
     for (const { date, dayBefore } of days) {

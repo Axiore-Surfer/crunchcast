@@ -3,8 +3,8 @@
 
 /** @typedef {"quiz" | "project" | "test"} WorkType */
 
-/** One piece of work for one class.
- * @typedef {{ id: string, title: string, course: string, type: WorkType, date: string, fixed?: boolean }} Work */
+/** One piece of work for one class. "fixed" can't move. "agreed" is on a date its teacher said yes to.
+ * @typedef {{ id: string, title: string, course: string, type: WorkType, date: string, fixed?: boolean, agreed?: boolean }} Work */
 
 /** @typedef {{ limit: number, points: Record<WorkType, number>, countDayBefore: boolean, maxEarlier: number }} Settings */
 
@@ -47,7 +47,7 @@
  *   student: string | null, draft: any, plan: Plan | null, asks: { qr: string | null } | null, skipped: boolean }} View */
 
 /** The open plan: its steps, the ones that are ticked, and what is left after each one.
- * @typedef {{ steps: Step[], chosen: Set<Step>, swap: any, laterOnly: boolean, planDay: string | null, picks: number,
+ * @typedef {{ steps: Step[], chosen: Set<Step>, swap: any, laterOnly: boolean, planDay: string | null, picks: Map<Step, number>,
  *   isTrade: boolean, counted: boolean, left?: number[] }} Plan */
 
 export {};

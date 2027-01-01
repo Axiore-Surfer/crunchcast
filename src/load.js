@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS = {
   maxEarlier: 3,
 };
 
+/** @param {School} school */
 export function allStudents(school) {
   return [...new Set(Object.values(school.courses).flat())].sort();
 }
@@ -61,6 +62,11 @@ export function pointsAbove(due, dueDayBefore, settings) {
   return Math.max(0, due + (settings.countDayBefore ? dueDayBefore : 0) - settings.limit);
 }
 
+/**
+ * @param {number} due
+ * @param {number} dueDayBefore
+ * @param {Settings} settings
+ */
 export function isCrunch(due, dueDayBefore, settings) {
   return pointsAbove(due, dueDayBefore, settings) > 0;
 }
@@ -87,12 +93,14 @@ export function pointsByDate(studentWork, settings) {
  */
 export function crunchDays(studentWork, settings) {
   const points = pointsByDate(studentWork, settings);
+  /** @type {{ date: string, load: number, work: Work[] }[]} */
   const result = [];
   for (const [date, due] of points) {
     const dayBefore = addDays(date, -1);
     const dueDayBefore = points.get(dayBefore) ?? 0;
     if (!isCrunch(due, dueDayBefore, settings)) continue;
-    const counts = (item) => item.date === date || (settings.countDayBefore && item.date === dayBefore);
+    const counts = (/** @type {Work} */ item) =>
+      item.date === date || (settings.countDayBefore && item.date === dayBefore);
     result.push({ date, load: due + (settings.countDayBefore ? dueDayBefore : 0), work: studentWork.filter(counts) });
   }
   return result.sort((a, b) => a.date.localeCompare(b.date));
@@ -100,6 +108,7 @@ export function crunchDays(studentWork, settings) {
 
 // "Math 7A" and "Math-7B" are both the subject "Math". Only an ending that looks like a
 // section counts, one with a number or a single letter, so "AP Biology" stays whole.
+/** @param {string} course */
 export function subjectOf(course) {
   return course.replace(/[\s-]+([a-z]?\d+[a-z]?|[a-z])$/i, "");
 }
@@ -107,6 +116,7 @@ export function subjectOf(course) {
 // The course without its section, for classes that could sit the very same test: "Math 7A"
 // and "Math 7B" are both "Math 7". A number on its own means another course or grade, so
 // "Algebra 1" and "Algebra 2" stay apart, and so do "English 7" and "English 8".
+/** @param {string} course */
 export function withoutSection(course) {
   return (
     course.match(/^(.*\d)[\s-]?[a-z]$/i)?.[1] ??
@@ -125,6 +135,7 @@ export function withoutSection(course) {
  * @returns {Work[][]}
  */
 export function groupWork(work, courses) {
+  /** @type {{ key: string, items: Work[], students: Set<string> }[]} */
   const groups = [];
   for (const item of work) {
     const key = JSON.stringify([item.title, item.type, item.date, withoutSection(item.course)]);
@@ -150,6 +161,7 @@ export function crunchReport(school) {
   return reports.get(school);
 }
 
+/** @param {School} school */
 function countEverything(school) {
   const studentsByDay = new Map(); // date -> students in a crunch that day
   const daysByStudent = new Map(); // student -> their crunch days (only if they have any)
@@ -169,6 +181,7 @@ function countEverything(school) {
 }
 
 // ["Math 7A", "Math 7B"] becomes "Math 7A, 7B"
+/** @param {{ course: string }[]} items */
 export function classNames(items) {
   let subject = "";
   return items

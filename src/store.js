@@ -22,6 +22,7 @@ export function repair(saved) {
   const isNumber = (value) => Number.isFinite(value) && value >= 0;
   const types = Object.keys(DEFAULT_SETTINGS.points);
   const isText = (value) => typeof value === "string";
+  const isTexts = (value) => Array.isArray(value) && value.every(isText);
   const isDate = (value) => isText(value) && isRealDate(value);
   const isCount = (value) => Number.isInteger(value) && value >= 0;
   const ids = new Set();
@@ -66,7 +67,13 @@ export function repair(saved) {
         [null, "yes", "no", "days"].includes(ask.reply),
     );
   }
-  if (saved.requests) school.requests = keep(saved.requests, (request) => isText(request.id) && isDate(request.date));
+  if (saved.requests)
+    school.requests = keep(
+      saved.requests,
+      (request) =>
+        isText(request.id) && isDate(request.date) && isText(request.pick ?? "") && isTexts(request.harms ?? []),
+    );
+
   const isMove = (move) => Array.isArray(move.ids) && move.ids.every(isText) && [move.from, move.to].every(isDate);
   if (saved.offers)
     school.offers = keep(

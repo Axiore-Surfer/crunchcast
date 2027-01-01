@@ -3,14 +3,17 @@
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** @param {string} date */
 function toTime(date) {
   return Date.parse(date + "T00:00:00Z");
 }
 
+/** @param {number} time */
 function toText(time) {
   return new Date(time).toISOString().slice(0, 10);
 }
 
+/** @param {string} date */
 export function isRealDate(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const time = toTime(date);
@@ -18,20 +21,34 @@ export function isRealDate(date) {
   return !Number.isNaN(time) && toText(time) === date;
 }
 
+/**
+ * @param {string} date
+ * @param {number} count
+ */
 export function addDays(date, count) {
   return toText(toTime(date) + count * DAY_MS);
 }
 
+/**
+ * @param {string} from
+ * @param {string} to
+ */
 export function daysBetween(from, to) {
   return Math.round((toTime(to) - toTime(from)) / DAY_MS);
 }
 
+/** @param {string} date */
 export function isWeekend(date) {
   const weekday = new Date(toTime(date)).getUTCDay();
   return weekday === 0 || weekday === 6;
 }
 
 // Every date from first to last, without weekends and closed days.
+/**
+ * @param {string} first
+ * @param {string} last
+ * @param {string[]} [closedDays]
+ */
 export function schoolDays(first, last, closedDays = []) {
   const days = [];
   for (let day = first; day <= last; day = addDays(day, 1)) {
@@ -41,15 +58,25 @@ export function schoolDays(first, last, closedDays = []) {
 }
 
 // How many school days it takes to get from one date to another.
+/**
+ * @param {string} from
+ * @param {string} to
+ * @param {string[]} [closedDays]
+ */
 export function schoolDaysBetween(from, to, closedDays = []) {
   const [first, last] = [from, to].sort();
   return schoolDays(first, last, closedDays).filter((day) => day !== first).length;
 }
 
+/** @param {string} date */
 export function monthOf(date) {
   return date.slice(0, 7);
 }
 
+/**
+ * @param {string} month
+ * @param {number} count
+ */
 export function addMonths(month, count) {
   const [year, number] = month.split("-").map(Number);
   return new Date(Date.UTC(year, number - 1 + count, 1)).toISOString().slice(0, 7);
@@ -57,6 +84,7 @@ export function addMonths(month, count) {
 
 // The Monday-to-Friday rows needed to draw a month.
 // Days that belong to the month before or after are included to fill the rows.
+/** @param {string} month */
 export function monthRows(month) {
   const first = month + "-01";
   const last = addDays(addMonths(month, 1) + "-01", -1);
@@ -83,6 +111,6 @@ export function formatDate(date, options = { weekday: "short", day: "numeric", m
 // Today's date where the person is, not in UTC.
 export function today() {
   const now = new Date();
-  const two = (number) => String(number).padStart(2, "0");
+  const two = (/** @type {number} */ number) => String(number).padStart(2, "0");
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }

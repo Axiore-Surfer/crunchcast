@@ -13,7 +13,7 @@ import { addDays } from "./dates.js";
 import { classNames, groupWork } from "./load.js";
 import { newId } from "./links.js";
 import { requestsAbout } from "./requests.js";
-import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep } from "./suggest.js";
+import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep, stepProblem } from "./suggest.js";
 
 /** @typedef {import("./types.js").Ask} Ask */
 /** @typedef {import("./types.js").Effect} Effect */
@@ -36,10 +36,10 @@ import { applyStep, isBetter, nearbyDates, pointsByStudent, rateStep } from "./s
  * @param {Step[]} steps
  * @param {string} today
  * @param {(move: Move) => { title: string, classes: string, type?: import("./types.js").WorkType }} describe
- * @param {number} [picked]
+ * @param {(step: Step) => number} [picksOf] how many students chose this very step
  * @returns {Ask[]}
  */
-export function makeAsks(school, steps, today, describe, picked = 0) {
+export function makeAsks(school, steps, today, describe, picksOf = () => 0) {
   let planned = school;
   const now = pointsByStudent(school); // added up once, because there can be 1,500 students
   return steps.flatMap((step) => {
@@ -66,7 +66,7 @@ export function makeAsks(school, steps, today, describe, picked = 0) {
         swap: other && `${other.title} (${other.classes})`,
         dates: otherDates(base, step, index, today, everyone),
         wanted: requestsAbout(school, move.from),
-        picked,
+        picked: picksOf(step),
         near: dueNearby(base, step, move),
         reply: null,
         replyDates: [],
@@ -189,13 +189,54 @@ export function isOutOfDate(school, ask) {
 
 // ---- Deciding what to do with the answers ----
 
-// The ids of every test a teacher has been asked about.
+// Steps every teacher said yes to, that can still be done and still help. Some only help after
+// others, so it goes round until nothing more fits.
+/**
+ * @param {School} school
+ * @param {string} today
+ * @returns {Ask[][]}
+ */
+export function agreedSteps(school, today) {
+  const waiting = new Set(
+    askSteps(school).filter((asks) => asks.every((ask) => ask.reply === "yes" && !isOutOfDate(school, ask))),
+  );
+  const agreed = [];
+  let plan = school;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const asks of waiting) {
+      if (stepProblem(plan, asks, today) || !isBetter(rateStep(plan, asks))) continue;
+      agreed.push(asks);
+      waiting.delete(asks);
+      plan = applyStep(plan, asks);
+      changed = true;
+    }
+  }
+  return agreed;
+}
+
+// Carries out a step teachers agreed to, and marks it, so no later plan asks them to move it again.
+/**
+ * @param {School} school
+ * @param {string} number
+ * @param {Step} step
+ * @returns {School}
+ */
+export function carryOut(school, number, step) {
+  const ids = new Set(step.flatMap((move) => move.ids));
+  const moved = removeStep(applyStep(school, step), number);
+  return { ...moved, work: moved.work.map((item) => (ids.has(item.id) ? { ...item, agreed: true } : item)) };
+}
+
+// Tests a plan leaves alone: a teacher was asked about them, or already agreed to their date.
 /**
  * @param {School} school
  * @returns {string[]}
  */
 export function askedIds(school) {
-  return (school.asks ?? []).filter((ask) => !isOutOfDate(school, ask)).flatMap((ask) => ask.ids);
+  const asked = (school.asks ?? []).filter((ask) => !isOutOfDate(school, ask)).flatMap((ask) => ask.ids);
+  const agreed = school.work.filter((item) => item.agreed && !school.closedDays.includes(item.date));
+  return [...asked, ...agreed.map((item) => item.id)];
 }
 
 // The calendar if everyone we are still waiting for says yes. Planning again starts here,
@@ -276,7 +317,14 @@ function onlyCounts({ helped, hurt }) {
 export function keepLinks(old, now) {
   const { shareId, requests, offers, told } = now;
   const known = new Set((now.asks ?? []).map((ask) => ask.id));
-  const asks = [...(now.asks ?? []), ...(old.asks ?? []).filter((ask) => !known.has(ask.id))];
+  const askedAgain = new Set((now.asks ?? []).flatMap((ask) => ask.ids));
+  const replaced = new Set(
+    (old.asks ?? []).filter((ask) => ask.ids.some((id) => askedAgain.has(id))).map((ask) => ask.step),
+  );
+  const asks = [
+    ...(now.asks ?? []),
+    ...(old.asks ?? []).filter((ask) => !known.has(ask.id) && !replaced.has(ask.step)),
+  ];
   const links = Object.entries({ shareId, requests, offers, told, asks: asks.length > 0 ? asks : undefined });
   return { ...old, ...Object.fromEntries(links.filter(([, value]) => value !== undefined)) };
 }
