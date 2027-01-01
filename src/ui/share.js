@@ -2,9 +2,11 @@
 
 import { addDays, formatDate } from "../dates.js";
 import { askLink, calendarLink } from "../links.js";
+import { crunchReport } from "../load.js";
 import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
 import { drawQr } from "./qr.js";
+import { readMine, saveMine } from "./student-memory.js";
 
 /** @typedef {import("../types.js").App} App */
 
@@ -83,7 +85,14 @@ export function setUpTours(/** @type {App} */ app) {
   $("#try-student").onclick = () =>
     openIn(async () => {
       const found = await app.prepareShare();
-      return found ? calendarLink(thisPage(), app.school, found.offers, found.moves) : null;
+      if (!found) return null;
+      const { shareId = "", courses } = app.school;
+      // This made-up student is overloaded on the first day there are changes for.
+      const student = crunchReport(app.school).studentsByDay.get(found.offers[0]?.date)?.[0] ?? "";
+      const classes = Object.keys(courses).filter((course) => courses[course].includes(student));
+      const mine = readMine(shareId);
+      if (mine.classes.length === 0) saveMine(shareId, { ...mine, classes });
+      return calendarLink(thisPage(), app.school, found.offers, found.moves);
     });
   // A real question about the first step of the plan, so the answer can be pasted back.
   $("#try-teacher").onclick = () =>

@@ -135,7 +135,7 @@ try {
       return tab;
     };
     const student = await open("#try-student");
-    await student.waitForSelector(".class-picker");
+    await student.waitForSelector("#ask-2027-02-11"); // its classes are picked already
     const teacher = await open("#try-teacher");
     await teacher.click("#reply-yes");
     await teacher.click("#copy-answer");
@@ -503,6 +503,7 @@ try {
       ["2027-02-11", "2027-03-11"],
     );
     assert.deepEqual(courses.Everyone, ["S1", "S2"]);
+    assert.match(await page.locator("#month").innerText(), /March/); // what was added is on the page
   });
 
   await check("a backup brings a whole school back", async (page) => {
@@ -635,11 +636,13 @@ try {
         settings: { limit: 4, points: { quiz: 1, project: 2, test: 3 } },
       };
       const day = { day: "2027-02-01", today: "2027-01-20", skip: [] };
-      const failed = await runInBackground("planDay", /** @type {any} */ (null), day).catch(() => "failed");
-      return [failed, await runInBackground("planDay", /** @type {any} */ (school), day)];
+      const run = (from) => runInBackground("planDay", from, day).catch((error) => error.message);
+      const failed = await run(null);
+      const replaced = run(school);
+      return [failed.length > 0, await run(school), await replaced];
     });
-    assert.deepEqual(answers, ["failed", { steps: [] }]);
-    assert.equal(workers, 1); // the same worker did both
+    assert.deepEqual(answers, [true, { steps: [] }, "A newer job took its place."]);
+    assert.equal(workers, 2); // the second job was stopped with its worker
   });
 
   await check("the rule can count one day at a time", async (page) => {

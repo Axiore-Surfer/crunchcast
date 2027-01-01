@@ -1,7 +1,7 @@
 // Starts CrunchCast: opens the saved school or the sample, and connects the buttons.
 
 import { createApp } from "./app.js";
-import { addMonths } from "./dates.js";
+import { addMonths, monthOf } from "./dates.js";
 import { exportWork } from "./importer.js";
 import { readCalendar, readLinks } from "./links.js";
 import { addSampleVotes, readSample } from "./sample.js";
@@ -64,7 +64,10 @@ function useLoaded(/** @type {School & { skipped: string[] }} */ loaded) {
 function addLoaded(
   /** @type {ReturnType<typeof import("./importer.js").addToSchool>} */ { school, added, moved, repeats, dropped },
 ) {
+  const old = new Set(app.school.work.map(({ id }) => id));
+  const fresh = school.work.filter(({ id, date }) => !old.has(id) && date >= app.today).map(({ date }) => date);
   app.openSchool(school);
+  if (fresh.length > 0) app.showMonth(monthOf(fresh.sort()[0])); // what was added is what they want to see
   tell(
     [
       `Added ${plural(added, "deadline")}.`,
