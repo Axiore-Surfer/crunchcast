@@ -112,17 +112,22 @@ export function drawDraftResult(/** @type {App} */ app) {
     .filter(
       (option) => option.change < chosen.change || (option.change === chosen.change && option.piled < chosen.piled),
     )
-    .filter(
-      (option) =>
-        newlyOverWeek(
-          app.school,
-          items.map((item) => ({ ...item, date: option.date })),
-        ) === 0,
-    )
-    .slice(0, SUGGESTIONS)
+    .filter((option) => option.heavy === 0)
     .map((option) => ({
       ...option,
+      over: newlyOverWeek(
+        app.school,
+        items.map((item) => ({ ...item, date: option.date })),
+      ),
+    }))
+    .filter(({ over }) => over <= tooMany) // often every week is full for somebody
+    .sort((a, b) => a.change - b.change || a.over - b.over)
+    .slice(0, SUGGESTIONS)
+    .map(({ over, ...option }) => ({
+      ...option,
       text: option.change === 0 ? "no new overloaded days" : `${plural(option.change, "new overloaded day")}`,
+      warning:
+        over > 0 ? `${plural(over, "student")} would go over ${app.school.settings.weekLimit} a week` : undefined,
     }));
   target.replaceChildren(
     h(

@@ -1,6 +1,6 @@
 // The list behind the Students tab.
 
-import { crunchReport } from "./load.js";
+import { crunchReport, EVERYONE } from "./load.js";
 
 /** @typedef {{ student: string, classes: string[], overloaded: number }} Entry */
 
@@ -12,7 +12,7 @@ export function listStudents(/** @type {import("./types.js").School} */ school) 
   for (const [course, students] of Object.entries(school.courses)) {
     for (const student of students) {
       if (!classes.has(student)) classes.set(student, []);
-      classes.get(student).push(course);
+      if (course !== EVERYONE) classes.get(student).push(course); // that one only holds work for the whole school
     }
   }
   return [...classes].map(([student, courses]) => ({
