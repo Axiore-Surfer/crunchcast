@@ -421,7 +421,8 @@ export function keepLinks(old, now) {
 
 // A corrected spreadsheet gives every test a new id. This finds the same tests again by title,
 // class and date, so their links go on working. Returns { school, lost }, where lost counts
-// asks whose test is gone. A school with other classes is a different school, and starts fresh.
+// asks whose test is gone. A school with other classes is a different school, and starts fresh. So is
+// any school after the sample, because nobody should get its made-up votes.
 /**
  * @param {School} old
  * @param {School} next
@@ -429,7 +430,7 @@ export function keepLinks(old, now) {
  */
 export function carryLinks(old, next) {
   const classes = Object.keys(next.courses);
-  if (!old || classes.filter((name) => Object.hasOwn(old.courses, name)).length < classes.length / 2)
+  if (!old || old.isSample || classes.filter((name) => Object.hasOwn(old.courses, name)).length < classes.length / 2)
     return { school: next, lost: 0 };
   const keyOf = (/** @type {import("./types.js").Work} */ item) => JSON.stringify([item.title, item.course, item.date]);
   const fresh = new Map(next.work.map((item) => [keyOf(item), item.id]));

@@ -233,3 +233,11 @@ test("a message that was here already is counted as that", () => {
   app.receive(request("new2"));
   assert.equal(said.at(-1), "Request added.");
 });
+
+test("a school of your own never gets the sample's made-up votes, even with the same class names", () => {
+  const { app } = start();
+  assert.ok((app.school.requests ?? []).length > 0);
+  const { courses, settings } = app.school;
+  app.replaceSchool({ courses, settings, work: [], closedDays: [] });
+  assert.deepEqual([app.school.requests ?? [], app.school.offers ?? [], app.school.shareId], [[], [], undefined]);
+});
