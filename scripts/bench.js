@@ -1,0 +1,111 @@
+// Checks the numbers in the README about how good and how fast plans are: npm run bench
+// The schools are made up at random, but the same ones every time. It takes a minute or two.
+
+import { addDays, isWeekend } from "../src/dates.js";
+import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
+import { planMonth } from "../src/plan.js";
+import { applyStep, nearbyDates } from "../src/suggest.js";
+import { weekChange } from "../src/weeks.js";
+
+/** @typedef {import("../src/types.js").School} School */
+/** @typedef {import("../src/types.js").Step} Step */
+
+const TODAY = "2027-01-20";
+const MONTH = "2027-02";
+const CLOSED = "2027-02-15";
+const MOST_MOVES = 7;
+const TYPES = /** @type {const} */ (["quiz", "project", "test"]);
+
+let last = 3;
+const random = (/** @type {number} */ below) => (last = (last * 16807) % 2147483647) % below;
+/** @template T @param {readonly T[]} list */
+const oneOf = (list) => list[random(list.length)];
+
+const daysOf = (/** @type {string} */ first, /** @type {number} */ count) =>
+  Array.from({ length: count }, (_, index) => addDays(first, index)).filter((day) => !isWeekend(day) && day !== CLOSED);
+const totalOf = (/** @type {School} */ school) => crunchReport(school).total;
+const after = (/** @type {School} */ school, /** @type {Step[]} */ steps) => totalOf(steps.reduce(applyStep, school));
+
+// Every student takes one section of each subject.
+/**
+ * @param {number} students
+ * @param {number} tests
+ * @param {number} sections
+ * @param {string[]} days
+ * @returns {School}
+ */
+function makeSchool(students, tests, sections, days) {
+  /** @type {Record<string, string[]>} */
+  const courses = {};
+  for (let student = 0; student < students; student++) {
+    for (const subject of ["Math", "English", "Science", "History", "Art", "Gym", "Spanish"]) {
+      const name = `${subject} ${6 + (student % 3)}${String.fromCharCode(65 + random(sections))}`;
+      (courses[name] ??= []).push(`S${student}`);
+    }
+  }
+  const work = Array.from({ length: tests }, (_, index) => ({
+    id: `w${index}`,
+    title: `T${index}`,
+    course: oneOf(Object.keys(courses)),
+    type: oneOf(TYPES),
+    date: oneOf(days),
+  }));
+  return { courses, work, closedDays: [CLOSED], settings: DEFAULT_SETTINGS };
+}
+
+// A much slower search to compare with: thousands of random changes, and at first it keeps some
+// that make things worse, so it doesn't get stuck.
+function slowSearch(/** @type {School} */ school) {
+  const groups = groupWork(school.work, school.courses)
+    .map((items) => ({
+      ids: items.map(({ id }) => id),
+      from: items[0].date,
+      dates: nearbyDates(school, items[0].date, TODAY),
+    }))
+    .filter(({ dates }) => dates.length > 1);
+  let fewest = totalOf(school);
+  for (let run = 0; run < 3; run++) {
+    /** @type {Map<number, string>} */
+    let plan = new Map();
+    let left = totalOf(school);
+    for (let tries = 4000; tries > 0; tries--) {
+      const next = new Map(plan);
+      const index = random(groups.length);
+      if (next.has(index) && random(2)) next.delete(index);
+      else {
+        if (!next.has(index) && next.size >= MOST_MOVES) next.delete(oneOf([...next.keys()]));
+        next.set(index, oneOf(groups[index].dates));
+      }
+      const step = [...next].map(([number, to]) => ({ ...groups[number], to })).filter(({ from, to }) => from !== to);
+      if (weekChange(school, step) > 0) continue;
+      const total = after(school, [step]);
+      if (total > left && random(1e6) / 1e6 > Math.exp((left - total) / (tries / 2000 + 0.05))) continue;
+      [plan, left] = [next, total];
+      fewest = Math.min(fewest, left);
+    }
+  }
+  return fewest;
+}
+
+const february = daysOf("2027-02-01", 28);
+let [now, planned, slow] = [0, 0, 0];
+for (let count = 0; count < 40; count++) {
+  const school = makeSchool(20 + random(20), 12 + random(10), 1, february);
+  const left = after(school, planMonth(school, { month: MONTH, today: TODAY }).steps);
+  now += totalOf(school);
+  planned += left;
+  slow += Math.min(left, slowSearch(school));
+}
+console.log(`40 small schools: ${now} overloaded days. Plans leave ${planned}. The slow search leaves ${slow}.`);
+
+const spread = daysOf("2027-01-25", 84); // about a term
+for (const [name, tests, days] of /** @type {const} */ ([
+  ["900 tests over 12 weeks", 900, spread],
+  ["900 tests in one month", 900, february],
+])) {
+  const school = makeSchool(1500, tests, 20, days);
+  const start = performance.now();
+  const { steps } = planMonth(school, { month: MONTH, today: TODAY });
+  const seconds = ((performance.now() - start) / 1000).toFixed(1);
+  console.log(`1,500 students, ${name}: planned in ${seconds} s, ${totalOf(school)} to ${after(school, steps)}.`);
+}
