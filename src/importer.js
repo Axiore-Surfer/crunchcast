@@ -113,11 +113,13 @@ function readHeadings(headerRow, row, fields) {
     : { headerRow, section, columns };
 }
 
-// "Math 8" in section "A" is "Math 8 A". Some lists repeat the section in the name already.
+// "Math 8" in section "A" is "Math 8 A", and "Biology" in period 6 is "Biology (6)", because
+// "Biology 6" could be another grade. Some lists repeat the section in the name already.
 function courseIn(cells, { columns, section }) {
   const course = cells[columns.course] ?? "";
   const extra = cells[section] ?? "";
-  return course && extra && !nameKey(course).endsWith(nameKey(extra)) ? `${course} ${extra}` : course;
+  if (!course || !extra || nameKey(course).endsWith(nameKey(extra))) return course;
+  return /^[a-z]$/i.test(extra) ? `${course} ${extra}` : `${course} (${extra})`;
 }
 
 // Looks for known headings. Without any headings, it assumes the columns are in our order.
@@ -173,6 +175,8 @@ function splitStudents(text) {
 function nameKey(name) {
   return name
     .toLowerCase()
+    .replace(/[()]/g, " ") // "Math 7 (1)" and "Math 7 1" are the same class
+    .trim()
     .replace(/(?<=\d)[\s-]+(?=\d)/g, "-") // 1-12 and 11-2 are different, so keep that dash
     .replace(/[\s-]+(?!\d)|(?<!\d)[\s-]+/g, "");
 }
@@ -192,6 +196,7 @@ export function sectionsOf(name, courses) {
 }
 
 export const ALL_SECTIONS = "all sections"; // what the person can choose for a name like "Math 7"
+export const SKIP = "(skip)"; // or for rows they want left out
 
 // The courses that need their section or period in the name, because they have more than one.
 // If a student is in two of them, a period is only the time a class meets, so none do.
@@ -301,7 +306,7 @@ export function findType(text) {
 
 // Options, all optional:
 //   order  "day" or "month", needed when dateOrder says "unclear"
-//   types  what the person chose for words we don't know, such as { homework: "quiz" }
+//   types  what the person chose for words we don't know, such as { homework: "quiz" }, or SKIP
 //   classes  what the person chose for class names we don't know, such as { biology: "Bio" }
 //   now    today's date, used when a date has no year
 export function importWork(
@@ -315,6 +320,7 @@ export function importWork(
   const work = [];
   const unknownTypes = new Set();
   const unknownClasses = new Set();
+  const unanswered = new Set(); // types no title explains, and nobody chose yet
   const seen = new Set();
 
   for (const { row, cells } of dataRows(rows, layout)) {
@@ -322,16 +328,24 @@ export function importWork(
     const title = cell("title");
     const className = courseIn(cells, layout).toLowerCase();
     const known = findClasses(cells, layout, courseNames);
-    const chosen = Object.hasOwn(classes, className) ? classes[className] : null;
+    const answer = Object.hasOwn(classes, className) ? classes[className] : null;
+    const chosen = answer === SKIP ? null : answer;
     const picked = chosen === ALL_SECTIONS ? sectionsOf(className, Object.keys(courses)) : [chosen].filter(Boolean);
     const found = known.length > 0 ? known : picked;
     if (className && known.length === 0) unknownClasses.add(className);
+    // The type column comes first, then what the person chose for it, and then the title, which
+    // often says it too: "Ratios test".
     const typeName = cell("type").toLowerCase();
-    // With no type given, the title often says it: "Ratios test".
-    const type = findType(typeName || title) ?? (Object.hasOwn(types, typeName) ? types[typeName] : null);
+    const choice = Object.hasOwn(types, typeName) ? types[typeName] : null;
+    const byTitle = findType(title);
+    const type = findType(typeName) ?? (choice === SKIP ? null : (choice ?? byTitle));
     const dateText = cleanDate(cell("date"));
     const date = readDate(dateText, order, now);
-    if (!findType(typeName || title) && title) unknownTypes.add(typeName); // "" when the cell is blank
+    // "" when the cell is blank. Then only titles that don't say it either need an answer.
+    if (title && !findType(typeName) && (typeName || !byTitle)) {
+      unknownTypes.add(typeName);
+      if (!choice && !byTitle) unanswered.add(typeName);
+    }
 
     let problem = "";
     if (!title) problem = "needs a title.";
@@ -363,7 +377,16 @@ export function importWork(
       });
     });
   }
-  return { work, problems, unknownTypes: [...unknownTypes], unknownClasses: [...unknownClasses] };
+  return {
+    work,
+    problems,
+    unknownTypes: [...unknownTypes],
+    unknownClasses: [...unknownClasses],
+    unanswered: {
+      types: [...unanswered],
+      classes: [...unknownClasses].filter((name) => !(Object.hasOwn(classes, name) && classes[name])),
+    },
+  };
 }
 
 // Puts new dates, and new class lists if there are any, into a school that is already loaded.

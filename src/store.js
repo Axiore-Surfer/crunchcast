@@ -53,6 +53,7 @@ export function repair(saved) {
       ),
     },
   };
+  const isDue = (due) => Array.isArray(due) && isDate(due[0]) && isText(due[1]) && isCount(due[2]);
   if (saved.asks) {
     school.asks = keep(
       saved.asks,
@@ -63,7 +64,11 @@ export function repair(saved) {
         Array.isArray(ask.replyDates) &&
         Array.isArray(ask.dates) &&
         [ask.from, ask.to, ...ask.replyDates, ...ask.dates].every(isDate) &&
-        [ask.helped, ask.hurt].every(isCount) &&
+        [ask.helped, ask.hurt, ask.wanted ?? 0, ask.picked ?? 0].every(isCount) &&
+        (ask.swap === null || isText(ask.swap ?? "")) &&
+        (ask.type === undefined || types.includes(ask.type)) &&
+        Array.isArray(ask.near ?? []) &&
+        (ask.near ?? []).every(isDue) &&
         [null, "yes", "no", "days"].includes(ask.reply),
     );
   }
@@ -78,10 +83,15 @@ export function repair(saved) {
   if (saved.offers)
     school.offers = keep(
       saved.offers,
-      (offer) => isText(offer.id) && isDate(offer.date) && Array.isArray(offer.step) && offer.step.every(isMove),
+      (offer) =>
+        isText(offer.id) &&
+        isDate(offer.date) &&
+        Array.isArray(offer.step) &&
+        offer.step.length > 0 &&
+        offer.step.every(isMove),
     );
   if (saved.skipped) school.skipped = keep(saved.skipped, isText);
-  if (saved.told && typeof saved.told !== "object") delete school.told;
+  if (saved.told && !(typeof saved.told === "object" && Object.values(saved.told).every(isDate))) delete school.told;
   return { school, lost };
 }
 

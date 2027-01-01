@@ -70,6 +70,36 @@ test("one damaged piece is left out, and the rest of the school still opens", ()
   assert.equal(repair({ work: [] }), null);
 });
 
+test("a question with a broken part is left out, because it would stop the page", () => {
+  const ask = {
+    id: "a",
+    step: "s",
+    ids: ["1"],
+    title: "Cells",
+    classes: "Bio",
+    from: "2027-02-11",
+    to: "2027-02-12",
+    helped: 1,
+    hurt: 0,
+    swap: null,
+    dates: [],
+    replyDates: [],
+    reply: null,
+    near: [["2027-02-11", "Ratios", 9]],
+  };
+  const base = school("A");
+  assert.equal(repair({ ...base, asks: [ask] })?.school.asks.length, 1);
+  for (const broken of [
+    { near: [["soon", "Ratios", 9]] },
+    { near: "x" },
+    { near: [null] },
+    { swap: 5 },
+    { type: "party" },
+    { picked: -1 },
+  ])
+    assert.equal(repair({ ...base, asks: [{ ...ask, ...broken }] })?.school.asks.length, 0);
+});
+
 test("an unreadable save is kept to the side before the sample replaces it", () => {
   const saved = { "crunchcast-school-v1": "{broken" };
   fakeStorage(saved);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SETTINGS, withEveryone } from "../src/load.js";
+import { classNames, DEFAULT_SETTINGS, groupWork, withEveryone, withoutSection } from "../src/load.js";
 import { decodeFile, parseTable, toCsv } from "../src/csv.js";
 import {
   addToSchool,
@@ -13,6 +13,7 @@ import {
   importClassLists,
   importWork,
   sectionsOf,
+  SKIP,
   unstackClasses,
   WORK_FIELDS,
 } from "../src/importer.js";
@@ -420,7 +421,7 @@ const load = (text) => {
 
 test("a period column splits a course, unless it is only when the class meets", () => {
   const split = load("ID,Course,Period\nS1,Math 7,1\nS2,Math 7,2\nS3,Art,4");
-  assert.deepEqual(split, { "Math 7 1": ["S1"], "Math 7 2": ["S2"], Art: ["S3"] });
+  assert.deepEqual(split, { "Math 7 (1)": ["S1"], "Math 7 (2)": ["S2"], Art: ["S3"] });
   assert.deepEqual(load("ID,Course,Period\nS1,Math 7A,1\nS2,Math 7B,2"), { "Math 7A": ["S1"], "Math 7B": ["S2"] });
   // S1 is in Math twice, so the periods are only times.
   assert.deepEqual(load("ID,Course,Period\nS1,Math,1\nS1,Math,3\nS2,Math,1"), { Math: ["S1", "S2"] });
@@ -433,10 +434,10 @@ test("a test can name its period, every section, or a course without sections", 
   );
   const read = (classes) => importWork(rows, guessLayout(rows, WORK_FIELDS), found, { now: NOW, classes });
   const classesOf = (result, title) => result.work.filter((item) => item.title === title).map((item) => item.course);
-  assert.deepEqual(classesOf(read({}), "A"), ["Math 7 2"]);
-  for (const title of ["B", "C"]) assert.deepEqual(classesOf(read({}), title), ["Math 7 1", "Math 7 2"]);
+  assert.deepEqual(classesOf(read({}), "A"), ["Math 7 (2)"]);
+  for (const title of ["B", "C"]) assert.deepEqual(classesOf(read({}), title), ["Math 7 (1)", "Math 7 (2)"]);
   assert.deepEqual(read({}).unknownClasses, ["math 7"]); // asked about, never guessed
-  assert.deepEqual(classesOf(read({ "math 7": ALL_SECTIONS }), "D"), ["Math 7 1", "Math 7 2"]);
+  assert.deepEqual(classesOf(read({ "math 7": ALL_SECTIONS }), "D"), ["Math 7 (1)", "Math 7 (2)"]);
   assert.deepEqual(sectionsOf("Math 7", ["Math 7 - Jones", "Math 70", "Math 7B"]), ["Math 7 - Jones", "Math 7B"]);
 });
 
@@ -465,4 +466,32 @@ test("a test that got a new date is moved, not added twice", () => {
     ],
   );
   assert.equal(addToSchool(old, loaded, "new").added, 2);
+});
+
+test("sections from a period column move together", () => {
+  const courses = load("ID,Course,Period\nS1,Biology,2\nS2,Biology,6\nS3,Biology,Red 1");
+  assert.deepEqual(Object.keys(courses), ["Biology (2)", "Biology (6)", "Biology (Red 1)"]);
+  const rows = parseTable("Title,Course,Period,Type,Date\nCells,Biology,all,test,2027-02-11");
+  const { work } = importWork(rows, guessLayout(rows, WORK_FIELDS), courses, { now: NOW });
+  assert.equal(groupWork(work, courses).length, 1);
+  assert.equal(classNames(work), "Biology (2), (6), (Red 1)");
+  assert.equal(withoutSection("Math (Honors)"), "Math (Honors)"); // another course, not a section
+});
+
+test("the type column beats the title, and a choice beats the title too", () => {
+  const rows = parseTable(
+    "Title,Class,Type,Date\nUnit 3 Test,Bio,Summative,2027-02-11\nTest corrections,Bio,Homework,2027-02-12\nPage 9,Bio,Homework,2027-02-16",
+  );
+  const layout = guessLayout(rows, WORK_FIELDS);
+  const read = (types) => importWork(rows, layout, { Bio: ["A1"] }, { now: NOW, types });
+  const first = read({});
+  assert.deepEqual(first.unknownTypes, ["summative", "homework"]);
+  assert.deepEqual(first.unanswered.types, ["homework"]); // "Page 9" doesn't say what it is
+  assert.equal(first.work[0].type, "test");
+  assert.deepEqual(
+    read({ homework: "quiz" }).work.map(({ type }) => type),
+    ["test", "quiz", "quiz"],
+  );
+  const skipped = read({ homework: SKIP });
+  assert.deepEqual([skipped.work.length, skipped.unanswered.types.length], [1, 0]);
 });
