@@ -34,6 +34,14 @@ function toBytes(/** @type {string} */ letters) {
 const pack = (/** @type {unknown} */ value) => toLetters(new TextEncoder().encode(JSON.stringify(value)));
 const unpack = (/** @type {string} */ letters) => JSON.parse(new TextDecoder().decode(toBytes(letters)));
 
+// A link only takes texts up to a certain length, so long lists of classes are cut short.
+const MOST_LETTERS = 180;
+function shorten(/** @type {string} */ text) {
+  if (text.length <= MOST_LETTERS) return text;
+  const start = text.slice(0, MOST_LETTERS);
+  return start.includes(", ") ? `${start.slice(0, start.lastIndexOf(", "))}, and more` : `${start}…`;
+}
+
 // The question as { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted, picked, near }.
 // It is stored as a plain list to keep the link and its QR code small.
 /**
@@ -44,18 +52,18 @@ export function askLink(page, ask) {
   const { id, title, classes, from, to, helped, hurt, swap, dates, together, wanted = 0, picked = 0, near = [] } = ask;
   return `${page}#ask=${pack([
     id,
-    title,
-    classes,
+    shorten(title),
+    shorten(classes),
     from,
     to,
     roughly(helped),
     roughly(hurt),
-    swap ?? "",
+    shorten(swap ?? ""),
     dates,
     together ? 1 : 0,
     roughly(wanted),
     roughly(picked),
-    near.map(([date, name, count]) => [date, name, roughly(count)]),
+    near.map(([date, name, count]) => [date, shorten(name), roughly(count)]),
   ])}`;
 }
 
@@ -72,9 +80,9 @@ export function answerLink(page, { id, reply, dates = [], meets = [] }) {
  * @param {string} page
  * @param {import("./types.js").Request & { share: string }} request
  */
-export function requestLink(page, { id, share, date, pick = "", harms = [], own = null }) {
+export function requestLink(page, { id, share, date, pick = "", harms = [], own = null, later = false }) {
   const idea = own ? [own.title, own.course, own.from, own.to] : [];
-  return `${page}#request=${pack([id, share, date, pick, harms, idea])}`;
+  return `${page}#request=${pack([id, share, date, pick, harms, idea, later ? 1 : 0])}`;
 }
 
 // 0 stays 0, and 1 to 4 become 1, which is shown as "a few".
@@ -90,7 +98,7 @@ export function describeCount(/** @type {number} */ count) {
 // Finds every ask, answer and request in a text: a link, or whole messages pasted together.
 // Anyone can write a link, so everything in it is checked. Anything that is off is left out.
 export function readLinks(/** @type {string} */ text) {
-  return [...text.matchAll(/#(ask|answer|request)=([\w-]{1,3000})/g)]
+  return [...text.matchAll(/#(ask|answer|request)=([\w-]{1,9000})/g)]
     .map(([, type, packed]) => readMessage(type, packed))
     .filter((message) => message !== null);
 }
@@ -111,7 +119,7 @@ const READERS = {
     const valid = isText(id) && REPLIES.includes(reply) && areDates(dates) && areWeekdays(meets);
     return valid ? { type: "answer", id, reply, dates, meets } : null;
   },
-  request([id, share, date, pick = "", harms = [], idea = []]) {
+  request([id, share, date, pick = "", harms = [], idea = [], later = 0]) {
     const valid =
       [id, share, pick].every(isText) &&
       areDates([date]) &&
@@ -121,7 +129,7 @@ const READERS = {
       Array.isArray(idea);
     const [title, course, from, to] = idea;
     const own = isText(title) && isText(course) && areDates([from, to]) ? { title, course, from, to } : null;
-    return valid ? { type: "request", id, share, date, pick, harms, own } : null;
+    return valid ? { type: "request", id, share, date, pick, harms, own, later: later === 1 } : null;
   },
   ask([id, title, classes, from, to, helped, hurt, swap, dates, together = 0, wanted = 0, picked = 0, near = []]) {
     const valid =
@@ -182,7 +190,7 @@ async function zip(bytes, Stream) {
 
 // Each test becomes [title, type, days after the first date, ...class numbers], and each offer
 // [id, its day, [[test number, new day], ...], students it helps, students who picked it, 1 if a
-// student thought of it]. After those come the moves students may suggest, one list for each test:
+// student thought of it or 2 if its teachers are being asked]. After those come the moves students may suggest, one list for each test:
 // [days later, students it helps, students it hurts, days later, ...], and the classes that don't
 // meet every day, as [class number, ...weekdays]. Class lists are left out.
 /**
@@ -201,7 +209,7 @@ export async function calendarLink(page, school, offers = [], open = []) {
   const tests = groupWork(work, courses);
   const dayOf = (/** @type {string} */ date) => daysBetween(first, date);
   const rows = tests.map(([item, ...others]) => [
-    item.title,
+    shorten(item.title),
     TYPES.indexOf(item.type),
     dayOf(item.date),
     ...[item, ...others].map(({ course }) => classes.indexOf(course)),
@@ -216,13 +224,13 @@ export async function calendarLink(page, school, offers = [], open = []) {
     rows,
     closedDays,
     [limit, countDayBefore ? 1 : 0, ...TYPES.map((type) => points[type]), weekLimit],
-    offers.map(({ id, date, step, helped = 0, picks = 0, own }) => [
+    offers.map(({ id, date, step, helped = 0, picks = 0, own, asked }) => [
       id,
       dayOf(date),
       step.map((move) => [numberOf(move), dayOf(move.to)]),
       roughly(helped),
       roughly(picks),
-      own ? 1 : 0,
+      asked ? 2 : own ? 1 : 0,
     ]),
     isSample ? 1 : 0,
     tests.map(([item]) =>
@@ -297,6 +305,7 @@ export async function readCalendar(/** @type {string} */ text) {
         helped,
         picks,
         own: own === 1,
+        asked: own === 2,
       })),
       ideas: open.flatMap((list, test) =>
         list.flatMap((later, index) =>

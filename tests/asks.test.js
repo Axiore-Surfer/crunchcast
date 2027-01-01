@@ -277,3 +277,19 @@ test("people are told only about tests that moved since last time", () => {
     ["Art"],
   );
 });
+
+test("a link opens however long the names in it are", () => {
+  const classes = Array.from({ length: 15 }, (_, index) => `AP United States History (Period ${index}, Room 200)`).join(
+    ", ",
+  );
+  const link = askLink(PAGE, {
+    ...ask,
+    classes,
+    swap: classes,
+    title: "x".repeat(400),
+    near: Array.from({ length: 8 }, () => ["2027-02-11", classes, 9]),
+  });
+  const read = readOne(link);
+  assert.ok(read);
+  assert.match(read.classes, /^AP United States History .*, and more$/);
+});

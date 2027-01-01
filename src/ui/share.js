@@ -1,5 +1,6 @@
 // The "Share with students" window.
 
+import { addDays, formatDate } from "../dates.js";
 import { calendarLink } from "../links.js";
 import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
@@ -8,6 +9,18 @@ import { drawQr } from "./qr.js";
 /** @typedef {import("../types.js").App} App */
 
 const MOST_IN_A_QR_CODE = 1800; // letters. More than this and a phone can't scan it from a screen
+
+// A big school's calendar doesn't fit in a QR code, but its next few weeks may.
+async function shortLink(/** @type {App} */ app, /** @type {string} */ full) {
+  if (full.length <= MOST_IN_A_QR_CODE) return null;
+  for (const days of [28, 21, 14, 7]) {
+    const last = addDays(app.today, days);
+    const work = app.school.work.filter((item) => item.date >= app.today && item.date <= last);
+    const link = await calendarLink(thisPage(), { ...app.school, work });
+    if (work.length > 0 && link.length <= MOST_IN_A_QR_CODE) return { link, last };
+  }
+  return null;
+}
 
 async function openShare(/** @type {App} */ app) {
   const found = await app.prepareShare();
@@ -28,10 +41,22 @@ async function openShare(/** @type {App} */ app) {
     app.markTold();
   };
   $("#share-local").hidden = !["localhost", "127.0.0.1", ""].includes(location.hostname);
+  const small = await shortLink(app, link);
   $("#share-qr").replaceChildren(
     link.length <= MOST_IN_A_QR_CODE
       ? drawQr(link, "QR code that opens the calendar for students")
-      : h("p", { class: "soft" }, "This calendar is too big for a QR code, so send the link."),
+      : small
+        ? h(
+            "div",
+            {},
+            drawQr(small.link, "QR code that opens the calendar for students"),
+            h(
+              "p",
+              { class: "soft" },
+              `The whole calendar is too big for a QR code, so this one only goes up to ${formatDate(small.last)}. The link has everything.`,
+            ),
+          )
+        : h("p", { class: "soft" }, "This calendar is too big for a QR code, so send the link."),
   );
   $("#share-dialog").showModal();
 }
