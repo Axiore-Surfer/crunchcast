@@ -157,3 +157,16 @@ test("the app still works when the browser blocks storage", () => {
   assert.equal(warnings, 1); // once is enough
   assert.equal(store.school.work[0].title, "A");
 });
+
+test("undo brings old lesson days back, but never drops the ones a teacher sent", () => {
+  fakeStorage();
+  const store = createStore(() => {});
+  store.change(school("A"));
+  store.change({ ...store.school, meets: { Math: [1, 3] } });
+  store.undo();
+  assert.equal(store.school.meets, undefined);
+  store.change({ ...store.school, closedDays: ["2027-02-15"] });
+  store.keep({ ...store.school, meets: { Math: [2, 4] } }); // came with an answer
+  store.undo();
+  assert.deepEqual([store.school.closedDays, store.school.meets], [[], { Math: [2, 4] }]);
+});

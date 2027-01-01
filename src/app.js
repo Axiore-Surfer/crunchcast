@@ -107,9 +107,9 @@ export function createApp(store, page) {
     },
 
     // ---- Saving changes ----
-    changeSettings(/** @type {Settings} */ settings) {
+    changeSettings(/** @type {Settings} */ settings, rotation = app.school.rotation) {
       app.forgetOpen();
-      store.change({ ...app.school, settings });
+      store.change({ ...app.school, settings, rotation });
     },
     changeAndTell(/** @type {School} */ nextSchool, /** @type {string} */ message) {
       const old = app.school;

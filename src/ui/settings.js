@@ -65,8 +65,7 @@ export function setUpSettings(/** @type {App} */ app) {
     showResult(app);
   };
   $("#settings-form").onsubmit = () => {
-    app.setRotation(typedRotation());
-    app.changeSettings(typedSettings());
+    app.changeSettings(typedSettings(), typedRotation());
   };
   $("#two-tests").onclick = () => {
     fillIn({ ...typedSettings(), ...TWO_TESTS });

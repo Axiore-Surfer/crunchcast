@@ -113,9 +113,7 @@ export function askingActions(app, store, page) {
 
     // On which days these classes meet. Suggestions keep to those days.
     /** @type {App["setMeetingDays"]} */
-    setMeetingDays: (courses, days, kind) => store.keep(setMeetingDays(app.school, courses, days, kind)),
-    /** @type {App["setRotation"]} */
-    setRotation: (rotation) => store.keep({ ...app.school, rotation }),
+    setMeetingDays: (courses, days, kind) => store.change(setMeetingDays(app.school, courses, days, kind)),
 
     removeRequests: (/** @type {string} */ date) => store.keep(removeRequests(app.school, date)),
 

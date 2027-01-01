@@ -126,12 +126,12 @@ function hasSameCalendar(/** @type {School} */ a, /** @type {School} */ b) {
 export function createStore(/** @type {() => void} */ onChange, onSaveFailed = () => {}) {
   // Everything but "restore" is only used once a school is open, so this is typed as if it always were.
   let school = /** @type {School} */ (/** @type {unknown} */ (null));
-  /** @type {School[]} */
+  /** @type {{ before: School, after: School }[]} */
   const past = [];
   let warned = false;
 
-  function remember(/** @type {School} */ old) {
-    past.push(old);
+  function remember(/** @type {School} */ before, /** @type {School} */ after) {
+    past.push({ before, after });
     if (past.length > UNDO_LIMIT) past.shift();
   }
 
@@ -163,7 +163,7 @@ export function createStore(/** @type {() => void} */ onChange, onSaveFailed = (
         if (text === "") return "nothing";
         const repaired = repair(JSON.parse(text));
         if (repaired) {
-          if (school && !hasSameCalendar(school, repaired.school)) remember(school); // another tab's change can be undone too
+          if (school && !hasSameCalendar(school, repaired.school)) remember(school, repaired.school); // another tab's change can be undone too
           school = repaired.school;
           return repaired.lost > 0 ? "repaired" : "ok";
         }
@@ -180,7 +180,7 @@ export function createStore(/** @type {() => void} */ onChange, onSaveFailed = (
 
     // Every change makes a new school object, so the old one is safe to keep for undo.
     change(/** @type {School} */ nextSchool) {
-      if (school) remember(school);
+      if (school) remember(school, nextSchool);
       school = nextSchool;
       save();
     },
@@ -192,9 +192,14 @@ export function createStore(/** @type {() => void} */ onChange, onSaveFailed = (
     },
 
     undo() {
-      const before = past.pop();
-      if (!before) return;
+      const last = past.pop();
+      if (!last) return;
+      const { before, after } = last;
       school = keepLinks(before, school);
+      // Lesson days can also come with a teacher's answer, and that stays. Only if this very change
+      // set them, the old ones come back.
+      if (before.meets !== after.meets) school = { ...school, meets: before.meets };
+      if (before.rotation !== after.rotation) school = { ...school, rotation: before.rotation };
       save();
     },
   };
