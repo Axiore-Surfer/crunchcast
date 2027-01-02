@@ -242,8 +242,11 @@ export function showPanel(/** @type {App} */ app) {
     draw(app);
     if (panel.hidden) firstShown([app.opener, "find-moves", "previous"])?.focus({ preventScroll: true });
     else panel.querySelector("h2")?.focus({ preventScroll: true });
-    // The month moves up, so it can be seen above the sheet.
-    if (isPhone() && (app.view.workIds || app.view.draft || app.view.day)) $(".month-bar").scrollIntoView();
+    // On a phone the month moves up, so it can be seen above the sheet. On a laptop, what a button at
+    // the top of the page opened would otherwise start near the bottom of the screen.
+    const { workIds, draft: added, day, plan, asks } = app.view;
+    const isLow = !panel.hidden && panel.getBoundingClientRect().top > innerHeight / 4;
+    if (isPhone() ? workIds || added || day : isLow && (plan || asks || added)) $(".month-bar").scrollIntoView();
   });
 }
 
