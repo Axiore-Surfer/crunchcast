@@ -98,9 +98,11 @@ function drawHighlights(/** @type {App} */ app) {
   const { voted, refused } = countVotes(app.school, app.today);
   const busy = Math.max(0, ...refused.filter(isBusyDay).map((vote) => vote.busy));
   const reason = busy > 0 ? ` It skips a date when ${plural(busy, "student")} have a game, show or trip.` : "";
-  const cost = left
-    ? `Following their votes leaves ${plural(left.following, "overloaded day")}. Ignoring them leaves ${left.ignoring}.`
-    : "See the plan that follows their votes, and what ignoring them would change.";
+  const cost = !left
+    ? "See the plan that follows their votes, and what ignoring them would change."
+    : left.following === left.ignoring
+      ? `Following their votes costs nothing. With or without them, ${plural(left.following, "overloaded day")} would be left.`
+      : `Following their votes leaves ${plural(left.following, "overloaded day")}. Ignoring them leaves ${left.ignoring}.`;
   const isEmpty = !app.school.work.some((item) => item.date.startsWith(app.view.month));
   const hasVotes = voted.length + refused.length > 0 && !isEmpty;
   const plan =
@@ -134,6 +136,7 @@ function drawHighlights(/** @type {App} */ app) {
       h("span", {}, `${alone}${votes(trade.step)}`),
     );
   const noTrade =
+    !hasVotes &&
     !trade &&
     single &&
     h(
