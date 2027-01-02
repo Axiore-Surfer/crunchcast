@@ -1,5 +1,7 @@
 // Questions to teachers, requests from students, and the shared calendar.
 
+import { stepKey } from "../effects.js";
+import { stepProblem } from "../suggest.js";
 import {
   addAnswer,
   addAsks,
@@ -16,9 +18,7 @@ import { formatDate } from "../dates.js";
 import { damagedLines, newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
 import { addOffers, addRequest, busyFor, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
-import { stepKey } from "../plan.js";
 import { repliesUrl, unreadReplies } from "../replies.js";
-import { stepProblem } from "../suggest.js";
 import { votesAbout } from "../votes.js";
 import { plural } from "../words.js";
 
@@ -48,6 +48,7 @@ function sameItems(a, b, name) {
  * @param {App} app
  * @param {Store} store
  * @param {Page} page
+ * @returns {import("../types.js").AskingActions}
  */
 export function askingActions(app, store, page) {
   return {

@@ -84,7 +84,7 @@
  * @typedef {{ steps: Step[], chosen: Set<Step>, swap: Swap | null, laterOnly: boolean, withVotes: boolean, choices: { following: PlanResult, ignoring: PlanResult } | null, planDay: string | null, picks: Map<string, number>,
  *   isTrade: boolean, counted: boolean, tradeSaves?: number, left?: number[], blocked?: { step: Step, change: number, heavy: number, overWeek: number } | null }} Plan */
 
-/** Everything the page can read and do, as app.js makes it. "ids" always name the work that is meant.
+/** What is open, and the school behind it. See app.js.
  * @typedef {{
  *   school: School, today: string, canUndo: boolean, studentCount: number, view: View, opener: string,
  *   openSchool: (school: School) => void,
@@ -103,7 +103,11 @@
  *   selectedWork: () => Work[],
  *   changeSettings: (settings: Settings, rotation?: Rotation | null) => void,
  *   changeAndTell: (next: School, message: string, warning?: string) => void,
- *   undo: () => void,
+ *   inbox: { checked: string, problem: string },
+ *   undo: () => void}} ScreenActions */
+
+/** Finding better dates. See actions/planning.js.
+ * @typedef {{
  *   showPlan: (options?: { laterOnly?: boolean, withVotes?: boolean }) => unknown,
  *   followVotes: (isOn: boolean) => void,
  *   refusedOffers: () => Vote[],
@@ -120,13 +124,15 @@
  *   togglePlanned: (step: Step) => void,
  *   chooseFirst: (count: number) => void,
  *   pickedSteps: () => Step[],
- *   applyPlan: () => void,
+ *   applyPlan: () => void}} PlanningActions */
+
+/** Asking teachers and hearing from students. See actions/asking.js.
+ * @typedef {{
  *   askTeachers: () => void,
  *   showAsks: () => void,
  *   showQr: (id: string | null) => void,
  *   copy: (text: string) => void,
  *   receive: (text: string, options?: { isQuiet?: boolean }) => void,
- *   inbox: { checked: string, problem: string },
  *   setRepliesLink: (link: string) => void,
  *   checkReplies: (options?: { isQuiet?: boolean, isBusy?: () => boolean }) => Promise<void>,
  *   acceptStep: (number: string, step: Step) => void,
@@ -134,12 +140,14 @@
  *   acceptAll: () => void,
  *   planAround: (ask: Ask) => void,
  *   removeAsk: (number: string) => void,
- *   confirmDay: (day: string, isOpen: boolean) => void,
  *   setMeetingDays: (courses: string[], days: number[], kind: "weekdays" | "letters") => void,
  *   removeRequests: (date: string) => void,
  *   setFormLink: (link: string) => void,
  *   prepareShare: () => Promise<{ offers: Offer[], moves: OpenMove[] } | void>,
- *   markTold: () => void,
+ *   markTold: () => void}} AskingActions */
+
+/** Changing tests and days. See actions/editing.js.
+ * @typedef {{
  *   dateProblem: (date: string) => string | null,
  *   move: (ids: string[], date: string) => void,
  *   sayLocked: () => void,
@@ -149,13 +157,17 @@
  *   toggleFixed: (ids: string[]) => void,
  *   editWork: (ids: string[], change: { title: string, type: WorkType }) => void,
  *   deleteWork: (ids: string[]) => void,
+ *   confirmDay: (day: string, isOpen: boolean) => void,
  *   toggleClosed: (day: string) => void,
  *   startDraft: (date?: string) => void,
  *   openedDraft: () => Draft,
  *   nameDraft: (title: string) => void,
  *   updateDraft: (change: Partial<Draft>) => void,
  *   draftWork: () => Work[],
- *   addDraft: () => void}} App */
+ *   addDraft: () => void}} EditingActions */
+
+/** Everything the page can read and do, as one object.
+ * @typedef {ScreenActions & PlanningActions & AskingActions & EditingActions} App */
 
 /** A test that is being added, for one class or more.
  * @typedef {Omit<Work, "course"> & { courses: string[] }} Draft */

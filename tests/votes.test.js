@@ -1,5 +1,8 @@
 // Student votes, the sample school's made-up voters, and the checks every move has to pass.
 
+import { applyStep, moveKey, stepKey } from "../src/effects.js";
+import { planMonth } from "../src/plan.js";
+import { canBringForward, dateProblem, planProblem, stepProblem } from "../src/suggest.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,7 +20,6 @@ import { weekdayOf } from "../src/dates.js";
 import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { holidaysBetween } from "../src/holidays.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
-import { moveKey, planMonth, stepKey } from "../src/plan.js";
 import {
   addOffers,
   addRequest,
@@ -34,7 +36,6 @@ import {
 } from "../src/requests.js";
 import { addSampleVotes, readSample, SAMPLE_TODAY } from "../src/sample.js";
 import { busyDays, countVotes, planWithVotes } from "../src/votes.js";
-import { applyStep, canBringForward, dateProblem, planProblem, stepProblem } from "../src/suggest.js";
 
 const read = (name) => readFileSync(new URL(`../data/sample/${name}.csv`, import.meta.url), "utf8");
 const plain = readSample(read("class-lists"), read("work"));

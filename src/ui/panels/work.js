@@ -1,10 +1,11 @@
 // One test: better dates for it, a trade, and ways to change it.
 
+import { tryDates } from "../../effects.js";
+import { classWithoutLesson, dayProblem, suggestDates } from "../../suggest.js";
+import { findSwap } from "../../trades.js";
 import { askedIds } from "../../asks.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
-import { findSwap } from "../../plan.js";
 import { weekChange } from "../../weeks.js";
-import { classWithoutLesson, dayProblem, suggestDates, tryDates } from "../../suggest.js";
 import { letterDays, letterName, describeDay } from "../../timetable.js";
 import { $, h, heading, dayTicks } from "../dom.js";
 import { describeChange, describeEffect, plural, whyAgainst, capital } from "../../words.js";

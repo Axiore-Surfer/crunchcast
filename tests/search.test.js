@@ -1,12 +1,13 @@
 // How good are the plans? These schools are small enough to try every possible plan, so the
 // planner's answer can be held against the perfect one.
 
+import { applyStep, rateStep } from "../src/effects.js";
+import { planMonth } from "../src/plan.js";
+import { nearbyDates } from "../src/suggest.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addDays } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
-import { planMonth } from "../src/plan.js";
-import { applyStep, nearbyDates, rateStep } from "../src/suggest.js";
 import { weekChange } from "../src/weeks.js";
 
 const TODAY = "2027-01-20";

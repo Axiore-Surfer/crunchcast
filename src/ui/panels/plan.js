@@ -1,11 +1,11 @@
 // A plan: the moves and trades to ask for, each with a tick.
 
+import { applyStep, stepKey } from "../../effects.js";
+import { MOST_TESTS, followPlan, strandedWork } from "../../plan.js";
 import { expectedSchool } from "../../asks.js";
 import { formatDate, monthOf, monthRows } from "../../dates.js";
 import { classNames, crunchReport, TWO_TESTS } from "../../load.js";
-import { followPlan, MOST_TESTS, stepKey, strandedWork } from "../../plan.js";
 import { includesChange, isBusyDay, objectionsIn } from "../../votes.js";
-import { applyStep } from "../../suggest.js";
 import { weekChange } from "../../weeks.js";
 import { h, heading } from "../dom.js";
 import { describeChange, describeEffect, plural, whoIsAffected, whyAgainst } from "../../words.js";

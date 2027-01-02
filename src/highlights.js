@@ -2,10 +2,11 @@
 // trade, which needs two. Both leave out what students are against. And the question worth asking students:
 // which of two good changes they would pick for the hardest day.
 
+import { rateStep } from "./effects.js";
+import { dayOptions, planMoves } from "./plan.js";
+import { findSwap } from "./trades.js";
 import { askedIds } from "./asks.js";
 import { crunchReport } from "./load.js";
-import { dayOptions, findSwap, planMoves } from "./plan.js";
-import { rateStep } from "./suggest.js";
 import { countVotes, planWithVotes } from "./votes.js";
 
 /** @typedef {{ date: string, students: number, tests: string[] }} Question */
@@ -44,7 +45,7 @@ function bestQuestion(school, { month, today, skip }) {
     .sort((a, b) => b[1].length - a[1].length)
     .slice(0, DAYS_TO_TRY);
   for (const [date, students] of days) {
-    const titles = dayOptions(school, date, { today, skip, count: 6, withSwap: false }).map(
+    const titles = dayOptions(school, date, { today, skip, count: 99, withSwap: false }).map(
       ({ step }) => school.work.find((item) => item.id === step[0].ids[0])?.title ?? "",
     );
     const tests = [...new Set(titles)].slice(0, 2);

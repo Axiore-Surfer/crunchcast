@@ -1,9 +1,10 @@
 // "Add a test": rates a test that isn't on the calendar yet.
 
+import { tryDates } from "../../effects.js";
+import { rankDates, shift } from "../../suggest.js";
 import { formatDate } from "../../dates.js";
 import { withoutSection } from "../../load.js";
 import { newlyOverWeek } from "../../weeks.js";
-import { rankDates, shift, tryDates } from "../../suggest.js";
 import { $, h, heading } from "../dom.js";
 import { plural } from "../../words.js";
 import { dateButtons, holidayQuestions, typeOptions } from "./parts.js";

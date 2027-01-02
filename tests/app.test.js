@@ -1,6 +1,7 @@
 // What a person can do, tested without a browser. The page is replaced by one that only
 // writes down what it was told.
 
+import { stepKey } from "../src/effects.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,7 +9,6 @@ import { createApp } from "../src/app.js";
 import { isCalledOff } from "../src/asks.js";
 import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { answerLink, requestLink } from "../src/links.js";
-import { stepKey } from "../src/plan.js";
 import { runJob } from "../src/jobs.js";
 import { crunchReport } from "../src/load.js";
 import { votesFor } from "../src/requests.js";

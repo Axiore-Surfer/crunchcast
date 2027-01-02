@@ -5,10 +5,10 @@
 //    would overload them, or because they have a game, show or trip then. If the rest of the plan
 //    takes the overload away, the change can stay. Nothing in a plan takes a game away.
 
+import { applyStep, moveKey, newlyOverloaded, pointsByStudent, stepKey } from "./effects.js";
+import { blockedMove, planMonth } from "./plan.js";
 import { allStudents, crunchReport } from "./load.js";
-import { blockedMove, moveKey, planMonth, stepKey } from "./plan.js";
 import { offeredDays, phoneOf, votesFor } from "./requests.js";
-import { applyStep, newlyOverloaded, pointsByStudent } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").School} School */

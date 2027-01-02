@@ -1,8 +1,9 @@
 // The slow sums, by name. They run in a background worker, so the page never freezes. Where workers
 // are blocked they run on the page, from this same list, so the answers are always the same.
 
+import { planDay } from "./plan.js";
+import { findSwap } from "./trades.js";
 import { findHighlights } from "./highlights.js";
-import { findSwap, planDay } from "./plan.js";
 import { pendingOffers } from "./asks.js";
 import { makeOffers, openMoves, votedOffers } from "./requests.js";
 import { planWithVotes } from "./votes.js";

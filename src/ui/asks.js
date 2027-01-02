@@ -1,11 +1,11 @@
 // The "Answers" panel: the asks you made, what teachers said, and what to do next.
 
+import { isBetter, rateStep } from "../effects.js";
 import { askSteps, isCalledOff, isOutOfDate, movedSince, stepOptions } from "../asks.js";
 import { formatDate } from "../dates.js";
 import { askLink, damagedLines, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
-import { isBetter, rateStep } from "../suggest.js";
 import { $, h, heading, mailLink } from "./dom.js";
 import { askEffect, describeEffect, plural, whoIsAffected, whyAgainst } from "../words.js";
 import { drawQr } from "./qr.js";

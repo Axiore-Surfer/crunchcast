@@ -2,13 +2,15 @@
 // The schools are made up at random, but the same ones every time. It takes about a minute
 // on four cores, because the small schools are shared out between them.
 
+import { applyStep, rateStep } from "../src/effects.js";
+import { planMonth } from "../src/plan.js";
+import { nearbyDates, suggestDates } from "../src/suggest.js";
+import { findSwap } from "../src/trades.js";
 import { availableParallelism } from "node:os";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { addDays, isWeekend } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork } from "../src/load.js";
-import { findSwap, planMonth } from "../src/plan.js";
 import { addOffers, makeOffers, requestId } from "../src/requests.js";
-import { applyStep, nearbyDates, rateStep, suggestDates } from "../src/suggest.js";
 import { planWithVotes } from "../src/votes.js";
 import { weekChange } from "../src/weeks.js";
 

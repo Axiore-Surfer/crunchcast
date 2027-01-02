@@ -1,14 +1,15 @@
 // Rules that are easy to delete by accident, tried on random schools where breaking them shows.
 
+import { rateStep } from "../src/effects.js";
+import { planMonth } from "../src/plan.js";
+import { findSwap } from "../src/trades.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeAsks } from "../src/asks.js";
 import { schoolDays } from "../src/dates.js";
 import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
-import { findSwap, planMonth } from "../src/plan.js";
 import { addOffers, addRequest, objectionsOnly, votedOffers } from "../src/requests.js";
-import { rateStep } from "../src/suggest.js";
 import { isBusyDay } from "../src/votes.js";
 import { askEffect } from "../src/words.js";
 

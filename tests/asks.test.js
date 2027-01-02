@@ -1,3 +1,4 @@
+import { rateStep } from "../src/effects.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { answerLink, askLink, describeCount, readLinks } from "../src/links.js";
@@ -18,7 +19,6 @@ import {
   stepOptions,
 } from "../src/asks.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
-import { rateStep } from "../src/suggest.js";
 
 const readOne = (text) => readLinks(text)[0] ?? null;
 const PAGE = "https://example.org/crunchcast/";

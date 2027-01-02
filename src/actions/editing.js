@@ -1,9 +1,10 @@
 // Changing the calendar by hand: moving, adding, editing and deleting work.
 
+import { moveWork } from "../effects.js";
+import { dateProblem, dayProblem } from "../suggest.js";
 import { formatDate, isRealDate, monthOf, schoolDays } from "../dates.js";
 import { holidayOn } from "../holidays.js";
 import { groupWork } from "../load.js";
-import { dateProblem, dayProblem, moveWork } from "../suggest.js";
 
 import { votesAbout } from "../votes.js";
 import { capital, whyAgainst } from "../words.js";
@@ -18,6 +19,7 @@ import { capital, whyAgainst } from "../words.js";
  * @param {App} app
  * @param {Store} store
  * @param {Page} page
+ * @returns {import("../types.js").EditingActions}
  */
 export function editingActions(app, store, page) {
   return {

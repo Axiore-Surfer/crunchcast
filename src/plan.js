@@ -1,28 +1,20 @@
 // Plans: which moves and swaps to ask for, out of everything suggest.js can try.
 
-import { addDays, daysBetween, monthOf } from "./dates.js";
-import { allStudents, crunchReport, groupWork } from "./load.js";
+import { addDays, monthOf } from "./dates.js";
 import {
   applyStep,
-  bestAlone,
-  canBringForward,
-  classWithoutLesson,
   countCrunches,
-  fitsWeek,
   isBetter,
+  moveKey,
   moveWork,
-  mustMove,
-  planProblem,
   pointsByStudent,
-  rankDates,
   rateOneDay,
-  rateMoves,
   rateStep,
-  SEARCH_DAYS,
-  shift,
   tallyOf,
-} from "./suggest.js";
-import { isUnsure } from "./holidays.js";
+} from "./effects.js";
+import { crunchReport, groupWork } from "./load.js";
+import { fitsWeek, mustMove, planProblem, rankDates, shift } from "./suggest.js";
+import { BIG, findSwap, sizeOf } from "./trades.js";
 import { weekChange } from "./weeks.js";
 
 /** @typedef {import("./types.js").Effect} Effect */
@@ -30,8 +22,7 @@ import { weekChange } from "./weeks.js";
 /** @typedef {import("./types.js").School} School */
 /** @typedef {import("./types.js").Step} Step */
 /** @typedef {import("./types.js").Tally} Tally */
-/** A trade, and the best each half could do on its own.
- * @typedef {{ step: Step, change: number, alone: number[] }} Swap */
+/** @typedef {import("./types.js").Swap} Swap */
 /** @typedef {{ items: import("./types.js").Work[], urgent: boolean, change: number, above: number, to: string, shift: number }} BestMove */
 
 // ---- Single moves ----
@@ -112,14 +103,6 @@ function bestMove(school, items, { month, today, everyone, unwanted = new Set() 
     : null;
 }
 
-// Names a move, or a whole step, to look it up in a list of changes students voted against.
-export const moveKey = (/** @type {string[]} */ ids, /** @type {string} */ to) => JSON.stringify([[...ids].sort(), to]);
-export const stepKey = (/** @type {Step} */ step) =>
-  step
-    .map(({ ids, to }) => moveKey(ids, to))
-    .sort()
-    .join();
-
 // Moves these points in everyone's totals. Returns the students it changed.
 /**
  * @param {Map<string, Tally>} everyone
@@ -155,78 +138,10 @@ export function isBetterMove(a, b, urgentFirst = true) {
   return (a.change - b.change || a.above - b.above || a.shift - b.shift) < 0;
 }
 
-// ---- Swaps ----
-
-const SWAP_STARTS = 20; // in a big school, start from the work with the most overloaded students only
-
-// Finds the best swap: two tests that trade dates, and together do more than either
-// could alone. Moving one test at a time never finds these.
-// Returns { step, change, alone: [best change for each on its own] }, or null.
-// Pass "ids" to only look at swaps for that work. Work in "skip" is left alone.
-// One half has to be in the month. The other can be just across its edge.
-/**
- * @param {School} school
- * @param {{ month: string, today: string, ids?: string[] | null, skip?: string[], unwanted?: Set<string> }} options
- * @returns {{ step: Step, change: number, alone: number[] } | null}
- */
-export function findSwap(school, { month, today, ids = null, skip = [], unwanted = new Set() }) {
-  const everyone = pointsByStudent(school);
-  const { studentsByDay } = crunchReport(school);
-  const overloaded = (/** @type {import("./types.js").Work[]} */ items) => {
-    const students = new Set(items.flatMap((item) => school.courses[item.course] ?? []));
-    return (studentsByDay.get(items[0].date) ?? []).filter((student) => students.has(student)).length;
-  };
-  const groups = groupWork(school.work, school.courses).filter(
-    (items) =>
-      items[0].date > today &&
-      !school.closedDays.includes(items[0].date) &&
-      !items.some((item) => item.fixed || skip.includes(item.id)),
-  );
-  const starts = groups
-    .filter((items) => items[0].date.startsWith(month) && (!ids || items.some((item) => ids.includes(item.id))))
-    .sort((a, b) => overloaded(b) - overloaded(a))
-    .slice(0, sizeOf(school) > WORK_FOR_RESTARTS ? SWAP_STARTS : Infinity);
-
-  const swaps = [];
-  for (const first of starts) {
-    for (const second of groups) {
-      const [a, b] = [first[0].date, second[0].date];
-      if (a === b || Math.abs(daysBetween(a, b)) > SEARCH_DAYS) continue;
-      const [sooner, later] = [a, b].sort();
-      if (!canBringForward(school, later, sooner, today)) continue; // one half always comes forward
-      if (classWithoutLesson(school, first, b) || classWithoutLesson(school, second, a)) continue;
-      if (isUnsure(school, a) || isUnsure(school, b)) continue;
-      const { change, heavy } = rateMoves(
-        school,
-        [
-          { items: first, from: a, to: b },
-          { items: second, from: b, to: a },
-        ],
-        everyone,
-      );
-      if (change < 0 && heavy === 0) swaps.push({ change, pair: [first, second] });
-    }
-  }
-  swaps.sort((a, b) => a.change - b.change);
-  for (const { change, pair } of swaps) {
-    const alone = pair.map((items) => bestAlone(school, items, today, everyone));
-    const step = pair.map((items, index) => ({
-      ids: items.map((item) => item.id),
-      from: items[0].date,
-      to: pair[1 - index][0].date,
-    }));
-    const isUnwanted = unwanted.has(stepKey(step)) || step.some((move) => unwanted.has(stepKey([move])));
-    if (!isUnwanted && weekChange(school, step) <= 0 && change < Math.min(...alone)) return { step, change, alone };
-  }
-  return null;
-}
-
 // ---- Whole plans ----
 
 export const MOST_TESTS = 7; // every test that moves means asking a teacher
 const MOST_RESTARTS = 7;
-const WORK_FOR_RESTARTS = 60000; // a bigger school gets fewer, so nobody waits long
-const sizeOf = (/** @type {School} */ school) => allStudents(school).length * school.work.length;
 
 // A plan for the month, up to seven tests. What students voted for goes in first, as long as it
 // still helps. The rest is planned around it, twice: with single moves only, and starting with
@@ -294,7 +209,7 @@ const comparePlans = (/** @type {Finished} */ a, /** @type {Finished} */ b) =>
  */
 function searchMoves(school, options, finish) {
   const first = planMoves(school, options);
-  const restarts = Math.min(MOST_RESTARTS, Math.floor(WORK_FOR_RESTARTS / sizeOf(school)));
+  const restarts = Math.min(MOST_RESTARTS, Math.floor(BIG / sizeOf(school)));
   let best = improve(school, finish(first), options, finish);
   for (const { ids, to } of first.slice(0, restarts)) {
     if (best.left === 0 && best.stranded === 0) break;

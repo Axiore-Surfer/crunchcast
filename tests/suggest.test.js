@@ -1,3 +1,7 @@
+import { applyStep, moveWork, rateStep, tryDates } from "../src/effects.js";
+import { blockedMove, isBetterMove, planDay, planMonth, planMoves } from "../src/plan.js";
+import { compareDates, planProblem, rankDates, suggestDates } from "../src/suggest.js";
+import { findSwap } from "../src/trades.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -6,19 +10,8 @@ import { CLASS_LIST_FIELDS, guessLayout, WORK_FIELDS } from "../src/layout.js";
 import { importClassLists, importWork } from "../src/importer.js";
 import { schoolDays, schoolDaysBetween } from "../src/dates.js";
 import { crunchReport, DEFAULT_SETTINGS, groupWork, TWO_TESTS } from "../src/load.js";
-import { blockedMove, findSwap, isBetterMove, planDay, planMonth, planMoves } from "../src/plan.js";
 import { findHighlights } from "../src/highlights.js";
 import { readSample, SAMPLE_TODAY } from "../src/sample.js";
-import {
-  applyStep,
-  compareDates,
-  moveWork,
-  planProblem,
-  rankDates,
-  rateStep,
-  suggestDates,
-  tryDates,
-} from "../src/suggest.js";
 
 const TODAY = "2027-01-15";
 

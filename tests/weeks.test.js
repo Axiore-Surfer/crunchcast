@@ -1,10 +1,10 @@
 // The weekly limit: no suggestion may push a student over it.
 
+import { planMonth } from "../src/plan.js";
+import { planProblem, suggestDates } from "../src/suggest.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_SETTINGS } from "../src/load.js";
-import { planMonth } from "../src/plan.js";
-import { planProblem, suggestDates } from "../src/suggest.js";
 import { newlyOverWeek, studentsOverWeek, weekChange, weekOf } from "../src/weeks.js";
 
 const TODAY = "2027-01-20";

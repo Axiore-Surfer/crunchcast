@@ -1,0 +1,344 @@
+// Works out what a change does to every student, before anybody makes it. To try a date, CrunchCast
+// lifts the work out of the calendar, puts it down on that date, and compares.
+//
+// Moving work can only change four days for a student: the old date, the new
+// date, and the day after each. Checking just those, instead of counting the
+// whole calendar again, keeps this quick for a school with 1,500 students.
+
+import { addDays } from "./dates.js";
+import { isCrunch, pointsAbove, pointsByDate, workByStudent } from "./load.js";
+
+/** @typedef {import("./types.js").DateOption} DateOption */
+/** @typedef {import("./types.js").Effect} Effect */
+/** @typedef {import("./types.js").Move} Move */
+/** @typedef {import("./types.js").School} School */
+/** @typedef {import("./types.js").Step} Step */
+/** @typedef {import("./types.js").Tally} Tally */
+/** @typedef {import("./types.js").Work} Work */
+
+// Map of student -> { points: (date -> points due), crunches: how many crunch days they have }.
+/**
+ * @param {School} school
+ * @returns {Map<string, Tally>}
+ */
+export function pointsByStudent(school) {
+  return new Map(
+    [...workByStudent(school)].map(([student, work]) => {
+      const points = pointsByDate(work, school.settings);
+      return [student, { points, crunches: countCrunches(points, school.settings) }];
+    }),
+  );
+}
+
+// Everyone in a class list has a tally, even with nothing due.
+/**
+ * @param {Map<string, Tally>} everyone
+ * @param {string} student
+ * @returns {Tally}
+ */
+export function tallyOf(everyone, student) {
+  return everyone.get(student) ?? { points: new Map(), crunches: 0 };
+}
+
+/**
+ * @param {Map<string, number>} points
+ * @param {School["settings"]} settings
+ */
+export function countCrunches(points, settings) {
+  return [...points].filter(([date, due]) => isCrunch(due, points.get(addDays(date, -1)) ?? 0, settings)).length;
+}
+
+// What changes if "extra" points are added on a day: { crunches, above }, where crunches
+// counts crunch days and above counts points over the limit.
+/**
+ * @param {Map<string, number>} points
+ * @param {{ date: string, dayBefore: string, dayAfter: string }} day
+ * @param {number} extra
+ * @param {School["settings"]} settings
+ */
+function effectOfAdding(points, { date, dayBefore, dayAfter }, extra, settings) {
+  const before = points.get(dayBefore) ?? 0;
+  const due = points.get(date) ?? 0;
+  const after = points.get(dayAfter) ?? 0;
+  const effect = { crunches: 0, above: 0 };
+  const count = (/** @type {number} */ dueNow, /** @type {number} */ sign) => {
+    for (const above of [pointsAbove(dueNow, before, settings), pointsAbove(after, dueNow, settings)]) {
+      if (above > 0) effect.crunches += sign;
+      effect.above += sign * above;
+    }
+  };
+  count(due + extra, 1);
+  count(due, -1);
+  return effect;
+}
+
+// Does a day get more work when it then has more than two tests' worth? Those are the worst days there
+// are, so nothing CrunchCast suggests may do that to anybody, however many others it helps.
+const getsTerrible = (
+  /** @type {number} */ before,
+  /** @type {number} */ after,
+  /** @type {School["settings"]} */ { points },
+) => after > before && after > 2 * points.test;
+
+// Would this work make a day overloaded that isn't now? "points" has the work where it is, and
+// "others" is without it.
+/**
+ * @param {Map<string, number>} points
+ * @param {Map<string, number>} others
+ * @param {{ date: string, dayBefore: string, dayAfter: string }} day
+ * @param {number} own
+ * @param {School["settings"]} settings
+ */
+function addsCrunch(points, others, { date, dayBefore, dayAfter }, own, settings) {
+  const was = (/** @type {string} */ day, /** @type {string} */ before) =>
+    isCrunch(points.get(day) ?? 0, points.get(before) ?? 0, settings);
+  const due = (others.get(date) ?? 0) + own;
+  return (
+    (isCrunch(due, others.get(dayBefore) ?? 0, settings) && !was(date, dayBefore)) ||
+    (isCrunch(others.get(dayAfter) ?? 0, due, settings) && !was(dayAfter, date))
+  );
+}
+
+const withNeighbours = (/** @type {string} */ date) => ({
+  date,
+  dayBefore: addDays(date, -1),
+  dayAfter: addDays(date, 1),
+});
+
+// Tries a list of work on each date. The list is one piece of work, or the same
+// test for several classes. All of it must be on the same date now.
+// Returns [{ date, change, above, helped, hurt, shifted, eased, piled, worst }] where
+//   change = crunch days added compared with today's plan (below zero is better)
+//   above  = points over the limit added (below zero means the bad days get lighter)
+//   helped / hurt = number of students with fewer / more crunch days than now
+//   shifted = number of students with as many crunch days as now, but one of them on a new date
+//   heavy  = number of students who would have more than two tests' worth on that date, and more than now
+//   eased  = number of students with fewer points over the limit
+//   piled  = students already in a crunch on that date, who would get even more work
+//   worst  = crunch days left for the student in these classes who has the most
+// Work that isn't in the school yet is compared with not having it at all.
+// Pass "everyone" when calling this many times, so the points are only added up once.
+/**
+ * @param {School} school
+ * @param {Work[]} items
+ * @param {string[]} dates
+ * @param {Map<string, Tally>} [everyone]
+ * @returns {DateOption[]}
+ */
+export function tryDates(school, items, dates, everyone = pointsByStudent(school)) {
+  const { settings } = school;
+  const isPlanned = school.work.some((item) => item.id === items[0].id);
+  const now = withNeighbours(items[0].date);
+
+  const ownPoints = new Map(); // student -> points this work is worth to them
+  for (const item of items) {
+    for (const student of school.courses[item.course] ?? []) {
+      ownPoints.set(student, (ownPoints.get(student) ?? 0) + settings.points[item.type]);
+    }
+  }
+  const students = [...ownPoints].map(([student, own]) => {
+    const { points, crunches } = tallyOf(everyone, student);
+    if (!isPlanned) return { own, points, others: points, crunches, removed: { crunches: 0, above: 0 } };
+    const others = new Map(points); // a copy without this work
+    others.set(now.date, (others.get(now.date) ?? 0) - own);
+    return { own, points, others, crunches, removed: effectOfAdding(others, now, own, settings) };
+  });
+
+  return dates.map(withNeighbours).map((day) => {
+    const result = {
+      date: day.date,
+      change: 0,
+      above: 0,
+      helped: 0,
+      hurt: 0,
+      shifted: 0,
+      eased: 0,
+      heavy: 0,
+      piled: 0,
+      worst: 0,
+    };
+    for (const { own, points, others, crunches, removed } of students) {
+      if (getsTerrible(points.get(day.date) ?? 0, (others.get(day.date) ?? 0) + own, settings)) result.heavy += 1;
+      const added = effectOfAdding(others, day, own, settings);
+      const change = added.crunches - removed.crunches;
+      const above = added.above - removed.above;
+      result.change += change;
+      result.above += above;
+      if (above < 0) result.eased += 1;
+      result.worst = Math.max(result.worst, crunches + change);
+      if (change < 0) result.helped += 1;
+      if (change > 0) result.hurt += 1;
+      if (change === 0 && addsCrunch(points, others, day, own, settings)) result.shifted += 1;
+      if (isCrunch(others.get(day.date) ?? 0, others.get(day.dayBefore) ?? 0, settings)) result.piled += 1;
+    }
+    return result;
+  });
+}
+
+// Is this worth doing? Fewer crunch days always is. If three tests share a day, moving
+// one of them clears nothing yet, but the day gets lighter, and that is progress too.
+/**
+ * @param {{ change: number, above: number }} effect
+ * @returns {boolean}
+ */
+export function isBetter({ change, above }) {
+  return change < 0 || (change === 0 && above < 0);
+}
+
+/**
+ * @param {School} school
+ * @param {string[]} ids
+ * @param {string} date
+ * @returns {School}
+ */
+export function moveWork(school, ids, date) {
+  return { ...school, work: school.work.map((item) => (ids.includes(item.id) ? { ...item, date } : item)) };
+}
+
+// ---- Steps ----
+// A "step" is a list of moves that only make sense together: one move, or the two
+// halves of a swap. Each move is { ids, from, to }.
+
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @returns {School}
+ */
+export function applyStep(school, step) {
+  return step.reduce((result, move) => moveWork(result, move.ids, move.to), school);
+}
+
+// What a whole step does: { change, above, helped, hurt, shifted, eased }, as in tryDates.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {Map<string, Tally>} [everyone]
+ * @returns {Effect}
+ */
+export function rateStep(school, step, everyone = pointsByStudent(school)) {
+  return rateMoves(school, withWork(school, step), everyone);
+}
+
+/** @typedef {Omit<Move, "ids"> & { items: Work[] }} MoveOfWork a move that already holds its work */
+
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @returns {MoveOfWork[]}
+ */
+const withWork = (school, step) =>
+  step.map(({ ids, from, to }) => ({ from, to, items: school.work.filter((item) => ids.includes(item.id)) }));
+
+// Like rateStep, for moves that already hold their work. Swaps try thousands of these.
+/**
+ * @param {School} school
+ * @param {MoveOfWork[]} moves
+ * @param {Map<string, Tally>} everyone
+ * @returns {Effect}
+ */
+export function rateMoves(school, moves, everyone) {
+  const result = { change: 0, above: 0, helped: 0, hurt: 0, eased: 0, shifted: 0, heavy: 0 };
+  for (const { days } of changesFrom(school, moves, everyone)) {
+    let change = 0;
+    let above = 0;
+    if (days.some(({ isTerrible }) => isTerrible)) result.heavy += 1;
+    for (const { was, is } of days) {
+      change += Number(is > 0) - Number(was > 0);
+      above += is - was;
+    }
+    result.change += change;
+    result.above += above;
+    if (above < 0) result.eased += 1;
+    if (change < 0) result.helped += 1;
+    if (change > 0) result.hurt += 1;
+    if (change === 0 && days.some(({ was, is }) => is > 0 && was === 0)) result.shifted += 1;
+  }
+  return result;
+}
+
+// What moves do to each student in those classes: { student, days: [{ date, was, is }] }, where
+// "was" and "is" are points over the limit before and after. Everything that rates a step uses
+// this, so the rule is in one place. It gives one student at a time, because a big school has
+// too many to keep them all.
+/**
+ * @param {School} school
+ * @param {MoveOfWork[]} moves
+ * @param {Map<string, Tally>} everyone
+ * @returns {Generator<{ student: string, days: { date: string, was: number, is: number, isTerrible: boolean }[] }>}
+ */
+function* changesFrom({ courses, settings }, moves, everyone) {
+  /** @type {Map<string, Map<string, number>>} */
+  const shifts = new Map(); // student -> (date -> points gained or lost)
+  for (const { items, from, to } of moves) {
+    for (const item of items) {
+      const points = settings.points[item.type];
+      for (const student of courses[item.course] ?? []) {
+        const gains = shifts.get(student) ?? new Map();
+        shifts.set(student, gains);
+        gains.set(from, (gains.get(from) ?? 0) - points);
+        gains.set(to, (gains.get(to) ?? 0) + points);
+      }
+    }
+  }
+  // The only dates that can become, or stop being, overloaded.
+  const dates = new Set(moves.flatMap(({ from, to }) => [from, addDays(from, 1), to, addDays(to, 1)]));
+  for (const [student, gains] of shifts) {
+    const { points } = tallyOf(everyone, student);
+    const before = (/** @type {string} */ date) => points.get(date) ?? 0;
+    const after = (/** @type {string} */ date) => before(date) + (gains.get(date) ?? 0);
+    const days = [...dates].map((date) => {
+      const dayBefore = addDays(date, -1);
+      return {
+        date,
+        isTerrible: getsTerrible(before(date), after(date), settings),
+        was: pointsAbove(before(date), before(dayBefore), settings),
+        is: pointsAbove(after(date), after(dayBefore), settings),
+      };
+    });
+    yield { student, days };
+  }
+}
+
+// The students a step gives an overloaded day they don't have now.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {Map<string, Tally>} [everyone]
+ * @returns {Set<string>}
+ */
+export function newlyOverloaded(school, step, everyone = pointsByStudent(school)) {
+  const students = new Set();
+  for (const { student, days } of changesFrom(school, withWork(school, step), everyone)) {
+    if (days.some(({ was, is }) => is > 0 && was === 0)) students.add(student);
+  }
+  return students;
+}
+
+// What a step does to one day: { left, cleared }. "left" says how many more or fewer students are
+// overloaded on it, and "cleared" lists those it clears without giving them another bad day.
+/**
+ * @param {School} school
+ * @param {Step} step
+ * @param {string} date
+ * @param {Map<string, Tally>} everyone
+ * @returns {{ left: number, cleared: string[] }}
+ */
+export function rateOneDay(school, step, date, everyone) {
+  let left = 0;
+  const cleared = [];
+  for (const { student, days } of changesFrom(school, withWork(school, step), everyone)) {
+    const that = days.find((day) => day.date === date);
+    if (!that || that.was > 0 === that.is > 0) continue;
+    left += that.is > 0 ? 1 : -1;
+    if (that.was > 0 && !days.some(({ was, is }) => is > 0 && was === 0)) cleared.push(student);
+  }
+  return { left, cleared };
+}
+
+// Names a move, or a whole step, to look it up in a list of changes students voted against.
+export const moveKey = (/** @type {string[]} */ ids, /** @type {string} */ to) => JSON.stringify([[...ids].sort(), to]);
+export const stepKey = (/** @type {Step} */ step) =>
+  step
+    .map(({ ids, to }) => moveKey(ids, to))
+    .sort()
+    .join();

@@ -1,5 +1,7 @@
 // Draws the whole page: the headline, the calendar and the panel, or the Students tab.
 
+import { tryDates } from "../effects.js";
+import { classWithoutLesson, nearbyDates, suggestDates } from "../suggest.js";
 import { askSteps, movedSince } from "../asks.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
@@ -7,7 +9,6 @@ import { findHighlights } from "../highlights.js";
 import { countStudents } from "../requests.js";
 import { countVotes, isBusyDay, votesForStep } from "../votes.js";
 import { studentsOverWeek } from "../weeks.js";
-import { classWithoutLesson, nearbyDates, suggestDates, tryDates } from "../suggest.js";
 import { runQuietly } from "./background.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
 import { $, $$, h } from "./dom.js";

@@ -9,22 +9,13 @@
 // Students can start this too: they ask for a lighter day, and the planner turns that into
 // asks for the teachers. See requests.js. The links themselves are in links.js.
 
+import { applyStep, isBetter, pointsByStudent, rateOneDay, rateStep, stepKey } from "./effects.js";
+import { nearbyDates, planProblem, stepProblem } from "./suggest.js";
 import { addDays } from "./dates.js";
 import { classNames, groupWork } from "./load.js";
 import { newId } from "./links.js";
-import { stepKey } from "./plan.js";
 import { requestsAbout } from "./requests.js";
 import { isLetterDay } from "./timetable.js";
-import {
-  applyStep,
-  isBetter,
-  nearbyDates,
-  planProblem,
-  pointsByStudent,
-  rateOneDay,
-  rateStep,
-  stepProblem,
-} from "./suggest.js";
 
 /** @typedef {import("./types.js").Ask} Ask */
 /** @typedef {import("./types.js").Effect} Effect */

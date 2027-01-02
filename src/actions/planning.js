@@ -1,9 +1,10 @@
 // What a person can do with a plan: make one, tick its moves, and carry it out.
 
+import { applyStep, stepKey } from "../effects.js";
+import { followPlan } from "../plan.js";
+import { stepProblem } from "../suggest.js";
 import { askedIds, expectedSchool } from "../asks.js";
 import { monthOf } from "../dates.js";
-import { followPlan, stepKey } from "../plan.js";
-import { applyStep, stepProblem } from "../suggest.js";
 import { countVotes } from "../votes.js";
 import { plural } from "../words.js";
 
@@ -33,6 +34,7 @@ function stepsWorthAsking(school, steps) {
 /**
  * @param {App} app
  * @param {Page} page
+ * @returns {import("../types.js").PlanningActions}
  */
 export function planningActions(app, page) {
   let latest = 0; // the number of the last job somebody asked for

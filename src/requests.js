@@ -5,11 +5,12 @@
 // says which one they picked, and which would give them another overloaded day. It never says
 // who they are or which classes they take.
 
+import { pointsByStudent, rateOneDay, rateStep, stepKey, tryDates } from "./effects.js";
+import { dayOptions } from "./plan.js";
+import { nearbyDates, planProblem } from "./suggest.js";
 import { addDays } from "./dates.js";
 import { newId } from "./links.js";
 import { allStudents, crunchReport, groupWork } from "./load.js";
-import { dayOptions, stepKey } from "./plan.js";
-import { nearbyDates, planProblem, pointsByStudent, rateOneDay, rateStep, tryDates } from "./suggest.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").Request} Request */

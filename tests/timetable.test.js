@@ -1,5 +1,7 @@
 // Class days: weekdays, A and B days, and holidays nobody has confirmed.
 
+import { planMonth } from "../src/plan.js";
+import { nearbyDates, planProblem } from "../src/suggest.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addAnswer, carryLinks, setMeetingDays } from "../src/asks.js";
@@ -9,9 +11,7 @@ import { CLASS_LIST_FIELDS, findSpareSection, guessLayout } from "../src/layout.
 import { importClassLists, importWork } from "../src/importer.js";
 import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
-import { planMonth } from "../src/plan.js";
 import { repair } from "../src/store.js";
-import { nearbyDates, planProblem } from "../src/suggest.js";
 import { letterDayOf, meetsOn, readMeets } from "../src/timetable.js";
 
 const TODAY = "2027-01-04";
