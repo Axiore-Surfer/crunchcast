@@ -82,7 +82,7 @@ function bestChanges(app) {
 
 // The best single move, and the best trade for when one move isn't enough. Select one to open it.
 function drawHighlights(/** @type {App} */ app) {
-  const { single, trade, left } = bestChanges(app);
+  const { single, trade, left, question } = bestChanges(app);
   const nameOf = (/** @type {Move} */ move) => {
     const items = app.school.work.filter((item) => move.ids.includes(item.id));
     return `${items[0].title} (${classNames(items)})`;
@@ -102,38 +102,51 @@ function drawHighlights(/** @type {App} */ app) {
     : "See the plan that follows their votes, and what ignoring them would change.";
   const isEmpty = !app.school.work.some((item) => item.date.startsWith(app.view.month));
   const hasVotes = voted.length + refused.length > 0 && !isEmpty;
-  $("#highlights").replaceChildren(
-    ...[
-      hasVotes &&
-        h(
-          "button",
-          { id: "student-plan", onclick: () => app.showPlan() },
-          h("strong", {}, `${plural(asked, "student")} asked for better dates`),
-          h("span", {}, `${cost}${reason}`),
-        ),
-      !hasVotes &&
-        single &&
-        h(
-          "button",
-          { id: "best-move", onclick: () => app.planSteps([single.step]) },
-          h("strong", {}, `Move one test: ${describeChange(single.change)}`),
-          h("span", {}, `${nameOf(single.step[0])} to ${formatDate(single.step[0].to)}.${votes(single.step)}`),
-        ),
-      trade &&
-        h(
-          "button",
-          { id: "trade", onclick: () => app.planTrade(trade) },
-          h("strong", {}, `Trade two dates: ${describeChange(trade.change)}`),
-          h(
-            "span",
-            { class: "swap" },
-            trade.step.map((move) => h("span", {}, h("b", {}, formatDate(move.from)), ` ${nameOf(move)}`)),
-          ),
-          h("span", {}, `${alone}${votes(trade.step)}`),
-        ),
-    ].filter((item) => item instanceof Node),
-  );
+  const plan =
+    hasVotes &&
+    h(
+      "button",
+      { id: "student-plan", onclick: () => app.showPlan() },
+      h("strong", {}, `${plural(asked, "student")} asked for better dates`),
+      h("span", {}, `${cost}${reason}`),
+    );
+  const move =
+    !hasVotes &&
+    single &&
+    h(
+      "button",
+      { id: "best-move", onclick: () => app.planSteps([single.step]) },
+      h("strong", {}, `Move one test: ${describeChange(single.change)}`),
+      h("span", {}, `${nameOf(single.step[0])} to ${formatDate(single.step[0].to)}.${votes(single.step)}`),
+    );
+  const swap =
+    trade &&
+    h(
+      "button",
+      { id: "trade", onclick: () => app.planTrade(trade) },
+      h("strong", {}, `Trade two dates: ${describeChange(trade.change)}`),
+      h(
+        "span",
+        { class: "swap" },
+        trade.step.map((half) => h("span", {}, h("b", {}, formatDate(half.from)), ` ${nameOf(half)}`)),
+      ),
+      h("span", {}, `${alone}${votes(trade.step)}`),
+    );
+  const noTrade =
+    !trade &&
+    single &&
+    h(
+      "p",
+      { class: "soft", id: "no-trade" },
+      "No trade found that beats moving single tests, so one teacher is enough.",
+    );
+  const isTradeBest = trade && single && trade.change < single.change;
+  const cards = [plan, ...(isTradeBest ? [swap, move] : [move, swap]), noTrade];
+  $("#highlights").replaceChildren(...cards.filter((card) => card instanceof Node));
   // Nobody knows yet that students can have a say, so a new calendar offers it.
+  $("#ask-students").textContent = question
+    ? `Ask the ${plural(question.students, "student")} overloaded on ${formatDate(question.date)}: move ${question.tests.join(" or ")}?`
+    : "Let students vote on what moves";
   $("#ask-students").hidden = (app.school.requests ?? []).length > 0 || app.school.work.length === 0;
 }
 

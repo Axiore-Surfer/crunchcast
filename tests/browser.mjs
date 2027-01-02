@@ -771,6 +771,8 @@ try {
     );
     await page.evaluate(() => document.querySelector("#share-students").click());
     await page.click("#form-setup summary");
+    await page.fill("#form-link", "https://docs.google.com/forms/d/e/abc/viewform?usp=pp_url&entry.1=REQUEST");
+    await page.click("#replies-setup summary");
     await page.fill("#replies-link", "https://docs.google.com/spreadsheets/d/abc/edit");
     await page.keyboard.press("Tab");
     assert.match(await page.locator("#replies-problem").innerText(), /Publish to web/);

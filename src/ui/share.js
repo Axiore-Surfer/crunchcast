@@ -47,6 +47,7 @@ function setUpReplies(/** @type {App} */ app) {
   const say = (/** @type {string} */ text) => ($("#replies-problem").textContent = text);
   const show = () => say(app.inbox.problem || (app.inbox.checked && "It works. New replies arrive by themselves."));
   box.value = app.school.repliesLink ?? "";
+  $("#replies-setup").hidden = !app.school.formLink && !app.school.repliesLink; // it reads that form's replies
   show();
   box.onchange = async () => {
     const link = box.value.trim();
