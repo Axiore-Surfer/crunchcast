@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classNames, DEFAULT_SETTINGS, groupWork, withEveryone, withoutSection } from "../src/load.js";
-import { calendarLink, readCalendar } from "../src/links.js";
+import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { decodeFile, parseTable, toCsv } from "../src/csv.js";
 import { changedDates, addToSchool, exportWork } from "../src/merge.js";
 import { ALL_SECTIONS, dateOrder, importClassLists, importWork, SKIP, UNTYPED } from "../src/importer.js";

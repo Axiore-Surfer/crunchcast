@@ -1,9 +1,11 @@
 // The "Share with students" window.
 
 import { formatDate } from "../dates.js";
-import { askLink, calendarLink } from "../links.js";
+import { calendarLink } from "../calendar-link.js";
+import { askLink } from "../links.js";
 import { crunchReport } from "../load.js";
 import { formProblem } from "../form.js";
+import { repliesProblem } from "../replies.js";
 import { MOST_IN_A_QR_CODE, shortLink } from "../short-link.js";
 import { thisPage } from "./asks.js";
 import { $, h } from "./dom.js";
@@ -36,6 +38,25 @@ function setUpForm(/** @type {App} */ app) {
   box.onchange = () => {
     const link = box.value.trim();
     if (link) say(formProblem(link) || "In use. Students and teachers get a Send button.");
+  };
+}
+
+// The sheet where that form keeps its replies. It is read at once, so a wrong link shows right away.
+function setUpReplies(/** @type {App} */ app) {
+  const box = /** @type {HTMLInputElement} */ ($("#replies-link"));
+  const say = (/** @type {string} */ text) => ($("#replies-problem").textContent = text);
+  const show = () => say(app.inbox.problem || (app.inbox.checked && "It works. New replies arrive by themselves."));
+  box.value = app.school.repliesLink ?? "";
+  show();
+  box.onchange = async () => {
+    const link = box.value.trim();
+    const problem = link && repliesProblem(link);
+    if (problem) return say(problem);
+    app.setRepliesLink(link);
+    say(link && "Reading the sheet.");
+    await app.checkReplies({ isQuiet: true });
+    if (box.value.trim() === link) show();
+    return undefined;
   };
 }
 
@@ -82,6 +103,7 @@ async function openShare(/** @type {App} */ app, isUpdate = false) {
         : h("p", { class: "soft" }, "This calendar is too big for a QR code, so send the link."),
   );
   setUpForm(app);
+  setUpReplies(app);
   if (!$("#share-dialog").open) $("#share-dialog").showModal();
 }
 

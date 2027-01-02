@@ -14,7 +14,7 @@ import {
   setMeetingDays,
 } from "../src/asks.js";
 import { weekdayOf } from "../src/dates.js";
-import { calendarLink, readCalendar } from "../src/links.js";
+import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { holidaysBetween } from "../src/holidays.js";
 import { crunchReport, DEFAULT_SETTINGS } from "../src/load.js";
 import { moveKey, planMonth, stepKey } from "../src/plan.js";

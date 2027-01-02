@@ -26,7 +26,7 @@ test("a student's own free days leave out days that would overload them", () => 
 
 test("a newer calendar tells a student what happened to the day they asked about", () => {
   const asked = { date: "2027-02-11", work: work.slice(0, 2) };
-  assert.deepEqual(whatHappened(asked, work, settings), { moved: [], isClear: false });
+  assert.deepEqual(whatHappened(asked, work, settings), { moved: [], kept: [], isClear: false });
   const newer = work.map((item) => (item.title === "Ratios" ? { ...item, date: "2027-02-09" } : item));
   const { moved, isClear } = whatHappened(asked, newer, settings);
   assert.deepEqual(

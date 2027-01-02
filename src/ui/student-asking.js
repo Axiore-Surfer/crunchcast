@@ -12,7 +12,7 @@ import { h } from "./dom.js";
 import { saveMine } from "./student-memory.js";
 
 /** @typedef {import("./student-memory.js").Mine} Mine */
-/** @typedef {NonNullable<Awaited<ReturnType<typeof import("../links.js").readCalendar>>>} Shared */
+/** @typedef {NonNullable<Awaited<ReturnType<typeof import("../calendar-link.js").readCalendar>>>} Shared */
 /** @typedef {Shared["work"][number]} Item */
 /** @typedef {Shared["offers"][number]} SharedOffer */
 /** @typedef {{ date: string, load: number, work: Item[] }} Day */

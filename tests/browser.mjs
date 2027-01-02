@@ -764,6 +764,35 @@ try {
     assert.match(answer, /^Yes, .*#answer=/);
   });
 
+  await check("replies to the form arrive by themselves, and a sheet that isn't published says so", async (page) => {
+    let sheet = "Timestamp,Message\n";
+    await page.route("https://docs.google.com/**", (route) =>
+      route.fulfill({ body: sheet, contentType: "text/csv", headers: { "access-control-allow-origin": "*" } }),
+    );
+    await page.evaluate(() => document.querySelector("#share-students").click());
+    await page.click("#form-setup summary");
+    await page.fill("#replies-link", "https://docs.google.com/spreadsheets/d/abc/edit");
+    await page.keyboard.press("Tab");
+    assert.match(await page.locator("#replies-problem").innerText(), /Publish to web/);
+    await page.fill("#replies-link", "https://docs.google.com/spreadsheets/d/e/abc/pubhtml");
+    await page.keyboard.press("Tab");
+    await page.locator("#replies-problem", { hasText: "It works" }).waitFor();
+    await page.locator("#share-dialog .close-dialog").click();
+    const [teacher] = await Promise.all([page.context().waitForEvent("page"), page.click("#try-teacher")]);
+    await teacher.click("#reply-no");
+    await teacher.evaluate(() => (navigator.clipboard.writeText = async (text) => void (window.copied = text)));
+    await teacher.click("#copy-answer");
+    sheet += `1/2/2027,"${(await teacher.evaluate(() => window.copied)).replaceAll('"', '""')}"\n`;
+    await teacher.close();
+    await page.click("#open-asks");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // coming back to the tab
+    await page.locator("#panel .bad-news", { hasText: "Said no" }).waitFor();
+    assert.match(await page.locator("#inbox").innerText(), /Your form was read at/);
+    sheet = "<!doctype html>Sign in";
+    await page.click("#check-replies");
+    await page.locator("#inbox.bad-news", { hasText: "isn't published" }).waitFor();
+  });
+
   await check("the card about the students opens the plan that follows their votes", async (page) => {
     await page.click("#student-plan");
     await page.locator("#panel h2", { hasText: "Better dates" }).waitFor();

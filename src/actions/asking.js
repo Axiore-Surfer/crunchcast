@@ -17,6 +17,7 @@ import { damagedLines, newId, readLinks } from "../links.js";
 import { classNames } from "../load.js";
 import { addOffers, addRequest, busyFor, ideaProblem, ideasToShare, picksFor, removeRequests } from "../requests.js";
 import { stepKey } from "../plan.js";
+import { repliesUrl, unreadReplies } from "../replies.js";
 import { stepProblem } from "../suggest.js";
 import { votesAbout } from "../votes.js";
 import { plural } from "../words.js";
@@ -72,8 +73,9 @@ export function askingActions(app, store, page) {
       page.draw(app);
     },
     copy: page.copyText,
-    // Takes one link, or many messages pasted together.
-    receive(/** @type {string} */ text) {
+    // Takes one link, or many messages pasted together. "isQuiet" is for replies that arrive by
+    // themselves: whatever is open stays open, and only real news is worth a message.
+    receive(/** @type {string} */ text, { isQuiet = false } = {}) {
       const messages = readLinks(text).filter(({ type }) => type !== "ask");
       const damaged = damagedLines(text).length;
       const lost = `${plural(damaged, "message")} ${damaged === 1 ? "was" : "were"} cut short, so ask for ${damaged === 1 ? "it" : "them"} again.`;
@@ -95,10 +97,13 @@ export function askingActions(app, store, page) {
         school = next ?? school;
       }
       const strange = messages.length - added;
+      if (isQuiet && repeats === messages.length && damaged === 0) return undefined;
       if (added === 0)
         return page.tell("That belongs to a different school or browser. Open it where the link was made.");
-      app.forgetOpen();
-      app.view = { ...app.view, page: "calendar", asks: { qr: null } };
+      if (!isQuiet) {
+        app.forgetOpen();
+        app.view = { ...app.view, page: "calendar", asks: { qr: null } };
+      }
       store.keep(school);
       const fresh = added - repeats;
       const one = messages[0].type === "request" ? "Request" : "Answer";
@@ -110,6 +115,35 @@ export function askingActions(app, store, page) {
       ].filter(Boolean);
       const others = strange ? [`${strange} belonged to a different school or browser.`] : [];
       return page.tell([...what, ...refused, ...others, ...(damaged > 0 ? [lost] : [])].join(" "));
+    },
+    // The published sheet of the form's replies, or "" to stop reading one.
+    setRepliesLink(/** @type {string} */ link) {
+      app.inbox = { checked: "", problem: "" };
+      store.keep({ ...app.school, repliesLink: link || undefined });
+    },
+    // Reads that sheet and adds what is new. Anything unexpected is shown with the time of the last check.
+    /** @type {App["checkReplies"]} */
+    async checkReplies({ isQuiet = false, isBusy = () => false } = {}) {
+      const { repliesLink = "", shareId } = app.school;
+      if (!repliesUrl(repliesLink)) return;
+      const problem = await page.fetchText(repliesUrl(repliesLink)).then(
+        (sheet) => {
+          const isSame = app.school.repliesLink === repliesLink && app.school.shareId === shareId;
+          if (!isSame || (isQuiet && isBusy())) return null; // next time, then
+          if (/^\s*<(!doctype|html)/i.test(sheet)) return "That sheet isn't published any more.";
+          const { fresh, seen } = unreadReplies(sheet, app.school.seen);
+          if (fresh.length > 0) {
+            store.keep({ ...app.school, seen });
+            app.receive(fresh.join("\n"), { isQuiet });
+          } else if (!isQuiet) page.tell("No new replies.");
+          return "";
+        },
+        () => "The sheet couldn't be reached. Check that it is still published, or paste its column here.",
+      );
+      if (problem === null) return;
+      app.inbox = { checked: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), problem };
+      if (!isQuiet && problem) page.tell(problem);
+      if (app.view.asks && !(isQuiet && isBusy())) page.draw(app);
     },
     // Carries out a step, on the days the teachers agreed to.
     acceptStep(/** @type {string} */ number, /** @type {Step} */ step) {

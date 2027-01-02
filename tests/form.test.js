@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { keepLinks } from "../src/asks.js";
 import { fillForm, formProblem, isFormLink } from "../src/form.js";
-import { askLink, calendarLink, readCalendar, readLinks, requestLink } from "../src/links.js";
+import { calendarLink, readCalendar } from "../src/calendar-link.js";
+import { askLink, readLinks, requestLink } from "../src/links.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
 import { repair } from "../src/store.js";
 

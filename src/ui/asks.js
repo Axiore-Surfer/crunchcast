@@ -270,6 +270,19 @@ function requestLine(/** @type {{ date: string, count: number }} */ { date, coun
   );
 }
 
+// Replies that arrive by themselves, once the form's sheet is published.
+function inboxLine(/** @type {App} */ app) {
+  if (!app.school.repliesLink) return null;
+  const { checked, problem } = app.inbox;
+  const text = problem || (checked ? `Your form was read at ${checked}.` : "Reading your form.");
+  return h(
+    "p",
+    { class: problem ? "bad-news" : "soft", id: "inbox" },
+    `${text} `,
+    h("button", { id: "check-replies", class: "link", onclick: () => app.checkReplies() }, "Check now"),
+  );
+}
+
 export function asksPanel(/** @type {App} */ app) {
   const steps = askSteps(app.school);
   const waiting = steps
@@ -304,6 +317,7 @@ export function asksPanel(/** @type {App} */ app) {
       ),
       h("button", { id: "add-answer" }, "Add"),
     ),
+    inboxLine(app),
     newsSection(app),
     requests.length > 0 && [
       h(

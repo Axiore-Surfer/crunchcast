@@ -77,10 +77,11 @@ export function freeDays(work, item, { settings, closedDays, meets, rotation }) 
 }
 
 // What happened to a day this student asked about, by comparing the work it had then with a
-// newer copy of the calendar: { moved: [[old, new]], isClear }.
+// newer copy of the calendar: { moved: [[old, new]], kept, isClear }, where kept holds the tests whose
+// teacher was asked and said no.
 /**
  * @param {{ date: string, work: { title: string, course: string, date: string }[] }} asked
- * @param {SharedWork[]} work
+ * @param {(SharedWork & { kept?: boolean })[]} work
  * @param {Settings} settings
  */
 export function whatHappened(asked, work, settings) {
@@ -90,5 +91,8 @@ export function whatHappened(asked, work, settings) {
       return same.length === 1 && same[0].date !== old.date ? [old, same[0]] : null;
     })
     .filter((pair) => pair !== null);
-  return { moved, isClear: !crunchDays(work, settings).some(({ date }) => date === asked.date) };
+  const kept = work.filter(
+    (item) => item.kept && asked.work.some((old) => old.title === item.title && old.course === item.course),
+  );
+  return { moved, kept, isClear: !crunchDays(work, settings).some(({ date }) => date === asked.date) };
 }

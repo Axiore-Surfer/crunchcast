@@ -169,8 +169,23 @@
           </label>
           <p class="soft" id="form-problem" role="status"></p>
           <p class="soft small">
-            To read the replies, open the form's sheet, copy the whole column and paste it under Answers. Replies you
+            To read the replies, copy the whole column of the form's sheet and paste it under Answers. Replies you
             pasted before are only counted once. Microsoft Forms works too.
+          </p>
+          <h3>Let Google replies arrive by themselves</h3>
+          <ol class="how">
+            <li>In your form, open <b>Responses</b> and choose <b>Link to Sheets</b>.</li>
+            <li>In the sheet, choose <b>File, Share, Publish to web</b> and publish it.</li>
+            <li>Paste the link it gives you here. New replies show up while CrunchCast is open.</li>
+          </ol>
+          <label class="field">
+            Published sheet link
+            <input id="replies-link" type="url" spellcheck="false" autocomplete="off" />
+          </label>
+          <p class="soft" id="replies-problem" role="status"></p>
+          <p class="soft small">
+            Anyone with that link can read the sheet. The messages never say who sent them, but keep other questions out
+            of this form.
           </p>
         </details>
         <button class="link soft" id="show-share-qr">Show a QR code</button>

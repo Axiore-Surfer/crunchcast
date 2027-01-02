@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { makeAsks } from "../src/asks.js";
 import { schoolDays } from "../src/dates.js";
-import { calendarLink, readCalendar } from "../src/links.js";
+import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
 import { findSwap, planMonth } from "../src/plan.js";
 import { addOffers, addRequest, objectionsOnly, votedOffers } from "../src/requests.js";

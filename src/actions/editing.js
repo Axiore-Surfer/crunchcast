@@ -41,7 +41,7 @@ export function editingActions(app, store, page) {
       app.view = { ...app.view, month: monthOf(date) };
       const moved = moveWork(app.school, ids, date);
       // Somebody chose a new date by hand, so the old agreement is over.
-      const work = moved.work.map((item) => (ids.includes(item.id) ? { ...item, agreed: false } : item));
+      const work = moved.work.map((item) => (ids.includes(item.id) ? { ...item, agreed: false, kept: false } : item));
       return app.changeAndTell({ ...moved, work }, `${items[0].title} moved to ${formatDate(date)}`, warning);
     },
 
@@ -65,7 +65,7 @@ export function editingActions(app, store, page) {
       const isFixed = app.school.work.some((item) => ids.includes(item.id) && item.fixed);
       store.change({
         ...app.school,
-        work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, fixed: !isFixed } : item)),
+        work: app.school.work.map((item) => (ids.includes(item.id) ? { ...item, fixed: !isFixed, kept: false } : item)),
       });
     },
     editWork(/** @type {string[]} */ ids, /** @type {Partial<Work>} */ change) {

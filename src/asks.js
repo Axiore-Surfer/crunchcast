@@ -364,7 +364,7 @@ export function stepOptions(school, asks, canUse) {
     .sort((a, b) => a.change - b.change || a.above - b.above);
 }
 
-// This teacher can't move it, so the date is fixed and the step is off. In a swap, if the
+// This teacher can't move it, so the date is fixed, students get to hear that, and the step is off. In a swap, if the
 // other teacher agreed and their half still helps on its own, it stays as a single move.
 /**
  * @param {School} school
@@ -375,7 +375,7 @@ export function keepDate(school, ask) {
   const asks = (school.asks ?? []).filter((other) => other.step === ask.step);
   const fixed = {
     ...removeStep(school, ask.step),
-    work: school.work.map((item) => (ask.ids.includes(item.id) ? { ...item, fixed: true } : item)),
+    work: school.work.map((item) => (ask.ids.includes(item.id) ? { ...item, fixed: true, kept: true } : item)),
   };
   const kept = asks
     .filter((other) => other !== ask && other.reply === "yes" && isBetter(rateStep(school, [other])))
@@ -397,7 +397,7 @@ function onlyCounts(/** @type {Effect} */ { helped, hurt, shifted }) {
  * @returns {School}
  */
 export function keepLinks(old, now) {
-  const { shareId, requests, offers, told, meets, rotation, formLink } = now;
+  const { shareId, requests, offers, told, meets, rotation, formLink, repliesLink, seen } = now;
   const known = new Set((now.asks ?? []).map((ask) => ask.id));
   const askedAgain = new Set((now.asks ?? []).flatMap((ask) => ask.ids));
   const replaced = new Set(
@@ -415,6 +415,8 @@ export function keepLinks(old, now) {
     meets,
     rotation,
     formLink,
+    repliesLink,
+    seen,
     asks: asks.length > 0 ? asks : undefined,
   });
   return { ...old, ...Object.fromEntries(links.filter(([, value]) => value !== undefined)) };

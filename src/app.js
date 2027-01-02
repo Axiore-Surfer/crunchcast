@@ -19,7 +19,7 @@ import { describeChange, plural } from "./words.js";
  * only writes down what it was told, so every action can be tested without a browser.
  * @typedef {{ draw: (app: App) => void, drawSmoothly: (app: App) => void, showPanel: (app: App) => void,
  *   previewFor: (app: App, items: Work[]) => void, previewSelected: (app: App) => void, clearPreview: () => void, tell: (message: string) => void,
- *   copyText: (text: string) => void, tellWhile: <Result>(message: string, work: Promise<Result>) => Promise<Result>,
+ *   copyText: (text: string) => void, fetchText: (url: string) => Promise<string>, tellWhile: <Result>(message: string, work: Promise<Result>) => Promise<Result>,
  *   runInBackground: typeof import("./ui/background.js").runInBackground }} Page */
 
 /** @typedef {import("./types.js").App} App */
@@ -62,6 +62,7 @@ export function createApp(store, page) {
     },
     /** @type {View} */
     view: { page: "calendar", month: "", ...NOTHING_OPEN },
+    inbox: { checked: "", problem: "" }, // the last time the sheet of replies was read
     opener: "", // id of the button that opened the panel
 
     // ---- Opening things ----

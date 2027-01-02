@@ -3,6 +3,7 @@
 import { keepLinks } from "./asks.js";
 import { isRealDate } from "./dates.js";
 import { isFormLink } from "./form.js";
+import { repliesUrl } from "./replies.js";
 import { DEFAULT_SETTINGS } from "./load.js";
 import { isDayNumber, isRotation } from "./timetable.js";
 
@@ -88,6 +89,8 @@ export function repair(/** @type {any} */ saved) {
   if (!isText(saved.shareId)) delete school.shareId;
   if (saved.isSample !== true) delete school.isSample;
   if (!isFormLink(saved.formLink)) delete school.formLink;
+  if (!repliesUrl(saved.repliesLink)) delete school.repliesLink;
+  if (!isTexts(saved.seen)) delete school.seen;
   if (!["day", "month"].includes(saved.dateOrder)) delete school.dateOrder;
   if (saved.requests)
     school.requests = keep(

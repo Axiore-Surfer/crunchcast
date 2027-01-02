@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { answerLink, calendarLink, damagedLines, readCalendar, readLinks, requestLink } from "../src/links.js";
+import { calendarLink, readCalendar } from "../src/calendar-link.js";
+import { readFileSync } from "node:fs";
+import { isFromTheFuture } from "../src/letters.js";
+import { answerLink, damagedLines, readLinks, requestLink } from "../src/links.js";
 import {
   addOffers,
   addRequest,
@@ -194,4 +197,29 @@ test("a message that was cut short is noticed, in its own line", () => {
   const cut = `Could it be lighter? ${whole.slice(0, -9)}`;
   assert.deepEqual(damagedLines([whole, "hello", cut].join("\n")), [cut]);
   assert.deepEqual(damagedLines(whole), []);
+});
+
+test("links made before links had a version still open", async () => {
+  const old = JSON.parse(readFileSync(new URL("old-links.json", import.meta.url), "utf8"));
+  const [ask] = readLinks(old.ask);
+  assert.deepEqual(
+    [ask.title, ask.swap, ask.near, ask.together],
+    ["Poster", "Cells", [["2027-02-10", "Quiz", 8]], true],
+  );
+  assert.match(ask.form, /^https:\/\/docs\.google\.com\/forms/);
+  assert.deepEqual(readLinks(old.answer)[0].meets, [1, 3]);
+  const [request] = readLinks(old.request);
+  assert.deepEqual([request.own.to, request.busy, request.days], ["2027-02-15", ["o3"], ["2027-02-12"]]);
+  const calendar = await readCalendar(old.calendar);
+  assert.deepEqual(calendar?.offers[0].moves, [{ test: 0, to: "2027-02-12" }]);
+  assert.equal((await readCalendar(old["calendar before forms"]))?.form, "");
+  assert.ok(calendar?.work.every((item) => !item.kept));
+});
+
+test("a link from a newer CrunchCast is never half read", async () => {
+  const link = answerLink("", { id: "q", reply: "yes" });
+  assert.equal(readLinks(link).length, 1);
+  const newer = link.replace("=v2.", "=v3.");
+  assert.deepEqual([readLinks(newer), isFromTheFuture(newer), isFromTheFuture(link)], [[], true, false]);
+  assert.equal(await readCalendar("#calendar=v3.abc"), null);
 });

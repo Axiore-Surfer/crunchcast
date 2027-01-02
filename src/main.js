@@ -3,7 +3,9 @@
 import { createApp } from "./app.js";
 import { addMonths, monthOf } from "./dates.js";
 import { exportWork } from "./merge.js";
-import { readCalendar, readLinks } from "./links.js";
+import { readCalendar } from "./calendar-link.js";
+import { isFromTheFuture } from "./letters.js";
+import { readLinks } from "./links.js";
 import { addSampleVotes, readSample } from "./sample.js";
 import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
@@ -12,6 +14,7 @@ import { clearPreview } from "./ui/calendar.js";
 import { $, $$, download, h } from "./ui/dom.js";
 import { plural } from "./words.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
+import { fetchText, watchReplies } from "./ui/inbox.js";
 import { copyText, tell, tellWhile } from "./ui/messages.js";
 import { draw, drawSmoothly, previewFor, previewSelected, showPanel } from "./ui/page.js";
 import { setUpSettings } from "./ui/settings.js";
@@ -37,6 +40,7 @@ const app = createApp(store, {
   tell,
   tellWhile,
   copyText,
+  fetchText,
   runInBackground,
 });
 
@@ -114,6 +118,7 @@ setUpStudents(app);
 setUpSettings(app);
 setUpShare(app);
 setUpTours(app);
+watchReplies(app);
 setUpLoader({ onLoad: useLoaded, onAdd: addLoaded, onBackup: openBackup, onSample: useSample, download });
 $$(".close-dialog").forEach((button) => {
   button.onclick = () => button.closest("dialog").close();
@@ -158,12 +163,19 @@ async function start() {
     const message = kind === "ask" ? readLinks(location.hash)[0] : await readCalendar(location.hash);
     if (!message)
       return $(kind === "ask" ? "#ask-page" : "#student-page").replaceChildren(
-        h("h1", {}, "This link is incomplete"),
-        h(
-          "p",
-          {},
-          "Part of it got lost on the way. Ask the person who sent it to copy it again, and open the whole link.",
-        ),
+        ...(isFromTheFuture(location.hash)
+          ? [
+              h("h1", {}, "This page is out of date"),
+              h("p", {}, "The link was made by a newer CrunchCast. Reload this page, then open the link again."),
+            ]
+          : [
+              h("h1", {}, "This link is incomplete"),
+              h(
+                "p",
+                {},
+                "Part of it got lost on the way. Ask the person who sent it to copy it again, and open the whole link.",
+              ),
+            ]),
       );
     return kind === "ask" ? drawAskPage(message, app) : drawStudentPage(message, app);
   }

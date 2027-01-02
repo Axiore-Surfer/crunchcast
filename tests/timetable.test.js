@@ -7,7 +7,7 @@ import { parseTable } from "../src/csv.js";
 import { holidayOn, isUnsure } from "../src/holidays.js";
 import { CLASS_LIST_FIELDS, findSpareSection, guessLayout } from "../src/layout.js";
 import { importClassLists, importWork } from "../src/importer.js";
-import { calendarLink, readCalendar } from "../src/links.js";
+import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
 import { planMonth } from "../src/plan.js";
 import { repair } from "../src/store.js";

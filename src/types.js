@@ -3,8 +3,9 @@
 
 /** @typedef {"quiz" | "project" | "test"} WorkType */
 
-/** One piece of work for one class. "fixed" can't move. "agreed" is on a date its teacher said yes to.
- * @typedef {{ id: string, title: string, course: string, type: WorkType, date: string, fixed?: boolean, agreed?: boolean }} Work */
+/** One piece of work for one class. "fixed" can't move. "agreed" is on a date its teacher said yes to, and "kept" on one
+ * its teacher wouldn't change.
+ * @typedef {{ id: string, title: string, course: string, type: WorkType, date: string, fixed?: boolean, agreed?: boolean, kept?: boolean }} Work */
 
 /** @typedef {{ limit: number, points: Record<WorkType, number>, countDayBefore: boolean, maxEarlier: number, weekLimit?: number }} Settings */
 
@@ -14,9 +15,9 @@
 /** Everything that is saved. Courses are class lists: a class name and its student codes. "meets" holds
  * the days a class meets, only for classes that don't meet every day, and "rotation" is for A and B
  * days. See timetable.js. "openDays" are holidays on which this school is open, and "dateOrder" says how its
- * dates are written, so next month's don't need asking about. "formLink" is the form that collects messages, see form.js.
+ * dates are written, so next month's don't need asking about. "formLink" is the form that collects messages, see form.js, "repliesLink" is its published sheet and "seen" the replies already read, see replies.js.
  * @typedef {{ courses: Record<string, string[]>, work: Work[], closedDays: string[], settings: Settings,
- *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, rotation?: Rotation | null, openDays?: string[], dateOrder?: "day" | "month", formLink?: string, isSample?: boolean }} School */
+ *   asks?: Ask[], requests?: Request[], offers?: Offer[], shareId?: string, told?: Record<string, string>, skipped?: string[], meets?: Record<string, number[]>, rotation?: Rotation | null, openDays?: string[], dateOrder?: "day" | "month", formLink?: string, repliesLink?: string, seen?: string[], isSample?: boolean }} School */
 
 /** One test moving, for all the classes that take it.
  * @typedef {{ ids: string[], from: string, to: string }} Move */
@@ -124,7 +125,10 @@
  *   showAsks: () => void,
  *   showQr: (id: string | null) => void,
  *   copy: (text: string) => void,
- *   receive: (text: string) => void,
+ *   receive: (text: string, options?: { isQuiet?: boolean }) => void,
+ *   inbox: { checked: string, problem: string },
+ *   setRepliesLink: (link: string) => void,
+ *   checkReplies: (options?: { isQuiet?: boolean, isBusy?: () => boolean }) => Promise<void>,
  *   acceptStep: (number: string, step: Step) => void,
  *   agreedSteps: () => Ask[][],
  *   acceptAll: () => void,

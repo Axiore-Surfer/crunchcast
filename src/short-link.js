@@ -2,7 +2,7 @@
 // weeks with tests may.
 
 import { addDays } from "./dates.js";
-import { calendarLink } from "./links.js";
+import { calendarLink } from "./calendar-link.js";
 
 /** @typedef {import("./types.js").Offer} Offer */
 /** @typedef {import("./types.js").OpenMove} OpenMove */

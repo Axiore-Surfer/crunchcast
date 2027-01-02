@@ -128,18 +128,26 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
     return Object.entries(mine.requests)
       .filter(([date]) => date >= now)
       .map(([date, request]) => {
-        const { moved, isClear } = whatHappened({ date, work: request.work }, myWork(), settings);
-        if (moved.length === 0 && !isClear) return null;
+        const { moved, kept, isClear } = whatHappened({ date, work: request.work }, myWork(), settings);
+        const isBetter = moved.length > 0 || isClear;
+        const isOpen = !isClear && shared.offers.some((offer) => offer.asked && offer.date === date);
+        if (!isBetter && kept.length === 0 && !isOpen) return null;
         return h(
           "li",
-          { class: "good-news" },
+          { class: isBetter ? "good-news" : "" },
           h("strong", {}, `You asked about ${formatDate(date)}`),
           moved.map(([, item]) => h("div", {}, `${item.title} moved to ${formatDate(item.date)}.`)),
-          h(
-            "div",
-            {},
-            isClear ? "That day is now within your limit." : "That day is lighter, but still over the limit.",
-          ),
+          !isClear &&
+            kept.map((item) =>
+              h("div", {}, `${item.title} stays on ${formatDate(item.date)}. Its teacher was asked and can't move it.`),
+            ),
+          isOpen && h("div", {}, "Teachers are being asked about a change for this day now."),
+          isBetter &&
+            h(
+              "div",
+              {},
+              isClear ? "That day is now within your limit." : "That day is lighter, but still over the limit.",
+            ),
         );
       })
       .filter(Boolean);
