@@ -1027,7 +1027,13 @@ a.button {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.class-picker input {
+.class-picker .other-day {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 0;
+}
+.class-picker input[type="checkbox"] {
   position: absolute;
   opacity: 0;
   width: 1px;
@@ -1085,6 +1091,7 @@ a.button {
   border: 0;
 }
 #student-page legend {
+  padding: 0;
   margin-bottom: 8px;
   font-weight: 600;
 }
@@ -1644,18 +1651,21 @@ dialog[open] {
   font-weight: 600;
 }
 #add-busy {
-  width: 12rem;
+  width: auto;
+  border: 0;
+  padding-inline: 0;
+  background: none;
 }
 
 .busy-days {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .busy-days legend {
-  margin-bottom: 4px;
+  margin-bottom: 0;
   font-weight: 600;
 }
 .busy-note {

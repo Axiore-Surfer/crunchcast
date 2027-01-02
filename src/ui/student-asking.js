@@ -4,11 +4,12 @@
 import { formatDate, schoolDaysBetween, LONG_DATE } from "../dates.js";
 import { describeCount, requestLink } from "../links.js";
 import { OBJECTION, requestId } from "../requests.js";
-import { freeDays, ownIdeas, tryOffer } from "../my-days.js";
+import { ownIdeas, tryOffer } from "../my-days.js";
 import { plural } from "../words.js";
 import { thisPage } from "./asks.js";
 import { busyBox } from "./busy-days.js";
 import { h } from "./dom.js";
+import { ownWay } from "./own-way.js";
 import { howToSendTo, sendRow } from "./send.js";
 import { saveMine } from "./student-memory.js";
 
@@ -213,7 +214,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
         ),
       ),
       sendButtons(() => sendText(day), "request"),
-      ownWay(day),
+      ownWay(day, { shared, myWork: myWork(), copy }),
     );
   }
 
@@ -331,35 +332,6 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   function nameMove(/** @type {SharedOffer["moves"][number]} */ move) {
     const items = shared.work.filter((item) => item.test === move.test);
     return `${items[0].title} (${items.map((item) => item.course).join(", ")}) to ${formatDate(move.to)}`;
-  }
-
-  // Some schools let one student move a test. This writes that message, with days that fit them.
-  function ownWay(/** @type {Day} */ day) {
-    const list = day.work.map((item) => item.title).join(", ");
-    const rows = day.work.map((item) => {
-      const days = freeDays(myWork(), item, shared);
-      const message =
-        `Hi! I have ${plural(day.work.length, "piece")} of work due around ${formatDate(day.date, LONG_DATE)}: ${list}. Could I do ${item.title} for ${item.course} on another day? ` +
-        (days.length > 0
-          ? `These days would keep me within the limit: ${days.map((date) => formatDate(date)).join(", ")}.`
-          : "Is there another day that would suit you?");
-      return h(
-        "li",
-        {},
-        h(
-          "button",
-          { class: "link", id: `own-${item.test}`, onclick: () => copy(message) },
-          `Copy a message about ${item.title}`,
-        ),
-      );
-    });
-    return h(
-      "details",
-      { class: "own-way" },
-      h("summary", {}, "Or ask one teacher to move only yours"),
-      h("p", {}, "If your school allows it. This message goes straight to your teacher, so add your name."),
-      h("ul", {}, rows),
-    );
   }
 
   return {

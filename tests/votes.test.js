@@ -6,16 +6,9 @@ import { canBringForward, dateProblem, planProblem, stepProblem } from "../src/s
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  addAnswer,
-  addAsks,
-  agreedSteps,
-  askedIds,
-  carryOut,
-  keepLinks,
-  makeAsks,
-  setMeetingDays,
-} from "../src/asks.js";
+import { addAnswer, addAsks, makeAsks, setMeetingDays } from "../src/asks.js";
+import { agreedSteps, askedIds, carryOut } from "../src/answers.js";
+import { keepLinks } from "../src/kept-links.js";
 import { weekdayOf } from "../src/dates.js";
 import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { holidaysBetween } from "../src/holidays.js";

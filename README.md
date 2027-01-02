@@ -136,7 +136,8 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 | `src/calendar-link.js` | The same for the calendar that students open |
 | `src/letters.js` | Letters that are safe in a link, and its version number |
 | `src/short-link.js` | A part of a big calendar that fits in a QR code |
-| `src/asks.js` | Keeps track of questions to teachers, and decides what to do with the answers |
+| `src/asks.js`, `src/answers.js` | Keeps track of questions to teachers, and decides what to do with the answers |
+| `src/kept-links.js` | Keeps links that were already sent working after a change, an undo or a new spreadsheet |
 | `src/requests.js` | Counts what students ask for, vote for and suggest |
 | `src/form.js`, `src/replies.js` | The form that collects replies, and reading them from its published sheet |
 | `src/votes.js` | What the votes and busy days do to a plan |

@@ -2,7 +2,8 @@
 
 import { tryDates } from "../effects.js";
 import { classWithoutLesson, nearbyDates, suggestDates } from "../suggest.js";
-import { askSteps, movedSince } from "../asks.js";
+import { askSteps } from "../asks.js";
+import { movedSince } from "../kept-links.js";
 import { formatDate, isRealDate, monthOf, monthRows } from "../dates.js";
 import { allStudents, classNames, crunchReport, TWO_TESTS } from "../load.js";
 import { findHighlights } from "../highlights.js";

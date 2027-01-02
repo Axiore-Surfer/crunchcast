@@ -2,22 +2,9 @@ import { rateStep } from "../src/effects.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { answerLink, askLink, describeCount, readLinks } from "../src/links.js";
-import {
-  addAnswer,
-  addAsks,
-  askedIds,
-  askSteps,
-  carryLinks,
-  datesNow,
-  expectedSchool,
-  isOutOfDate,
-  keepDate,
-  keepLinks,
-  makeAsks,
-  movedSince,
-  removeStep,
-  stepOptions,
-} from "../src/asks.js";
+import { addAnswer, addAsks, askSteps, isOutOfDate, makeAsks, removeStep } from "../src/asks.js";
+import { askedIds, expectedSchool, keepDate, stepOptions } from "../src/answers.js";
+import { carryLinks, datesNow, keepLinks, movedSince } from "../src/kept-links.js";
 import { DEFAULT_SETTINGS } from "../src/load.js";
 
 const readOne = (text) => readLinks(text)[0] ?? null;

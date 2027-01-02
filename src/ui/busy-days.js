@@ -20,7 +20,7 @@ export function busyBox({ days, busy, now, setBusy }) {
       "p",
       { class: "soft" },
       choices.length > 0
-        ? "Tests could move to these days. Tick the ones that don't suit you, or add another."
+        ? "Tests could move to these days. Tick any that don't suit you."
         : "No test calendar knows about those, so add them here.",
     ),
     h(
@@ -39,19 +39,19 @@ export function busyBox({ days, busy, now, setBusy }) {
           formatDate(day),
         ),
       ),
-    ),
-    h(
-      "label",
-      { class: "field" },
-      "Another day",
-      h("input", {
-        type: "date",
-        id: "add-busy",
-        onchange: (event) => {
-          const day = event.target.value;
-          if (isRealDate(day) && day >= now && busy.length < MOST_DAYS) setBusy(day, true);
-        },
-      }),
+      h(
+        "label",
+        { class: "other-day" },
+        "Another day",
+        h("input", {
+          type: "date",
+          id: "add-busy",
+          onchange: (event) => {
+            const day = event.target.value;
+            if (isRealDate(day) && day >= now && busy.length < MOST_DAYS) setBusy(day, true);
+          },
+        }),
+      ),
     ),
   );
 }

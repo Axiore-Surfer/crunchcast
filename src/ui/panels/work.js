@@ -3,7 +3,7 @@
 import { tryDates } from "../../effects.js";
 import { classWithoutLesson, dayProblem, suggestDates } from "../../suggest.js";
 import { findSwap } from "../../trades.js";
-import { askedIds } from "../../asks.js";
+import { askedIds } from "../../answers.js";
 import { formatDate, monthOf, monthRows, schoolDaysBetween } from "../../dates.js";
 import { weekChange } from "../../weeks.js";
 import { letterDays, letterName, describeDay } from "../../timetable.js";

@@ -1,6 +1,6 @@
 // Holds the school, saves every change in this browser, and remembers how to undo.
 
-import { keepLinks } from "./asks.js";
+import { keepLinks } from "./kept-links.js";
 import { isRealDate } from "./dates.js";
 import { isFormLink } from "./form.js";
 import { repliesUrl } from "./replies.js";

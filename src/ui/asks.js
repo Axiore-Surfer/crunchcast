@@ -1,7 +1,9 @@
 // The "Answers" panel: the asks you made, what teachers said, and what to do next.
 
 import { isBetter, rateStep } from "../effects.js";
-import { askSteps, isCalledOff, isOutOfDate, movedSince, stepOptions } from "../asks.js";
+import { askSteps, isCalledOff, isOutOfDate } from "../asks.js";
+import { movedSince } from "../kept-links.js";
+import { stepOptions } from "../answers.js";
 import { formatDate } from "../dates.js";
 import { askLink, damagedLines, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";

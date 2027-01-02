@@ -2,7 +2,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keepLinks } from "../src/asks.js";
+import { keepLinks } from "../src/kept-links.js";
 import { fillForm, formProblem, isFormLink } from "../src/form.js";
 import { calendarLink, readCalendar } from "../src/calendar-link.js";
 import { askLink, readLinks, requestLink } from "../src/links.js";
