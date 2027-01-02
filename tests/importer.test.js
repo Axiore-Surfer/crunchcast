@@ -771,3 +771,14 @@ test("one unclear date doesn't hold up the clear ones", () => {
   );
   assert.equal(problems.filter((text) => text.includes("two different dates")).length, 1); // 4/4/2027 is a Sunday
 });
+
+test("a total at the bottom of a class list isn't a student", () => {
+  const rows = [
+    ["ID", "Course Title"],
+    ["A1", "Math 7"],
+    ["Total", "1 student"],
+  ];
+  const { courses, problems } = importClassLists(rows, guessLayout(rows, CLASS_LIST_FIELDS));
+  assert.deepEqual(courses, { "Math 7": ["A1"] });
+  assert.deepEqual(problems, ['Row 3: "Total" looks like a count, not a student.']);
+});

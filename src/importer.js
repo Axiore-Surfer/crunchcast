@@ -85,6 +85,8 @@ function splitsClasses(/** @type {string[][]} */ rows, /** @type {Layout} */ lay
   const lists = cells.filter((cell) => CLASS_SEPARATOR.test(cell)).length;
   return !layout.wide && students.size === all.length && lists > cells.length / 2;
 }
+// The last row of a report often counts the others.
+const TOTAL = /^(grand |sub)?totals?( students)?:?$|^(count|students|enrolled|records):$|^(total|count)[: ]+\d+$/i;
 const CLASS_SEPARATOR = /\s*[,;|\n]\s*/;
 
 const EVERY_DAY = 0; // for a row that doesn't say, or says every day
@@ -102,6 +104,10 @@ export function importClassLists(/** @type {string[][]} */ rows, /** @type {Layo
   const lists = new Map(); // class key -> { name, students, days }, keeping the first spelling
   for (const { row, cells } of dataRows(rows, layout)) {
     const typed = studentIn(cells, layout);
+    if (TOTAL.test(typed)) {
+      problems.push(`Row ${row}: "${typed}" looks like a count, not a student.`);
+      continue;
+    }
     const students = splitStudents(typed)
       .filter(Boolean)
       .map((code) => {

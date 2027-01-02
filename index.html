@@ -44,7 +44,7 @@
       </details>
     </header>
 
-    <p id="sample-note" class="wrap" hidden>
+    <section id="sample-note" class="wrap" aria-label="About this sample" hidden>
       <span>This is a made-up school, so try anything.</span>
       <span class="chips">
         <button id="use-own" class="link">Use my own school</button>
@@ -52,9 +52,9 @@
         <button id="try-student" class="link">See it as a student</button>
         <button id="try-teacher" class="link">See it as a teacher</button>
       </span>
-    </p>
+    </section>
 
-    <div id="calendar-page">
+    <main id="calendar-page">
       <div class="wrap verdict">
         <div>
           <h1 id="headline">Loading the calendar</h1>
@@ -69,7 +69,7 @@
         <button id="ask-students" class="link" hidden>Let students vote on what moves</button>
       </div>
 
-      <main class="wrap">
+      <div id="month-and-panel" class="wrap">
         <section aria-label="Calendar">
           <div class="month-bar">
             <h2 id="month"></h2>
@@ -84,9 +84,9 @@
           <div id="calendar"></div>
           <p id="rule" class="soft"></p>
         </section>
-        <aside id="panel" aria-label="Details" hidden></aside>
-      </main>
-    </div>
+        <section id="panel" aria-label="Details" hidden></section>
+      </div>
+    </main>
 
     <main id="students-page" class="wrap" hidden>
       <div class="list-bar">

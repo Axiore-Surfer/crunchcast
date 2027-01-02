@@ -33,7 +33,7 @@ export function drawPanel(/** @type {App} */ app, /** @type {Report} */ report) 
   panel.hidden = !open && !view.draft;
   // These are long lists, and the calendar behind them matters less.
   panel.classList.toggle("tall", Boolean(view.plan || view.asks || view.skipped));
-  $("#calendar-page > main").classList.toggle("with-panel", !panel.hidden);
+  $("#month-and-panel").classList.toggle("with-panel", !panel.hidden);
   if (panel.hidden) return panel.replaceChildren();
   if (open) return panel.replaceChildren(...h("div", {}, ...open(app, report)).childNodes);
   // A new test is a form someone types in, so it is built once and only its result is redrawn.

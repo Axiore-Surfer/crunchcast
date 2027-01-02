@@ -468,12 +468,12 @@ mark {
   color: inherit;
 }
 
-#calendar-page > main {
+#month-and-panel {
   display: grid;
   gap: 40px;
   padding-bottom: 64px;
 }
-#calendar-page > main.with-panel {
+#month-and-panel.with-panel {
   grid-template-columns: minmax(0, 1fr) 300px;
 }
 .month-bar {
@@ -1253,7 +1253,7 @@ dialog form {
 
 /* On small screens the panel becomes a sheet over the bottom of the calendar */
 @media (max-width: 900px) {
-  #calendar-page > main.with-panel {
+  #month-and-panel.with-panel {
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: 60vh;
   }
@@ -1382,7 +1382,7 @@ dialog form {
   body:has(#panel:not([hidden])) .verdict > .actions {
     display: none;
   }
-  #calendar-page > main {
+  #month-and-panel {
     padding-bottom: 110px;
   }
   #toast {
@@ -1630,8 +1630,8 @@ dialog[open] {
   font-variant-numeric: tabular-nums;
   font-size: 0.875rem;
 }
-.trade-picture .before {
-  opacity: 0.75;
+.trade-picture .before strong {
+  color: var(--soft);
 }
 .trade-picture .crossing {
   grid-column: 1 / -1;
