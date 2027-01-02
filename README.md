@@ -6,6 +6,12 @@ Teachers pick test dates on their own, so nobody notices when three of them land
 
 CrunchCast puts every class on one calendar, counts the students who are overloaded each day, and finds the moves and trades that help the most. Then it helps people agree on them: students can ask for a lighter day, and teachers can answer, just by opening a link.
 
+![A month with crowded days in red. Two teachers could trade the Ratios test and the Cells test, which takes 189 overloaded days to 164.](docs/trade.jpg)
+
+On a phone, from left to right: the person planning the month, a student choosing a change, and a teacher being asked.
+
+![The calendar, a student's overloaded day with changes to vote for, and the question a teacher gets.](docs/phones.jpg)
+
 Built for Cosmo Hacks 2026, theme "Tech for Student & Community Life", Middle and High School division.
 
 ## Try it
