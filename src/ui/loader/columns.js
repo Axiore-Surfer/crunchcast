@@ -3,7 +3,7 @@
 import { columnsInOrder, guessLayout } from "../../layout.js";
 import { dateOrder } from "../../importer.js";
 import { plural } from "../../words.js";
-import { $, h } from "../dom.js";
+import { $, drawable, element, h } from "../dom.js";
 import { drawResult } from "./result.js";
 import { nameButton, state, STEPS } from "./state.js";
 
@@ -46,7 +46,7 @@ export function missingColumns() {
 export function drawColumns() {
   const { rows, layout, order } = state.inputs[state.step];
   // Once there is something to check, make room for it.
-  $("#paste-box").rows = rows.length === 0 ? 6 : 3;
+  element("textarea", "#paste-box").rows = rows.length === 0 ? 6 : 3;
   $("#load-form .file-link").hidden = rows.length > 0;
   $("#load-example").hidden = rows.length > 0;
   const keepTick =
@@ -63,7 +63,7 @@ export function drawColumns() {
         drawResult();
       },
     );
-  if (rows.length === 0) return $("#load-columns").replaceChildren(...[keepTick].filter(Boolean));
+  if (rows.length === 0) return $("#load-columns").replaceChildren(...drawable([keepTick]));
   const width = Math.max(...rows.slice(0, 50).map((row) => row.length));
   const isLists = state.step === 0;
 
@@ -103,7 +103,7 @@ export function drawColumns() {
   const guessed = dateOrder(rows, layout);
   const isSure = missingColumns().length === 0;
   return $("#load-columns").replaceChildren(
-    ...[
+    ...drawable([
       !isLists &&
         guessed === "unclear" &&
         h(
@@ -127,7 +127,7 @@ export function drawColumns() {
       // Most tables are read correctly, so the choices stay folded until something is missing.
       h(
         "details",
-        { class: "more", open: !isSure || $("#columns-open")?.parentElement.open },
+        { class: "more", open: !isSure || $("#columns-open")?.closest("details")?.open },
         h("summary", { id: "columns-open" }, "Wrong columns? Change them"),
         h("div", { class: "pickers" }, pickers),
         tick(
@@ -175,7 +175,7 @@ export function drawColumns() {
         ),
       !isLists && rulePicker(),
       keepTick,
-    ].filter(Boolean),
+    ]),
   );
 }
 

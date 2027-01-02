@@ -5,7 +5,7 @@ import { answerLink, describeCount } from "../links.js";
 import { daysBetween, formatDate, isRealDate, isWeekend, today, weekdayOf, LONG_DATE, WEEKDAYS } from "../dates.js";
 import { fillForm } from "../form.js";
 import { askEffect } from "../words.js";
-import { $, h, dayTicks, mailLink } from "./dom.js";
+import { $, dayTicks, drawable, h, mailLink } from "./dom.js";
 import { thisPage } from "./asks.js";
 
 /** @typedef {import("../types.js").App} App */
@@ -121,7 +121,7 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
       );
     const offered = [...new Set([...ask.dates.filter((day) => meets.includes(weekdayOf(day))), ...days])].sort();
     page.replaceChildren(
-      ...[
+      ...drawable([
         h("h1", {}, `Could ${ask.title} move?`),
         h("p", { class: "soft" }, ask.classes),
         h(
@@ -187,7 +187,7 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
           ),
         h(
           "details",
-          { class: "more", open: meets.length < 5 || $("#lesson-days")?.parentElement.open },
+          { class: "more", open: meets.length < 5 || $("#lesson-days")?.closest("details")?.open },
           h("summary", { id: "lesson-days" }, "My class doesn't meet every day"),
           h(
             "p",
@@ -211,9 +211,7 @@ export function drawAskPage(/** @type {Ask} */ ask, /** @type {App} */ { copy })
           { class: "soft small" },
           "Your answer goes nowhere until you send it. This link has no student names or codes.",
         ),
-      ]
-        .flat()
-        .filter(Boolean),
+      ]),
     );
     if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
   }

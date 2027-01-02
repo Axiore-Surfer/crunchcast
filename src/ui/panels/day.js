@@ -16,12 +16,11 @@ export function dayPanel(/** @type {App} */ app, /** @type {Report} */ report) {
   const students = report.studentsByDay.get(day) ?? [];
   const closed = app.school.closedDays.includes(day);
   const wanted = requestedDays(app.school).find((entry) => entry.date === day)?.count ?? 0;
-  const stranded = closed
-    ? groupWork(
-        app.school.work.filter((item) => item.date === day),
-        app.school.courses,
-      )
-    : [];
+  const due = groupWork(
+    app.school.work.filter((item) => item.date === day),
+    app.school.courses,
+  );
+  const stranded = closed ? due : [];
   return [
     heading(formatDate(day, LONG_DATE), app),
     h(
@@ -31,6 +30,24 @@ export function dayPanel(/** @type {App} */ app, /** @type {Report} */ report) {
         ? `${plural(students.length, "student")} overloaded${app.school.settings.countDayBefore ? ", counting work due this day and the day before" : ""}.`
         : "Nobody is overloaded on this day.",
     ),
+    !closed &&
+      due.length > 0 &&
+      h(
+        "div",
+        { class: "phone-only" }, // elsewhere, the calendar itself has room for these
+        h(
+          "div",
+          { class: "options" },
+          due.map((items) =>
+            h(
+              "button",
+              { class: "due", id: `due-${items[0].id}`, onclick: () => app.selectWork(items.map((item) => item.id)) },
+              h("strong", {}, items[0].title),
+              h("small", {}, classNames(items)),
+            ),
+          ),
+        ),
+      ),
     wanted > 0 && h("p", { class: "good-news" }, `${plural(wanted, "student")} asked for a lighter day.`),
     students.length > 0 &&
       h(

@@ -11,7 +11,7 @@ import { countVotes, isBusyDay, votesForStep } from "../votes.js";
 import { studentsOverWeek } from "../weeks.js";
 import { runQuietly } from "./background.js";
 import { clearPreview, drawCalendar, showPreview } from "./calendar.js";
-import { $, $$, h } from "./dom.js";
+import { $, $$, drawable, h, isPhone } from "./dom.js";
 import { describeChange, plural } from "../words.js";
 import { drawPanel } from "./panel.js";
 import { drawStudents } from "./students.js";
@@ -98,11 +98,13 @@ function drawHighlights(/** @type {App} */ app) {
   const { voted, refused } = countVotes(app.school, app.today);
   const busy = Math.max(0, ...refused.filter(isBusyDay).map((vote) => vote.busy));
   const reason = busy > 0 ? ` It skips a date when ${plural(busy, "student")} have a game, show or trip.` : "";
-  const cost = !left
-    ? "See the plan that follows their votes, and what ignoring them would change."
-    : left.following === left.ignoring
-      ? `Following their votes costs nothing. With or without them, ${plural(left.following, "overloaded day")} would be left.`
-      : `Following their votes leaves ${plural(left.following, "overloaded day")}. Ignoring them leaves ${left.ignoring}.`;
+  const isAsking = (app.school.asks ?? []).length > 0; // those tests are left out of a new plan, so its numbers would mislead
+  const cost =
+    !left || isAsking
+      ? "See the plan that follows their votes, and what ignoring them would change."
+      : left.following === left.ignoring
+        ? `Following their votes costs nothing. With or without them, ${plural(left.following, "overloaded day")} would be left.`
+        : `Following their votes leaves ${plural(left.following, "overloaded day")}. Ignoring them leaves ${left.ignoring}.`;
   const isEmpty = !app.school.work.some((item) => item.date.startsWith(app.view.month));
   const hasVotes = voted.length + refused.length > 0 && !isEmpty;
   const plan =
@@ -169,19 +171,23 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
       : `Nobody is overloaded in ${month}`;
   const hasWork = app.school.work.some((item) => monthOf(item.date) === app.view.month);
   const hardest = worst
-    ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}. ${twoTests(app, students)}`
+    ? `${formatDate(worst[0])} is the hardest day, with ${plural(worst[1].length, "student")} over the limit of ${app.school.settings.limit} points in ${app.school.settings.countDayBefore ? "two days" : "a day"}.`
     : "";
   if (!hasWork) $("#headline").textContent = `Nothing is due in ${month} yet`;
   const overWeek = studentsOverWeek(app.school, app.view.month);
   $("#subline").replaceChildren(
-    ...[
+    ...drawable([
       !hasWork
         ? app.school.work.length > 0
           ? "Use the arrows to find a month with tests, or add one."
           : "Press Add a test to start, or paste your tests from the School menu."
         : students
-          ? `${hardest}${matchMedia("(pointer: coarse)").matches ? "Tap" : "Drag or select"} any test to try another date.`
+          ? hardest
           : "Every student's load stays within the limit on every day.",
+      // A phone has room for the first sentence only.
+      hasWork &&
+        students > 0 &&
+        h("span", { class: "extra" }, `${twoTests(app, students)}Drag or select any test to try another date.`),
       overWeek > 0 &&
         `${plural(overWeek, "student")} ${overWeek === 1 ? "has" : "have"} more than ${app.school.settings.weekLimit} tests and projects in one week.`,
       skipped > 0 &&
@@ -190,9 +196,7 @@ function drawHeadline(/** @type {App} */ app, /** @type {Report} */ report) {
           { class: "link", id: "show-skipped", onclick: () => app.showSkipped() },
           `${plural(skipped, "row")} left out, so these numbers may be too low`,
         ),
-    ]
-      .filter(Boolean)
-      .flatMap((part) => [part, " "]),
+    ]).flatMap((part) => [part, " "]),
   );
   drawHighlights(app);
   $("#month").textContent = formatDate(app.view.month + "-01", { month: "long", year: "numeric" });
@@ -234,7 +238,9 @@ export function showPanel(/** @type {App} */ app) {
   drawSmoothly(app, () => {
     draw(app);
     if (panel.hidden) document.getElementById(app.opener)?.focus({ preventScroll: true });
-    else panel.querySelector("h2").focus({ preventScroll: true });
+    else panel.querySelector("h2")?.focus({ preventScroll: true });
+    // The month moves up, so it can be seen above the sheet.
+    if (isPhone() && (app.view.workIds || app.view.draft || app.view.day)) $(".month-bar").scrollIntoView();
   });
 }
 

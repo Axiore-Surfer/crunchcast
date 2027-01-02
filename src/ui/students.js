@@ -1,7 +1,7 @@
 // Draws the Students tab: a table to search and sort.
 
 import { listStudents, searchStudents, sortStudents } from "../students.js";
-import { $, $$, h } from "./dom.js";
+import { $, $$, element, h } from "./dom.js";
 import { plural } from "../words.js";
 
 /** @typedef {import("../types.js").App} App */
@@ -41,7 +41,7 @@ function row(/** @type {Entry} */ entry, /** @type {string} */ query, /** @type 
 }
 
 function drawRows(/** @type {App} */ app) {
-  const query = $("#student-search").value.trim().toLowerCase();
+  const query = element("input", "#student-search").value.trim().toLowerCase();
   const found = sortStudents(searchStudents(all, query), sort);
   $("#student-count").textContent =
     found.length === 0
@@ -53,7 +53,7 @@ function drawRows(/** @type {App} */ app) {
   $("#student-table tbody").replaceChildren(...found.slice(0, MOST_ROWS).map((entry) => row(entry, query, app)));
   $$("[data-sort]").forEach((button) => {
     const active = button.dataset.sort === sort.by;
-    button.closest("th").setAttribute("aria-sort", !active ? "none" : sort.descending ? "descending" : "ascending");
+    button.closest("th")?.setAttribute("aria-sort", !active ? "none" : sort.descending ? "descending" : "ascending");
   });
 }
 
@@ -63,10 +63,10 @@ export function drawStudents(/** @type {App} */ app) {
 }
 
 export function setUpStudents(/** @type {App} */ app) {
-  $("#student-search").oninput = () => drawRows(app);
+  element("input", "#student-search").oninput = () => drawRows(app);
   $$("[data-sort]").forEach((button) => {
     button.onclick = () => {
-      const by = button.dataset.sort;
+      const by = button.dataset.sort ?? "";
       // A second click flips the order. Numbers start with the highest.
       sort = by === sort.by ? { by, descending: !sort.descending } : { by, descending: by !== "student" };
       drawRows(app);

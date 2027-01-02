@@ -11,7 +11,7 @@ import { createStore, KEY, repair } from "./store.js";
 import { drawAskPage } from "./ui/ask-page.js";
 import { runInBackground } from "./ui/background.js";
 import { clearPreview } from "./ui/calendar.js";
-import { $, $$, download, h } from "./ui/dom.js";
+import { $, $$, download, element, h } from "./ui/dom.js";
 import { plural } from "./words.js";
 import { openLoader, setUpLoader } from "./ui/loader.js";
 import { fetchText, watchReplies } from "./ui/inbox.js";
@@ -113,7 +113,7 @@ $("#export").onclick = () => download("crunchcast-work.csv", "text/csv", exportW
 $("#save-backup").onclick = () => download("crunchcast-backup.json", "application/json", JSON.stringify(app.school));
 $("#open-load").onclick = () => openLoader(app.school);
 $("#use-own").onclick = () => openLoader(app.school);
-for (const id of ["#open-help", "#show-help"]) $(id).onclick = () => $("#help-dialog").showModal();
+for (const id of ["#open-help", "#show-help"]) $(id).onclick = () => element("dialog", "#help-dialog").showModal();
 setUpStudents(app);
 setUpSettings(app);
 setUpShare(app);
@@ -121,14 +121,14 @@ setUpTours(app);
 watchReplies(app);
 setUpLoader({ onLoad: useLoaded, onAdd: addLoaded, onBackup: openBackup, onSample: useSample, download });
 $$(".close-dialog").forEach((button) => {
-  button.onclick = () => button.closest("dialog").close();
+  button.onclick = () => button.closest("dialog")?.close();
 });
 
-$("#menu").onclick = (/** @type {PageEvent} */ event) => {
-  if (event.target.closest("button")) $("#menu").open = false;
+$("#menu").onclick = (event) => {
+  if (event.target instanceof Element && event.target.closest("button")) element("details", "#menu").open = false;
 };
 document.addEventListener("click", (event) => {
-  if (!$("#menu").contains(event.target)) $("#menu").open = false;
+  if (!$("#menu").contains(/** @type {Node} */ (event.target))) element("details", "#menu").open = false;
 });
 document.addEventListener("keydown", (event) => {
   const isIn = (/** @type {string} */ selector) =>
@@ -139,7 +139,7 @@ document.addEventListener("keydown", (event) => {
     app.undo();
   }
   if (event.key === "Escape" && !isIn("dialog")) {
-    $("#menu").open = false;
+    element("details", "#menu").open = false;
     app.closePanel();
   }
 });

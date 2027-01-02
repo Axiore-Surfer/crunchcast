@@ -13,12 +13,11 @@ import { DEFAULT_SETTINGS, TWO_TESTS, withEveryone } from "../load.js";
 import { importDays } from "../read-dates.js";
 import { readLines, readWall } from "../wall-calendar.js";
 import { isWeekGrid, readGrid, readTicks, unstackClasses } from "../table-shapes.js";
-import { $, h } from "./dom.js";
+import { $, element, h } from "./dom.js";
 import { drawColumns } from "./loader/columns.js";
 import { drawResult } from "./loader/result.js";
 import { emptyInput, nameButton, readLists, rotatingDays, startAgain, state, STEPS } from "./loader/state.js";
 
-/** @typedef {import("./dom.js").PageEvent} PageEvent */
 /** @typedef {import("../types.js").School} School */
 
 function readText(/** @type {string} */ text) {
@@ -42,16 +41,16 @@ function showStep(/** @type {number} */ number) {
   const { title, help, example } = STEPS[state.step];
   $("#load-title").textContent = title;
   $("#load-help").textContent = help;
-  $("#paste-box").placeholder = example;
-  $("#paste-box").value = state.inputs[state.step].text;
-  $("#load-file").value = "";
+  element("textarea", "#paste-box").placeholder = example;
+  element("textarea", "#paste-box").value = state.inputs[state.step].text;
+  element("input", "#load-file").value = "";
   nameButton();
   $("#load-back").hidden = state.step === 0;
   $("#use-sample").hidden = state.step !== 0;
   $("#keep-lists").hidden = state.step !== 0 || !state.current;
   drawColumns();
   drawResult();
-  $("#paste-box").focus();
+  element("textarea", "#paste-box").focus();
 }
 
 // Most of the new classes are in the school that is open now, so this is a corrected list for it.
@@ -62,7 +61,7 @@ function isSameSchool(/** @type {string[]} */ classes) {
 
 export function openLoader(/** @type {School} */ school) {
   startAgain(school && !school.isSample ? school : null);
-  $("#load-dialog").showModal();
+  element("dialog", "#load-dialog").showModal();
   showStep(0);
 }
 
@@ -72,14 +71,16 @@ export function openLoader(/** @type {School} */ school) {
 
 export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, onSample, download }) {
   $("#load-example").onclick = () => download(STEPS[state.step].file, "text/csv", toCsv(STEPS[state.step].table));
-  $("#paste-box").oninput = (/** @type {PageEvent} */ event) => readText(event.target.value);
-  $("#load-file").onchange = async (/** @type {PageEvent} */ event) => {
-    const [file] = event.target.files;
+  const pasteBox = element("textarea", "#paste-box");
+  const fileInput = element("input", "#load-file");
+  pasteBox.oninput = () => readText(pasteBox.value);
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
     if (!file) return;
     if (/\.json$/i.test(file.name)) {
       const text = await file.text();
-      event.target.value = "";
-      if (onBackup(text)) return $("#load-dialog").close();
+      fileInput.value = "";
+      if (onBackup(text)) return element("dialog", "#load-dialog").close();
       return $("#load-result").replaceChildren(h("p", { class: "bad-news" }, "That file isn't a CrunchCast backup."));
     }
     let text = "";
@@ -89,10 +90,10 @@ export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, o
     } catch (error) {
       problem = error instanceof Error ? error.message : String(error);
     }
-    $("#paste-box").value = text;
+    pasteBox.value = text;
     readText(text);
     if (problem) $("#load-result").replaceChildren(h("p", { class: "bad-news" }, problem));
-    event.target.value = ""; // so the same file can be chosen again after a fix
+    fileInput.value = ""; // so the same file can be chosen again after a fix
   };
   $("#load-back").onclick = () => showStep(0);
   $("#keep-lists").onclick = () => {
@@ -100,7 +101,7 @@ export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, o
     state.keepWork = true;
     showStep(1);
   };
-  $("#load-form").onsubmit = (/** @type {PageEvent} */ event) => {
+  $("#load-form").onsubmit = (event) => {
     event.preventDefault();
     if (state.step === 0) {
       state.keepLists = false;
@@ -112,7 +113,7 @@ export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, o
     const { rows, layout } = state.inputs[1];
     const order = state.inputs[1].order ?? dateOrder(rows, layout);
     const closedDays = rows.length > 0 ? [...importDays(state.noSchool, order).days, ...state.holidays] : [];
-    $("#load-dialog").close();
+    element("dialog", "#load-dialog").close();
     const loaded = {
       courses: withEveryone(lists.courses, state.result.work),
       work: state.result.work,
@@ -135,6 +136,6 @@ export function setUpLoader(/** @type {Handlers} */ { onLoad, onAdd, onBackup, o
   };
   $("#use-sample").onclick = async () => {
     await onSample();
-    $("#load-dialog").close();
+    element("dialog", "#load-dialog").close();
   };
 }

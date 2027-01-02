@@ -5,7 +5,7 @@ import { formatDate, monthOf, today, LONG_DATE } from "../dates.js";
 import { crunchDays, EVERYONE } from "../load.js";
 import { whatHappened } from "../my-days.js";
 import { calendarFile } from "../calendar-file.js";
-import { $, download, h } from "./dom.js";
+import { $, download, drawable, h } from "./dom.js";
 import { createAsking } from "./student-asking.js";
 import { readMine, saveMine } from "./student-memory.js";
 import { countWeeks } from "../weeks.js";
@@ -218,7 +218,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
 
   function draw() {
     const focused = document.activeElement?.id ?? "";
-    page.replaceChildren(...(isPicking ? picker() : myDays()).flat(2).filter(Boolean));
+    page.replaceChildren(...drawable(isPicking ? picker() : myDays()));
     const target = document.getElementById(focused) ?? document.getElementById("copy-request");
     if (focused) target?.focus({ preventScroll: true });
   }

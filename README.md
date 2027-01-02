@@ -171,7 +171,7 @@ The lists you paste or load stay in your browser. CrunchCast has no server and n
 
 - Changes are not shared live between teachers. One person loads everyone's dates, and asks each teacher with a link.
 - Links only open on other devices if CrunchCast is on a website, not on `localhost`.
-- Answers and requests have to come back to the browser that asked. A Google Form can bring them in by itself, but only while CrunchCast is open there. Some school Google accounts don't allow publishing a sheet, and then someone pastes its column. This was tested with a stand-in for Google's sheet, not yet with a real one.
+- Answers and requests have to come back to the browser that asked. A Google Form can bring them in by itself, but only while CrunchCast is open there. Some school Google accounts don't allow publishing a sheet, and then someone pastes its column. It also needs CrunchCast to be on a website, because Google doesn't answer a page opened as a file.
 - A shared calendar is a snapshot, so share it again after dates change.
 - Nothing stops one person from sending requests from several devices. Treat the count as a hint.
 - Suggestions stay inside the months you load work for, because CrunchCast can't know about work nobody has entered.

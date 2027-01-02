@@ -8,7 +8,7 @@ import { formProblem } from "../form.js";
 import { repliesProblem } from "../replies.js";
 import { MOST_IN_A_QR_CODE, shortLink } from "../short-link.js";
 import { thisPage } from "./asks.js";
-import { $, h } from "./dom.js";
+import { $, element, h } from "./dom.js";
 import { drawQr } from "./qr.js";
 import { readMine, saveMine } from "./student-memory.js";
 
@@ -17,12 +17,12 @@ import { readMine, saveMine } from "./student-memory.js";
 // Saves the form that collects messages as soon as its link is pasted, and makes the calendar's link
 // again with the form in it. Until that is done, the old link can't be copied.
 function setUpForm(/** @type {App} */ app) {
-  const box = /** @type {HTMLInputElement} */ ($("#form-link"));
+  const box = element("input", "#form-link");
   const say = (/** @type {string} */ text) => ($("#form-problem").textContent = text);
   const use = async (/** @type {string} */ link) => {
     if (link === (app.school.formLink ?? "")) return;
-    $("#copy-share").disabled = true;
-    $("#open-student").removeAttribute("href");
+    element("button", "#copy-share").disabled = true;
+    element("a", "#open-student").removeAttribute("href");
     $("#show-share-qr").hidden = true;
     $("#share-qr").hidden = true;
     app.setFormLink(link);
@@ -43,7 +43,7 @@ function setUpForm(/** @type {App} */ app) {
 
 // The sheet where that form keeps its replies. It is read at once, so a wrong link shows right away.
 function setUpReplies(/** @type {App} */ app) {
-  const box = /** @type {HTMLInputElement} */ ($("#replies-link"));
+  const box = element("input", "#replies-link");
   const say = (/** @type {string} */ text) => ($("#replies-problem").textContent = text);
   const show = () => say(app.inbox.problem || (app.inbox.checked && "It works. New replies arrive by themselves."));
   box.value = app.school.repliesLink ?? "";
@@ -67,16 +67,16 @@ async function openShare(/** @type {App} */ app, isUpdate = false) {
   const number = (latest += 1);
   const found = await app.prepareShare();
   if (!found || number !== latest) return; // the calendar changed while it was being worked out
-  if (isUpdate && !$("#share-dialog").open) return; // closed in the meantime, so it stays closed
+  if (isUpdate && !element("dialog", "#share-dialog").open) return; // closed in the meantime, so it stays closed
   const link = await calendarLink(thisPage(), app.school, found.offers, found.moves);
   // Nobody has heard the new dates until the link is used, so opening this window isn't enough.
-  $("#copy-share").disabled = false;
-  $("#copy-share").onclick = () => {
+  element("button", "#copy-share").disabled = false;
+  element("button", "#copy-share").onclick = () => {
     app.copy(link);
     app.markTold();
   };
-  $("#open-student").href = link;
-  $("#open-student").onclick = () => app.markTold();
+  element("a", "#open-student").href = link;
+  element("a", "#open-student").onclick = () => app.markTold();
   $("#share-qr").hidden = true;
   $("#show-share-qr").hidden = false;
   $("#show-share-qr").onclick = () => {
@@ -105,7 +105,7 @@ async function openShare(/** @type {App} */ app, isUpdate = false) {
   );
   setUpForm(app);
   setUpReplies(app);
-  if (!$("#share-dialog").open) $("#share-dialog").showModal();
+  if (!element("dialog", "#share-dialog").open) element("dialog", "#share-dialog").showModal();
 }
 
 export function setUpShare(/** @type {App} */ app) {

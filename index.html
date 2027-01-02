@@ -24,8 +24,10 @@
         <button id="tab-students">Students</button>
       </nav>
       <details id="menu">
-        <summary>
-          School <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        <summary aria-label="School">
+          <span class="extra">School</span>
+          <svg class="wide" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          <svg class="phone-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
         </summary>
         <div>
           <button id="open-load">Load your school</button>
@@ -40,10 +42,12 @@
 
     <p id="sample-note" class="wrap" hidden>
       <span>This is a made-up school, so try anything.</span>
-      <button id="use-own" class="link">Use my own school</button>
-      <button id="show-help" class="link">How it works</button>
-      <button id="try-student" class="link">See it as a student</button>
-      <button id="try-teacher" class="link">See it as a teacher</button>
+      <span class="chips">
+        <button id="use-own" class="link">Use my own school</button>
+        <button id="show-help" class="link">How it works</button>
+        <button id="try-student" class="link">See it as a student</button>
+        <button id="try-teacher" class="link">See it as a teacher</button>
+      </span>
     </p>
 
     <div id="calendar-page">

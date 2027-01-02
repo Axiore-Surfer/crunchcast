@@ -18,7 +18,7 @@ import { importDays } from "../../read-dates.js";
 import { isShortFor } from "../../class-names.js";
 import { isNamedLists, isWeekGrid } from "../../table-shapes.js";
 import { plural } from "../../words.js";
-import { $, h } from "../dom.js";
+import { $, drawable, element, h } from "../dom.js";
 import { letterName } from "../../timetable.js";
 import { drawColumns, missingColumns, tick } from "./columns.js";
 import { nameButton, readLists, rotatingDays, state, STEPS } from "./state.js";
@@ -231,13 +231,13 @@ function questions() {
 // Says what was understood, using the first good row as an example.
 export function drawResult() {
   const { rows, layout, order, types, classes } = state.inputs[state.step];
-  $("#load-next").disabled = true;
+  element("button", "#load-next").disabled = true;
   if (rows.length === 0) {
     // New class lists on their own are fine: a student joined or left.
     const onlyLists = state.step === 1 && state.keepWork && !state.keepLists;
     state.result = { work: [], problems: [] };
     const byHand = state.step === 1 && !state.keepWork; // a school can start empty, and add tests on the calendar
-    $("#load-next").disabled = !onlyLists && !byHand;
+    element("button", "#load-next").disabled = !onlyLists && !byHand;
     nameButton();
     return $("#load-result").replaceChildren(
       ...(onlyLists
@@ -318,14 +318,14 @@ export function drawResult() {
   const problems = isWaiting ? all.filter((text) => !text.includes(TWO_DATES)) : all;
   const waitsForOrder = problems.length < all.length;
   const open = unanswered.types.length + unanswered.classes.length;
-  $("#load-next").disabled = !summary || open > 0 || isWaiting;
+  element("button", "#load-next").disabled = !summary || open > 0 || isWaiting;
   const leaveRestOut = () => {
     for (const name of unanswered.types) types[name] = SKIP;
     for (const name of unanswered.classes) classes[name] = SKIP;
     drawResult();
   };
   return $("#load-result").replaceChildren(
-    ...[
+    ...drawable([
       waitsForOrder
         ? h(
             "p",
@@ -391,6 +391,6 @@ export function drawResult() {
             problems.length > 20 && h("li", {}, `And ${problems.length - 20} more.`),
           ),
         ),
-    ].filter(Boolean),
+    ]),
   );
 }

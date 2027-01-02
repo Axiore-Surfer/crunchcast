@@ -823,10 +823,17 @@ try {
   });
 
   await check(
-    "a phone never scrolls sideways",
+    "on a phone the month fits, and a tap moves a test",
     async (page) => {
-      await page.locator(".work", { hasText: "Still life" }).first().click();
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+      const isTooWide = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      assert.equal(await isTooWide(), false);
+      await page.click("#day-2027-02-11");
+      await page.locator("#panel .due", { hasText: "Still life" }).click();
+      assert.equal(await isTooWide(), false);
+      assert.ok(await page.locator("#day-2027-02-16").isVisible()); // the month stays in view above the sheet
+      await page.click("#day-2027-02-16"); // there is no dragging, so a tap moves it
+      assert.match(await page.locator("#toast").textContent(), /Still life moved to Tue, Feb 16: 35 fewer/);
+      assert.match(await page.locator('[data-date="2027-02-16"]').innerText(), /Still life/);
     },
     { viewport: { width: 390, height: 844 } },
   );

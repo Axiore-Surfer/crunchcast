@@ -1,6 +1,6 @@
 // Reads the sheet of replies every minute while the page is open and in front.
 
-import { $ } from "./dom.js";
+import { $, element } from "./dom.js";
 
 /** @typedef {import("../types.js").App} App */
 
@@ -22,7 +22,9 @@ export async function fetchText(/** @type {string} */ url) {
 // New replies redraw the page, so they wait while somebody is in the middle of something.
 function isBusy(/** @type {App} */ app) {
   const { plan, draft, workIds } = app.view;
-  const typing = document.activeElement?.matches("input, select, textarea") || $("#paste-answer")?.value;
+  const typing =
+    document.activeElement?.matches("input, select, textarea") ||
+    ($("#paste-answer") && element("textarea", "#paste-answer").value);
   return Boolean(plan || draft || workIds || typing || document.querySelector("dialog[open], .previewing"));
 }
 

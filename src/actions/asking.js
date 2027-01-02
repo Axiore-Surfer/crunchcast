@@ -99,8 +99,7 @@ export function askingActions(app, store, page) {
       }
       const strange = messages.length - added;
       if (isQuiet && repeats === messages.length && damaged === 0) return undefined;
-      if (added === 0)
-        return page.tell("That belongs to a different school or browser. Open it where the link was made.");
+      if (added === 0) return page.tell("That belongs to a different school or browser, or to a question you removed.");
       if (!isQuiet) {
         app.forgetOpen();
         app.view = { ...app.view, page: "calendar", asks: { qr: null } };
@@ -114,7 +113,9 @@ export function askingActions(app, store, page) {
         messages.length > 1 && fresh > 0 && `${plural(fresh, "message")} added.`,
         messages.length > 1 && repeats > 0 && `${repeats} already here.`,
       ].filter(Boolean);
-      const others = strange ? [`${strange} belonged to a different school or browser.`] : [];
+      const others = strange
+        ? [`${strange} belonged to a different school or browser, or to a question you removed.`]
+        : [];
       return page.tell([...what, ...refused, ...others, ...(damaged > 0 ? [lost] : [])].join(" "));
     },
     // The published sheet of the form's replies, or "" to stop reading one.
@@ -139,7 +140,10 @@ export function askingActions(app, store, page) {
           } else if (!isQuiet) page.tell("No new replies.");
           return "";
         },
-        () => "The sheet couldn't be reached. Check that it is still published, or paste its column here.",
+        () =>
+          globalThis.origin === "null" // Google only answers a real website
+            ? "Replies can only arrive by themselves when CrunchCast is on a website. Here, paste the column instead."
+            : "The sheet couldn't be reached. Check that it is still published, or paste its column here.",
       );
       if (problem === null) return;
       app.inbox = { checked: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), problem };

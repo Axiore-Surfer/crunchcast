@@ -6,7 +6,7 @@ import { formatDate } from "../dates.js";
 import { askLink, damagedLines, describeCount } from "../links.js";
 import { classNames, crunchReport } from "../load.js";
 import { objectionsOnly, requestedDays, votesFor } from "../requests.js";
-import { $, h, heading, mailLink } from "./dom.js";
+import { $, element, h, heading, mailLink } from "./dom.js";
 import { askEffect, describeEffect, plural, whoIsAffected, whyAgainst } from "../words.js";
 import { drawQr } from "./qr.js";
 
@@ -305,8 +305,7 @@ export function asksPanel(/** @type {App} */ app) {
           event.preventDefault();
           const text = event.target.elements.answer.value;
           app.receive(text);
-          const box = $("#paste-answer"); // drawn again, and empty
-          if (box) box.value = damagedLines(text).join("\n"); // so nobody's reply goes missing unseen
+          if ($("#paste-answer")) element("textarea", "#paste-answer").value = damagedLines(text).join("\n"); // so nobody's reply goes missing unseen
         },
       },
       h(

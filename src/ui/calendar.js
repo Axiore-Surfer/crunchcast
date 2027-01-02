@@ -5,7 +5,7 @@ import { formatDate, monthOf, monthRows } from "../dates.js";
 import { classNames, groupWork } from "../load.js";
 import { busyDays } from "../votes.js";
 import { letterDayOf, letterName } from "../timetable.js";
-import { $, $$, h } from "./dom.js";
+import { $, $$, h, isPhone } from "./dom.js";
 import { describeChange, plural } from "../words.js";
 
 /** @typedef {import("../types.js").DateOption} DateOption */
@@ -62,6 +62,18 @@ function workButton(/** @type {Work[]} */ items, /** @type {App} */ app, /** @ty
         `${app.view.plan ? "to" : "trade to"} ${formatDate(goesTo, { weekday: "short" })} ${Number(goesTo.slice(8))}`,
       ),
   );
+}
+
+// There is no dragging on a phone. So while a test is open there, tapping a day moves it to that day.
+function tapDay(/** @type {string} */ date, /** @type {App} */ app) {
+  const items = app.selectedWork();
+  if (isPhone() && app.view.draft) return app.updateDraft({ date });
+  if (isPhone() && app.view.workIds && !items.some((item) => item.fixed))
+    return app.move(
+      items.map((item) => item.id),
+      date,
+    );
+  return app.selectDay(date);
 }
 
 function dayCell(
@@ -128,7 +140,7 @@ function dayCell(
       {
         class: "day-head",
         id: `day-${date}`,
-        onclick: () => app.selectDay(date),
+        onclick: () => tapDay(date, app),
         "aria-label": `${formatDate(date)}${letter === null ? "" : `, ${letterName(letter)} day`}. ${spoken}`,
       },
       h(
@@ -140,7 +152,13 @@ function dayCell(
       ),
       h("span", { class: "count" }, label),
     ),
-    busy && h("p", { class: "busy-note" }, `${plural(busy, "student")} busy`, h("span", {}, "Game, show or trip")),
+    busy &&
+      h(
+        "p",
+        { class: "busy-note" },
+        h("b", {}, `${busy} `, h("span", {}, "students "), "busy"),
+        h("span", {}, "Game, show or trip"),
+      ),
     work.map((items) => workButton(items, app, planned)),
   );
 }
@@ -199,6 +217,7 @@ export function showPreview(options, { currentDate, suggested, allowed, noLesson
               : "same",
     );
     const head = cell.querySelector(".day-head");
+    if (!head) continue;
     head.append(h("span", { class: "preview" }, text));
     head.setAttribute(
       "aria-label",

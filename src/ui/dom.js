@@ -4,12 +4,26 @@ import { WEEKDAYS } from "../dates.js";
 
 /** @typedef {import("../types.js").App} App */
 
-// Finds one element, or every element, that matches. They can be any kind of element, so the
-// type checker is told not to guess.
-/** @type {(selector: string) => any} */
-export const $ = (selector) => document.querySelector(selector);
-/** @type {(selector: string) => any[]} */
-export const $$ = (selector) => [...document.querySelectorAll(selector)];
+// Finds one element, or every element, that matches. Everything asked for by name is in index.html.
+/** @type {(selector: string) => HTMLElement} */
+export const $ = (selector) => /** @type {HTMLElement} */ (document.querySelector(selector));
+export const $$ = (/** @type {string} */ selector) =>
+  [...document.querySelectorAll(selector)].filter((found) => found instanceof HTMLElement);
+// The same as $, for a kind of element with more to it than most: element("input", "#limit").value
+/**
+ * @template {keyof HTMLElementTagNameMap} Tag
+ * @param {Tag} tag
+ * @param {string} selector
+ * @returns {HTMLElementTagNameMap[Tag]}
+ */
+export function element(tag, selector) {
+  const found = document.querySelector(selector);
+  if (found?.localName !== tag) throw new Error(`There is no ${tag} ${selector}`);
+  return /** @type {HTMLElementTagNameMap[Tag]} */ (found);
+}
+
+// The same width as in styles.css, where the month becomes small and the panel a sheet below it.
+export const isPhone = () => matchMedia("(max-width: 620px)").matches;
 
 /** Something a person did. What it happened to can be any kind of element.
  * @typedef {Event & { target: any, currentTarget: any, relatedTarget: any, dataTransfer: any }} PageEvent */
@@ -20,6 +34,12 @@ export const $$ = (selector) => [...document.querySelectorAll(selector)];
 /** Anything left out with "condition && element" is skipped.
  * @typedef {Node | string | false | null | undefined | 0 | Child[]} Child */
 
+// Leaves out what was skipped with "condition && element".
+export const drawable = (/** @type {Child[]} */ children) =>
+  /** @type {(Node | string)[]} */ (
+    children.flat(5).filter((child) => child !== null && child !== undefined && child !== false && child !== "")
+  );
+
 // h("button", { class: "main", onclick: save }, "Save") makes that element.
 // Text is always added as text, never as HTML, so imported files can't inject code.
 /**
@@ -29,15 +49,15 @@ export const $$ = (selector) => [...document.querySelectorAll(selector)];
  * @returns {HTMLElement}
  */
 export function h(tag, options = {}, ...children) {
-  const element = /** @type {any} */ (document.createElement(tag));
+  const made = /** @type {any} */ (document.createElement(tag));
   for (const [name, value] of Object.entries(options)) {
     if (value === undefined || value === null || value === false) continue;
-    if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
-    else if (name === "value") element.value = value;
-    else element.setAttribute(name, value === true ? "" : value);
+    if (name.startsWith("on")) made.addEventListener(name.slice(2), value);
+    else if (name === "value") made.value = value;
+    else made.setAttribute(name, value === true ? "" : value);
   }
-  element.append(...children.flat(5).filter((child) => child !== null && child !== undefined && child !== false));
-  return element;
+  made.append(...drawable(children));
+  return made;
 }
 
 // Opens the person's own mail app with the message written. They add who it is for.

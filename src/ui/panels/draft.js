@@ -5,7 +5,7 @@ import { rankDates, shift } from "../../suggest.js";
 import { formatDate } from "../../dates.js";
 import { withoutSection } from "../../load.js";
 import { newlyOverWeek } from "../../weeks.js";
-import { $, h, heading } from "../dom.js";
+import { $, element, h, heading } from "../dom.js";
 import { plural } from "../../words.js";
 import { dateButtons, holidayQuestions, typeOptions } from "./parts.js";
 
@@ -128,8 +128,8 @@ export function drawDraftResult(/** @type {App} */ app) {
   const draft = app.openedDraft();
   const target = $("#draft-result");
   const problem = app.dateProblem(draft.date);
-  $("#draft-date").value = draft.date;
-  $("#add-draft").disabled = Boolean(problem);
+  element("input", "#draft-date").value = draft.date;
+  element("button", "#add-draft").disabled = Boolean(problem);
   if (problem) return target.replaceChildren(h("p", { class: "bad-news" }, problem));
 
   const items = app.draftWork();

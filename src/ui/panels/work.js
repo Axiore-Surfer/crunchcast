@@ -148,13 +148,15 @@ export function workPanel(/** @type {App} */ app) {
       isBig &&
       first.date > app.today &&
       h("button", { id: "look-for-trade", class: "quiet", onclick: () => app.lookForTrade(ids) }, "Look for a trade"),
+    !isFixed && first.date >= app.today && h("p", { class: "soft phone-only" }, "Or tap a day above to move it there."),
     note && h("p", { class: "soft small" }, note),
     h(
       "details",
       {
         class: "more",
         open:
-          $("#more-options")?.parentElement.open && /^(toggle-fixed|meets-\d+)$/.test(document.activeElement?.id ?? ""),
+          $("#more-options")?.closest("details")?.open &&
+          /^(toggle-fixed|meets-\d+)$/.test(document.activeElement?.id ?? ""),
       },
       h("summary", { id: "more-options" }, "More options"),
       !isFixed &&
