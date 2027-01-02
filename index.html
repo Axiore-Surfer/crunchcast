@@ -17,6 +17,10 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <script>
+      // So a teacher or student who opens a link never sees the planner while the rest loads.
+      if (/^#(ask|calendar)=/.test(location.hash)) document.body.classList.add("visiting");
+    </script>
     <header class="wrap">
       <strong class="brand">CrunchCast</strong>
       <nav aria-label="Pages">

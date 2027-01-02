@@ -35,11 +35,13 @@ export async function copyText(/** @type {string} */ text) {
     tell("Copied. Paste it into a message.");
   } catch {
     // some browsers and embedded pages only allow the older way
+    const before = document.activeElement;
     const box = /** @type {HTMLTextAreaElement} */ (h("textarea", { value: text }));
     document.body.append(box);
     box.select();
     const worked = document.execCommand("copy");
     box.remove();
+    if (before instanceof HTMLElement) before.focus({ preventScroll: true });
     tell(worked ? "Copied. Paste it into a message." : "This browser blocked copying.");
   }
 }

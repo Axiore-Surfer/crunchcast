@@ -231,13 +231,16 @@ function nameWork(/** @type {boolean} */ on) {
   });
 }
 
+const firstShown = (/** @type {string[]} */ ids) =>
+  ids.map((id) => document.getElementById(id)).find((element) => element?.checkVisibility());
+
 // Opening the panel moves the keyboard to it. Closing it goes back to where you were.
 export function showPanel(/** @type {App} */ app) {
   const panel = $("#panel");
   if (panel.hidden) app.opener = document.activeElement?.id ?? "";
   drawSmoothly(app, () => {
     draw(app);
-    if (panel.hidden) document.getElementById(app.opener)?.focus({ preventScroll: true });
+    if (panel.hidden) firstShown([app.opener, "find-moves", "previous"])?.focus({ preventScroll: true });
     else panel.querySelector("h2")?.focus({ preventScroll: true });
     // The month moves up, so it can be seen above the sheet.
     if (isPhone() && (app.view.workIds || app.view.draft || app.view.day)) $(".month-bar").scrollIntoView();
@@ -272,10 +275,7 @@ export function draw(/** @type {App} */ app) {
   // Redrawing replaces buttons, so put the keyboard back: on the same button, or on
   // whatever opened the panel, or on the month.
   if (focusedId && document.activeElement?.id !== focusedId) {
-    const target = [focusedId, app.opener, "find-moves", "previous"]
-      .map((id) => document.getElementById(id))
-      .find((element) => element?.offsetParent);
-    target?.focus({ preventScroll: true });
+    firstShown([focusedId, app.opener, "find-moves", "previous"])?.focus({ preventScroll: true });
   }
 }
 

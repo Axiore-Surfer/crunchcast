@@ -323,6 +323,8 @@ export function drawResult() {
     for (const name of unanswered.types) types[name] = SKIP;
     for (const name of unanswered.classes) classes[name] = SKIP;
     drawResult();
+    const next = element("button", "#load-next");
+    (next.disabled ? element("textarea", "#paste-box") : next).focus();
   };
   return $("#load-result").replaceChildren(
     ...drawable([

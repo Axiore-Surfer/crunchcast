@@ -124,9 +124,16 @@ $$(".close-dialog").forEach((button) => {
   button.onclick = () => button.closest("dialog")?.close();
 });
 
-$("#menu").onclick = (event) => {
-  if (event.target instanceof Element && event.target.closest("button")) element("details", "#menu").open = false;
-};
+// Closes before the button does its work, so that a closed dialog gives the keyboard back to the menu.
+$("#menu").addEventListener(
+  "click",
+  (event) => {
+    if (!(event.target instanceof Element && event.target.closest("button"))) return;
+    $("#menu summary").focus();
+    element("details", "#menu").open = false;
+  },
+  true,
+);
 document.addEventListener("click", (event) => {
   if (!$("#menu").contains(/** @type {Node} */ (event.target))) element("details", "#menu").open = false;
 });

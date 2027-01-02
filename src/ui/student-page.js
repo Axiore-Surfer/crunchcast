@@ -72,8 +72,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
           id: "show-mine",
           disabled: mine.classes.length === 0,
           onclick: () => {
-            isPicking = false;
-            draw();
+            show(false);
           },
         },
         "Show my days",
@@ -172,8 +171,7 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
           {
             id: "change-classes",
             onclick: () => {
-              isPicking = true;
-              draw();
+              show(true);
             },
           },
           `Change my ${plural(mine.classes.length, "class")}`,
@@ -219,8 +217,17 @@ export function drawStudentPage(/** @type {Shared} */ shared, /** @type {App} */
   function draw() {
     const focused = document.activeElement?.id ?? "";
     page.replaceChildren(...drawable(isPicking ? picker() : myDays()));
-    const target = document.getElementById(focused) ?? document.getElementById("copy-request");
+    const target = document.getElementById(focused) ?? $("#ask-box"); // the button that opened it is gone
     if (focused) target?.focus({ preventScroll: true });
+  }
+
+  // The other half of the page, read from its heading.
+  function show(/** @type {boolean} */ picking) {
+    isPicking = picking;
+    draw();
+    const heading = page.querySelector("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus();
   }
 
   document.title = "My overloaded days. CrunchCast";

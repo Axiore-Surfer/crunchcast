@@ -822,6 +822,20 @@ try {
     await page.locator("#best-move").waitFor();
   });
 
+  await check("the keyboard never gets lost after a menu, a dialog or a button that goes away", async (page) => {
+    const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.localName);
+    await page.locator("#menu summary").focus();
+    await page.keyboard.press("Enter");
+    await page.locator("#open-help").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    assert.equal(await focused(), "summary");
+    await page.locator("#work-w2").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    assert.equal(await focused(), "work-w2");
+  });
+
   await check(
     "on a phone the month fits, and a tap moves a test",
     async (page) => {

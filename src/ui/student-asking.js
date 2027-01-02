@@ -159,7 +159,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
       .sort((a, b) => rank(a) - rank(b));
     return h(
       "div",
-      { class: "ask-box" },
+      { class: "ask-box", id: "ask-box", tabindex: "-1" },
       choices.length > 0 &&
         !choices.some((choice) => rank(choice) === 0) &&
         h(

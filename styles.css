@@ -197,7 +197,8 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-:focus-visible {
+:focus-visible,
+input[type="date"]:focus-within {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -752,7 +753,8 @@ small {
   background: none;
   text-decoration: none;
 }
-#panel h2:focus {
+#panel h2:focus,
+#student-page :is(h1, #ask-box):focus {
   outline: none;
 }
 div.reason {
