@@ -163,11 +163,11 @@ test("a plan for 1,500 students and 900 tests takes seconds at most", () => {
     type: ["quiz", "project", "test"][i % 3],
     date: days[(i * 7) % days.length],
   }));
-  const start = performance.now();
+  const start = process.cpuUsage(); // not the clock, because other tests run at the same time
   const school = { courses, work, closedDays: [], settings: DEFAULT_SETTINGS };
   planMoves(school, { month: "2027-02", today: TODAY });
   findSwap(school, { month: "2027-02", today: TODAY });
-  assert.ok(performance.now() - start < 5000);
+  assert.ok(process.cpuUsage(start).user < 5e6); // microseconds
 });
 
 test("two subjects with the same test title are two tests, and can be separated", () => {

@@ -1,14 +1,15 @@
 // How a student asks for a lighter day, votes, suggests a change or objects to one. Each of these
 // ends in a message to send, with a link that holds the request.
 
-import { formatDate, isRealDate, schoolDaysBetween, LONG_DATE } from "../dates.js";
+import { formatDate, schoolDaysBetween, LONG_DATE } from "../dates.js";
 import { describeCount, requestLink } from "../links.js";
 import { OBJECTION, requestId } from "../requests.js";
 import { freeDays, ownIdeas, tryOffer } from "../my-days.js";
 import { plural } from "../words.js";
-import { fillForm } from "../form.js";
 import { thisPage } from "./asks.js";
+import { busyBox } from "./busy-days.js";
 import { h } from "./dom.js";
+import { howToSendTo, sendRow } from "./send.js";
 import { saveMine } from "./student-memory.js";
 
 /** @typedef {import("./student-memory.js").Mine} Mine */
@@ -34,30 +35,9 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
   /** @type {{ item: Item, to: string } | null} */
   let own = null; // the change they thought of: { item, to }
 
-  // With a form, one press opens it with the message filled in. Without one, the message is copied.
-  function sendButtons(/** @type {() => string} */ text, /** @type {string} */ name, isOff = false) {
-    const send = () => window.open(fillForm(shared.form, text()), "_blank", "noopener");
-    return h(
-      "div",
-      { class: "actions" },
-      shared.form && h("button", { class: "main", id: `send-${name}`, disabled: isOff, onclick: send }, "Send"),
-      h(
-        "button",
-        { class: shared.form ? "" : "main", id: `copy-${name}`, disabled: isOff, onclick: () => copy(text()) },
-        "Copy message",
-      ),
-      !shared.form &&
-        navigator.share &&
-        h(
-          "button",
-          { id: `share-${name}`, disabled: isOff, onclick: () => navigator.share({ text: text() }).catch(() => {}) },
-          "Share",
-        ),
-    );
-  }
-  const howToSend = shared.form
-    ? "Send opens your school's form with your message filled in, so just press Submit there. The form may note your email address if your school set it to."
-    : "Send this to whoever shared the calendar.";
+  const sendButtons = (/** @type {() => string} */ text, /** @type {string} */ name, isOff = false) =>
+    sendRow({ form: shared.form, text, name, isOff, copy });
+  const howToSend = howToSendTo(shared.form);
 
   // ---- Busy days ----
   // Only the student knows about a game, show or trip. So before any choice, this asks about the days
@@ -77,51 +57,7 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
     draw();
   }
 
-  function busyDays() {
-    const days = [...new Set([...offers.flatMap(newDays), ...busyAhead()])].filter((day) => day >= now).sort();
-    return h(
-      "fieldset",
-      { class: "busy-days" },
-      h("legend", {}, "Which days do you have a game, show or trip?"),
-      h(
-        "p",
-        { class: "soft" },
-        days.length > 0
-          ? "Tests could move to these days. Tick the ones that don't suit you, or add another."
-          : "No test calendar knows about those, so add them here.",
-      ),
-      h(
-        "div",
-        { class: "class-picker" },
-        days.map((day) =>
-          h(
-            "label",
-            {},
-            h("input", {
-              type: "checkbox",
-              id: `busy-${day}`,
-              checked: mine.busy.includes(day),
-              onchange: (event) => setBusy(day, event.target.checked),
-            }),
-            formatDate(day),
-          ),
-        ),
-      ),
-      h(
-        "label",
-        { class: "field" },
-        "Another day",
-        h("input", {
-          type: "date",
-          id: "add-busy",
-          onchange: (event) => {
-            const day = event.target.value;
-            if (isRealDate(day) && day >= now && busyAhead().length < 20) setBusy(day, true);
-          },
-        }),
-      ),
-    );
-  }
+  const busyDays = () => busyBox({ days: offers.flatMap(newDays), busy: busyAhead(), now, setBusy });
 
   // ---- Asking for a lighter day ----
 
@@ -265,10 +201,16 @@ export function createAsking({ shared, mine, now, myWork, draw, copy }) {
             ),
         ),
       ownIdea(day),
+      h("p", {}, `${howToSend} It doesn't say your name.`),
       h(
-        "p",
-        {},
-        `${howToSend} Your message says which day, what you chose here, and which changes would overload you or fall on a day you are busy. It doesn't say your name or your classes, unless you suggest a change of your own, which names that test and its class.`,
+        "details",
+        { class: "own-way" },
+        h("summary", {}, "What the message says"),
+        h(
+          "p",
+          {},
+          "Which day, what you chose here, and which changes would overload you or fall on a day you are busy. Your classes stay on this device, unless you suggest a change of your own, which names that test and its class.",
+        ),
       ),
       sendButtons(() => sendText(day), "request"),
       ownWay(day),

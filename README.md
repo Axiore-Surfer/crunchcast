@@ -2,7 +2,9 @@
 
 **Students vote on which test should move, two teachers trade dates, and nobody needs an account.**
 
-Teachers pick test dates on their own, so nobody notices when three of them land on the same students. Some schools have a rule for it: at [Wootton High School](https://woottoncommonsense.com/11569/news/new-rule-allows-students-to-move-assessments-when-there-are-more-than-two-a-day-teachers-manage-logistics/), students with more than two assessments in a day can move the third, and a teacher there says finding time to move tests can be very difficult. CrunchCast puts every class on one calendar, counts the students who are overloaded each day, and finds the moves and trades that help the most. Then it helps people agree on them: students can ask for a lighter day, and teachers can answer, just by opening a link.
+Teachers pick test dates on their own, so nobody notices when three of them land on the same students. Some schools have a rule for it: at [Wootton High School](https://woottoncommonsense.com/11569/news/new-rule-allows-students-to-move-assessments-when-there-are-more-than-two-a-day-teachers-manage-logistics/), students with more than two assessments in a day can move the third, and a teacher there says finding time to move tests can be very difficult. At [Harvard-Westlake](https://hwchronicle.com/54020/uncategorized/prefects-implement-orange-sheet-system/), a student with three tests in a day had to collect a signature from each of those teachers to move one. [Townsend Harris](https://thhsclassic.com/22229/news/new-daily-testing-calendar-debuts-leading-to-a-petition-and-reports-of-multiple-tests-every-day/) gave each group of subjects its own testing days instead. Students reported more days with several tests, and started a petition. A fixed rule can't see which students share which classes.
+
+CrunchCast puts every class on one calendar, counts the students who are overloaded each day, and finds the moves and trades that help the most. Then it helps people agree on them: students can ask for a lighter day, and teachers can answer, just by opening a link.
 
 Built for Cosmo Hacks 2026, theme "Tech for Student & Community Life", Middle and High School division.
 
@@ -38,9 +40,9 @@ It opens with a made-up sample school of 120 students, some of whom have voted. 
 - **Select any work** to get up to three better dates.
 - **Find better dates** for the month. In the sample, moving 7 tests can take 189 overloaded days to 36. A bar chart shows what is left after each one, so you can choose how many teachers to bother. Untick any move that won't suit one.
 - **Trade two dates.** The best single move and the best trade are the first things on the page, and a picture shows the two tests crossing over. Some clashes can't be fixed by moving one test. In the sample, moving the Ratios test or the Cells test alone, within a week, saves 4 overloaded days at best. Trading their dates saves 25. Without a trade, moving seven tests leaves 41 overloaded days. With it, 36.
-- **Let students vote.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and picks the change they want from up to five. If none fits, they can suggest one that others can vote for after the next share. They can also object to a change that would overload them, or mark any day when they have a **game, show or trip**, before they choose anything. No test calendar knows about those evenings. Once five students mark the same day, the calendar shows it, and so does every suggestion to move a test there. The request never says who asked. They only see how many picked a change after choosing one themselves, so nobody just follows the crowd. **Add to my calendar** saves their own tests for the calendar app on their phone.
+- **Let students vote.** Share the calendar as a link or a QR code. A student picks their classes, sees which of their own days are overloaded, and picks the change they want from up to five. If none fits, they can suggest one that others can vote for after the next share. They can also object to a change that would overload them, or mark any day when they have a **game, show or trip**, before they choose anything. No test calendar knows about those evenings. Once five students mark the same day, the calendar shows it, and so does every suggestion to move a test there. The request never says who asked. When the calendar is shared again, they see what became of it: the test moved, its teacher is being asked, or its teacher was asked and **kept the date**. They only see how many picked a change after choosing one themselves, so nobody just follows the crowd. **Add to my calendar** saves their own tests for the calendar app on their phone.
 - **Let the votes shape the plan.** What students picked goes in first, and the rest is planned around it. Sometimes that costs something: in the sample, following the votes leaves 43 overloaded days, and ignoring them leaves 36. The page puts both side by side, and the planner decides. The rules are in [`src/votes.js`](src/votes.js): a change needs five votes to count, a phone counts once, and a change that more voters are against than for is left out. If they are against it because it would overload them, it can come back when the rest of the plan takes that problem away. A game or a show stays a reason. In the sample, points alone would put an art test on Monday, February 8. Seven of its students have one then, so CrunchCast suggests Tuesday the 16th.
-- **Collect every reply in one Google Form.** Make a form with one question and paste its pre-filled link once, in the share window. Students and teachers then get a **Send** button, which opens the form with their message filled in. A hundred replies are one column to copy and one paste. CrunchCast still has no server, only opens Google and Microsoft forms, and counts a reply once however often it is pasted ([`src/form.js`](src/form.js)).
+- **Collect every reply in one Google Form.** Make a form with one question and paste its pre-filled link once, in the share window. Students and teachers then get a **Send** button, which opens the form with their message filled in. Publish the form's Google Sheet to the web, paste that link too, and new replies **arrive by themselves** while CrunchCast is open. It reads the sheet once a minute, and Google can take a few minutes to update it. Or copy the column and paste it, which also works with Microsoft Forms. A reply counts once however often it is read, and one you removed stays removed ([`src/form.js`](src/form.js), [`src/replies.js`](src/replies.js)). CrunchCast still has no server.
 - **Ask the teachers.** Every planned move becomes a link, an email you can send as it is, or a QR code. The teacher sees what else their students have due around both dates, how many it helps and how many asked, and answers yes, no, or which other days would work. Their answer comes back as a link too, and the plan follows it. A date a teacher agreed to is never moved again by a later plan. If they can't do that day, CrunchCast plans around them and keeps what everyone else agreed to. No accounts and no server.
 - **Add a test** for one or more classes before announcing it. If every day that week is bad, it looks a month around.
 - **Open the Students tab** to see every student with their classes. Search by student or class, sort by overloaded days, and select a student to see their month and which tests to move.
@@ -58,9 +60,9 @@ One person runs it: a grade coordinator, an assistant principal, or a teacher wh
 1. Paste the class lists, with codes instead of names, and the dates teachers already picked.
 2. Press **Find better dates**, untick any that won't work, and send each teacher their link. A plan asks for seven tests at most.
 3. Share the calendar with students. Their requests show what the plan missed.
-4. Paste the replies from your form, accept the answers, then share the new dates.
+4. Read the replies from your form, accept the answers, then share the new dates.
 
-So a month takes one table of dates, one link for everybody, and one paste of replies. Teachers and students set up nothing.
+So a month takes one table of dates, one link for everybody, and the replies that come in. Teachers and students set up nothing.
 
 The class lists only need loading once: next month, choose **Keep my class lists** and paste only the new dates. In between, a teacher with a new test asks that person, who tries it on the calendar before it is announced.
 
@@ -86,7 +88,7 @@ So is a plan only good because of the points we picked? Here is the sample's pla
 
 The moves help under every one of them, and a plan made for a school's own rule does better still. This is one made-up school, so it shows that the idea holds up, not what a real school would get.
 
-To rate a date, CrunchCast lifts the work out of the calendar and puts it down there, for every student in that class ([`src/suggest.js`](src/suggest.js)). A move can only change four days for a student: the old date, the new date and the day after each. Checking just those four is what keeps it quick. A test compares this shortcut with a full recount on random schools. The best date has the fewest overloaded days. Ties go to the date that is kindest to the student who has it worst, then to the one that leaves the fewest points over the limit, then to the one that piles least on students who are already overloaded, then to the one closest to the teacher's choice, and then to the later date.
+To rate a date, CrunchCast lifts the work out of the calendar and puts it down there, for every student in that class ([`src/effects.js`](src/effects.js)). A move can only change four days for a student: the old date, the new date and the day after each. Checking just those four is what keeps it quick. A test compares this shortcut with a full recount on random schools. The best date has the fewest overloaded days. Ties go to the date that is kindest to the student who has it worst, then to the one that leaves the fewest points over the limit, then to the one that piles least on students who are already overloaded, then to the one closest to the teacher's choice, and then to the later date.
 
 To plan a month, CrunchCast first puts in what students voted for, if it still helps. Each vote is checked against the calendar and the limits as they are now. An objection is checked against the finished plan: if the students it was about would still get a new overloaded day, that move is ruled out and the plan is made again. Then it takes the single best move, applies it, and repeats, up to seven tests in all. This is called a greedy search. It is easy to follow, but early choices can turn out badly. So it goes over the plan again: it takes each move out and fills the gap with something else, now that the others are known. Then it starts again up to seven times, each time without one of the moves it took first. A second plan starts with the best swap and fills in the rest the same way, and CrunchCast keeps whichever leaves the fewest overloaded days. No move is taken that adds days with more than two tests' worth, so a few light days are never cleared by piling up a terrible one.
 
@@ -94,7 +96,7 @@ That can still miss the perfect plan, but not by much. [A test](tests/search.tes
 
 It stops at seven because every move means asking a teacher. The steps that do the most come first, so a planner can stop early. On the sample, without the votes, the plan goes from 189 overloaded days to 36. One step is a trade, because the lab for one Cells test is booked and can't move.
 
-To find a swap, it tries trading each test on an overloaded day with every test up to a week away, and keeps one only if it beats the best date either test could move to alone. A test checks this against every possible pair on random schools. In a very big school it starts from the 20 tests with the most overloaded students.
+To find a swap, it tries trading each test on an overloaded day with every test up to a week away, and keeps one only if it beats the best date either test could move to alone. A test checks this against every possible pair on random schools. In a very big school it starts from the 100 tests with the most overloaded students, and [another test](tests/trades.test.js) checks that a school of 1,440 students still gets its best trade.
 
 How often does a trade matter? In 20 made-up schools (`npm run bench`), 349 tests and projects sat on an overloaded day. For 153 of them, trading did more than any date that test could move to alone. That makes a trade a good answer for one teacher with one test. A plan for the whole month rarely needs one, because it can move other tests instead: none of those 20 plans used one. The sample's plan does, because one of its tests is locked.
 
@@ -116,8 +118,10 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 | File | Job |
 | --- | --- |
 | `src/load.js` | The rule: counts points and finds overloaded days |
-| `src/suggest.js` | Tries dates and ranks them |
-| `src/highlights.js` | The best single move and the best trade, shown first |
+| `src/effects.js` | What a move does to every student |
+| `src/suggest.js` | Which dates are allowed, and which are best |
+| `src/trades.js` | Finds two tests that should trade dates |
+| `src/highlights.js` | The best single move and the best trade, shown first, and the question worth asking students |
 | `src/plan.js` | Picks the moves and swaps for a month or a day |
 | `src/dates.js` | Calendar maths |
 | `src/types.js` | The shape of the data, which `npm run types` checks in every file of the app |
@@ -128,11 +132,13 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 | `src/calendar-file.js` | A student's own tests as a file for their calendar app |
 | `src/table-shapes.js` | Turns grids, ticks and a column for each class into plain lists |
 | `src/read-dates.js` | Reads dates in the many ways people write them |
-| `src/links.js` | Packs a question, an answer, a request or a calendar into a link, and checks what comes back |
+| `src/links.js` | Packs a question, an answer or a request into a link, and checks what comes back |
+| `src/calendar-link.js` | The same for the calendar that students open |
+| `src/letters.js` | Letters that are safe in a link, and its version number |
 | `src/short-link.js` | A part of a big calendar that fits in a QR code |
 | `src/asks.js` | Keeps track of questions to teachers, and decides what to do with the answers |
 | `src/requests.js` | Counts what students ask for, vote for and suggest |
-| `src/form.js` | The Google or Microsoft form that collects replies |
+| `src/form.js`, `src/replies.js` | The form that collects replies, and reading them from its published sheet |
 | `src/votes.js` | What the votes and busy days do to a plan |
 | `src/weeks.js` | The weekly limit |
 | `src/timetable.js` | The days a class meets, and A and B days |
@@ -151,7 +157,7 @@ The same script times a made-up school of 1,500 students and 900 tests: about th
 
 ### How asking works without a server
 
-The question is written into the link itself, after the `#`. Browsers never send that part to a website, so only people with the link can read it ([`src/links.js`](src/links.js)). A teacher's link holds the test, the classes, the dates and how many students are affected. It never holds student codes, and groups under five are only called "a few". The numbers in it are true even if every other teacher says no. If a move only helps together with others, the page says so. The answer is a second link that the teacher sends back. The calendar for students holds the tests, dates and rule, squeezed with the browser's own zip tools so it fits in a QR code. The classes a student picks stay on their device. Everything in a link is checked before it is used, and nothing moves until the planner agrees, because anyone who has a link could answer it.
+The question is written into the link itself, after the `#`. Browsers never send that part to a website, so only people with the link can read it ([`src/links.js`](src/links.js)). A teacher's link holds the test, the classes, the dates and how many students are affected. It never holds student codes, and groups under five are only called "a few". The numbers in it are true even if every other teacher says no. If a move only helps together with others, the page says so. The answer is a second link that the teacher sends back. The calendar for students holds the tests, dates and rule, squeezed with the browser's own zip tools so it fits in a QR code. The classes a student picks stay on their device. Every link says which version made it, so older links [keep working](tests/links.test.js) and a newer one is never half read. Everything in a link is checked before it is used, and nothing moves until the planner agrees, because anyone who has a link could answer it.
 
 ## What already exists
 
@@ -159,13 +165,13 @@ Schools can already buy shared assessment calendars. [Studyo](https://studyo.co/
 
 ## Privacy
 
-The lists you paste or load stay in your browser. CrunchCast has no server and no accounts. Use codes instead of names. The page's font comes from Google Fonts.
+The lists you paste or load stay in your browser. CrunchCast has no server and no accounts. Use codes instead of names. If you publish your form's sheet so that replies arrive by themselves, anyone with its link can read it, so don't collect email addresses in that form. The page's font comes from Google Fonts.
 
 ## Limits
 
 - Changes are not shared live between teachers. One person loads everyone's dates, and asks each teacher with a link.
 - Links only open on other devices if CrunchCast is on a website, not on `localhost`.
-- Answers and requests have to come back to the browser that asked. A form collects them, but someone still pastes its column.
+- Answers and requests have to come back to the browser that asked. A Google Form can bring them in by itself, but only while CrunchCast is open there. Some school Google accounts don't allow publishing a sheet, and then someone pastes its column. This was tested with a stand-in for Google's sheet, not yet with a real one.
 - A shared calendar is a snapshot, so share it again after dates change.
 - Nothing stops one person from sending requests from several devices. Treat the count as a hint.
 - Suggestions stay inside the months you load work for, because CrunchCast can't know about work nobody has entered.

@@ -443,10 +443,10 @@ try {
       assert.doesNotMatch(await box.innerText(), /No single change/);
       await student.click("#copy-request");
       const text = await student.evaluate(() => navigator.clipboard.readText());
-      const other = text.replace(/#request=([\w-]+)/, (_, packed) => {
+      const other = text.replace(/#request=v2\.([\w-]+)/, (_, packed) => {
         const message = JSON.parse(Buffer.from(packed, "base64url").toString());
         message[0] = "other-2027-02-11";
-        return `#request=${Buffer.from(JSON.stringify(message)).toString("base64url")}`;
+        return `#request=v2.${Buffer.from(JSON.stringify(message)).toString("base64url")}`;
       });
       await page.fill("#paste-answer", `${text}\n${other}`);
       await page.click("#add-answer");

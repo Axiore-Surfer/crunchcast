@@ -32,9 +32,9 @@ function housesOf(count) {
 test("a school of 1,440 students still gets its best trade, and quickly", () => {
   const big = housesOf(12);
   assert.ok(sizeOf(big) > 10 * BIG);
-  const started = performance.now();
+  const start = process.cpuUsage(); // not the clock, because other tests run at the same time
   const swap = findSwap(big, WHEN);
-  const took = performance.now() - started;
+  const took = process.cpuUsage(start).user / 1000;
   assert.equal(swap?.change, findSwap(sample, WHEN)?.change);
   assert.ok(took < 5000, `took ${Math.round(took)} ms`); // about 0.6 seconds on a laptop
 });
